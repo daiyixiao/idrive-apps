@@ -15,7 +15,7 @@
  *              experimental and does not retain the gauges.
  *   auto       panel-safe only for a profile marked verified; stock otherwise.
  *
- * A vehicle profile is a key = value file (see vehicles/*.conf). Its crop is
+ * A vehicle profile is a key = value file (see vehicles/ profiles). Its crop is
  * handed to the existing src_crop machinery; its map and safe rectangles,
  * scale, offsets and aspect setting produce the renderer layer's rectangle.
  */

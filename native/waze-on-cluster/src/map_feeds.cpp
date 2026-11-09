@@ -88,8 +88,6 @@ bool MapFeeds::set_target(const std::string &name)
     std::string fv_err;
     base_.fullview.set_mode("off", &fv_err);
     base_.target = t;
-    if (cluster_)
-        rebuild_cluster();
     if (hud_on_ && cluster_on_ && t != "map")
         log_warn("hud: not while the map is on %s, which shares the HUD's scene id", t.c_str());
     follow();
@@ -116,8 +114,8 @@ bool MapFeeds::set_fullview(const FullViewEngine &fullview, std::string *err)
     if (hud_on_ && cluster_on_ && t != "map")
         log_warn("hud: not while the map is on %s, which shares the HUD's scene id", t.c_str());
     follow();
-    log_info("fullview: %s%s%s", base_.fullview.status_text().c_str(),
-             base_.fullview.enabled() ? ", target " + t : "", "");
+    const std::string target_note = base_.fullview.enabled() ? ", target " + t : "";
+    log_info("fullview: %s%s", base_.fullview.status_text().c_str(), target_note.c_str());
     return true;
 }
 
