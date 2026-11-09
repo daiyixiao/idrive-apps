@@ -44,16 +44,23 @@
  *                  {"cmd":"hud","on":0|1}
  *                  {"cmd":"hud-size","hud_width_pct":0|20..100}   (over 85 saved as 85)
  *                  {"cmd":"hud-pos","hud_x":-800..800,"hud_y":-800..800}
- *                                   the map on the cluster on or off, on the HUD on
- *                                   or off, the HUD's size
+ *                  {"cmd":"fullview","mode":"off"|"stock"|"central"|"panel-safe"|"panel-full"|"auto",
+ *                          "scale_pct":50..300,"offset_x":-1000..1000,"offset_y":-1000..1000}
+ *                                   (any of the four) the map on the cluster on
+ *                                   or off, on the HUD on or off, the HUD's size
  *                                   (0: the default box) and where it is moved from
- *                                   the centre (HUD pixels), saved for the render's
- *                                   next start as "cluster", "hud", "hud_width_pct",
- *                                   "hud_offset_x" and "hud_offset_y" in MAP_STATE
+ *                                   the centre (HUD pixels), and the FullView
+ *                                   map's mode, scale and place, saved for the
+ *                                   render's next start as "cluster", "hud",
+ *                                   "hud_width_pct", "hud_offset_x",
+ *                                   "hud_offset_y", "fullview_mode",
+ *                                   "fullview_scale_pct", "fullview_offset_x"
+ *                                   and "fullview_offset_y" in MAP_STATE
  *                                   (the app changes the running render itself).
  *                                   Changes are written together MAP_SAVE_MS
  *                                   after the last one; the reply (cluster-reply,
- *                                   hud-reply, hud-size-reply, hud-pos-reply)
+ *                                   hud-reply, hud-size-reply, hud-pos-reply,
+ *                                   fullview-reply)
  *                                   follows the write and carries ok, the values
  *                                   saved and reason.
  *                  {"cmd":"profile","id":"<id>"|null}
@@ -229,7 +236,10 @@ var LOCAL_CONF = process.env.WOC_LOCAL_CONF || '/var/opt/waze-on-cluster/waze-on
  * configuration. Not in LOCAL_CONF, which waze-on-cluster 0.8 refuses to
  * start with any of MAP_KEYS in. */
 var MAP_STATE = path.join(STATE_DIR, 'map.state.conf');
-var MAP_KEYS = ['cluster', 'hud', 'hud_width_pct', 'hud_offset_x', 'hud_offset_y'];
+var MAP_KEYS = ['cluster', 'hud', 'hud_width_pct', 'hud_offset_x', 'hud_offset_y',
+    'fullview_mode', 'fullview_scale_pct', 'fullview_offset_x', 'fullview_offset_y'];
+/* The FullView modes the render knows (native/src/fullview.h). */
+var FULLVIEW_MODES = ['off', 'stock', 'central', 'panel-safe', 'panel-full', 'auto'];
 
 /* A key = value file's settings; none when it cannot be read. */
 function readConf(file) {
@@ -256,11 +266,15 @@ function rewriteConf(file, set, drop) {
 }
 
 /* A map setting's value as a file holds it: a whole number in the key's
- * range (the commands' below). */
+ * range (the commands' below), or one of the FullView modes for
+ * fullview_mode (a word, not a number). */
 function mapValueOk(k, v) {
+    if (k === 'fullview_mode') return FULLVIEW_MODES.indexOf(v) >= 0;
     var n = Number(v);
     return /^-?\d+$/.test(v) && (k === 'hud_width_pct' ? n === 0 || (n >= 20 && n <= 100)
-        : /^hud_offset_/.test(k) ? n >= -800 && n <= 800 : n === 0 || n === 1);
+        : /^hud_offset_/.test(k) ? n >= -800 && n <= 800
+        : k === 'fullview_scale_pct' ? n >= 50 && n <= 300
+        : /^fullview_offset_/.test(k) ? n >= -1000 && n <= 1000 : n === 0 || n === 1);
 }
 
 /* Moves any of MAP_KEYS found in LOCAL_CONF into MAP_STATE, a value already
@@ -355,7 +369,8 @@ function saveLater(settings, withProfiles) {
  * read it as they always have. While a profile has its own settings,
  * PROFILES_FILE holds every set, the one in effect too:
  *   { "shared": settings, "own": { "<id>": settings }, "active": "<id>" | null }
- * settings: every key of MAP_KEYS, a whole number; active: the profile whose
+ * settings: every key of MAP_KEYS, a whole number (fullview_mode: one of its
+ * words); active: the profile whose
  * own settings are in effect (null: the shared ones). It is written before
  * MAP_STATE, so at every point PROFILES_FILE has each set right; at its start
  * patchd writes MAP_STATE again from it when the two differ. When the last
@@ -369,7 +384,8 @@ function saveLater(settings, withProfiles) {
 var PROFILES_FILE = path.join(STATE_DIR, 'profiles.json');
 var PROFILE_ID = /^[A-Za-z0-9][A-Za-z0-9._:@+={}-]{0,127}$/;
 var MAX_OWN = 16;
-var MAP_DEFAULTS = { cluster: 1, hud: 0, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0 };
+var MAP_DEFAULTS = { cluster: 1, hud: 0, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0,
+    fullview_mode: 'off', fullview_scale_pct: 100, fullview_offset_x: 0, fullview_offset_y: 0 };
 var profiles = null;          /* PROFILES_FILE as read at the start, and changed since */
 var currentProfile;           /* the profile the app last told (null: none; undefined: not told since the start) */
 var restored = false;         /* MAP_STATE written from PROFILES_FILE at the start, not yet told to the app */
@@ -383,12 +399,19 @@ function profilesInUse(p) { return Object.keys(p.own).length > 0; }
 function profilesKept(p) { return profilesInUse(p) || !!p.shared; }
 /* The settings in effect as PROFILES_FILE keeps them. */
 function profileEntry(p) { return p.active ? p.own[p.active] : p.shared; }
-/* Settings as PROFILES_FILE holds them, or null when any key is missing or out of range. */
+/* Settings as PROFILES_FILE holds them, or null when any key is missing or out of range.
+ * fullview_mode is the one word among the numbers. */
 function profileSettings(o) {
     if (!o || typeof o !== 'object') return null;
     var s = {};
     for (var i = 0; i < MAP_KEYS.length; i++) {
-        var k = MAP_KEYS[i], v = typeof o[k] === 'number' ? String(o[k]) : null;
+        var k = MAP_KEYS[i];
+        if (k === 'fullview_mode') {
+            if (typeof o[k] !== 'string' || !mapValueOk(k, o[k])) return null;
+            s[k] = o[k];
+            continue;
+        }
+        var v = typeof o[k] === 'number' ? String(o[k]) : null;
         if (v === null || !mapValueOk(k, v)) return null;
         s[k] = Number(v);
     }
@@ -398,7 +421,9 @@ function profileSettings(o) {
  * render's defaults for a key it lacks. */
 function mapSettingsNow() {
     var c = readConf(MAP_STATE), s = {};
-    MAP_KEYS.forEach(function (k) { s[k] = k in c && mapValueOk(k, c[k]) ? Number(c[k]) : MAP_DEFAULTS[k]; });
+    MAP_KEYS.forEach(function (k) {
+        s[k] = k in c && mapValueOk(k, c[k]) ? (k === 'fullview_mode' ? c[k] : Number(c[k])) : MAP_DEFAULTS[k];
+    });
     if (mapSave) MAP_KEYS.forEach(function (k) { if (k in mapSave.settings) s[k] = mapSave.settings[k]; });
     return s;
 }
@@ -1719,6 +1744,36 @@ function handle(line, sock) {
             return;
         }
         saveMapSettings(sock, 'hud-pos-reply', { hud_offset_x: msg.hud_x, hud_offset_y: msg.hud_y }, 'the HUD map position');
+        return;
+    }
+    /* The FullView map's mode, scale and place, as the app's Full view
+     * section chooses them: any of the four, each validated as the render
+     * validates it, saved as the map settings are. */
+    if (msg.cmd === 'fullview') {
+        var fv = {}, fvWhy = null;
+        if (msg.mode == null && msg.scale_pct == null && msg.offset_x == null && msg.offset_y == null)
+            fvWhy = 'fullview takes mode, scale_pct, offset_x or offset_y';
+        if (!fvWhy && msg.mode != null) {
+            if (typeof msg.mode !== 'string' || FULLVIEW_MODES.indexOf(msg.mode) < 0)
+                fvWhy = 'mode must be one of ' + FULLVIEW_MODES.join(', ');
+            else fv.fullview_mode = msg.mode;
+        }
+        if (!fvWhy && msg.scale_pct != null) {
+            if (typeof msg.scale_pct !== 'number' || msg.scale_pct !== Math.floor(msg.scale_pct) ||
+                msg.scale_pct < 50 || msg.scale_pct > 300)
+                fvWhy = 'scale_pct must be a whole number from 50 to 300';
+            else fv.fullview_scale_pct = msg.scale_pct;
+        }
+        if (!fvWhy && (msg.offset_x != null || msg.offset_y != null)) {
+            var fx = msg.offset_x != null ? msg.offset_x : mapSettingsNow().fullview_offset_x;
+            var fy = msg.offset_y != null ? msg.offset_y : mapSettingsNow().fullview_offset_y;
+            if (typeof fx !== 'number' || fx !== Math.floor(fx) || fx < -1000 || fx > 1000 ||
+                typeof fy !== 'number' || fy !== Math.floor(fy) || fy < -1000 || fy > 1000)
+                fvWhy = 'offsets must be whole numbers from -1000 to 1000';
+            else { fv.fullview_offset_x = fx; fv.fullview_offset_y = fy; }
+        }
+        if (fvWhy) { reply(sock, { ev: 'fullview-reply', ok: false, reason: fvWhy }); return; }
+        saveMapSettings(sock, 'fullview-reply', fv, 'the full-view map');
         return;
     }
     /* The driver profile and its own settings: not operations on carplay either. */

@@ -109,6 +109,8 @@ struct FeedStatus {
     bool fullview_retain_cluster_elements = true;
     bool fullview_experimental = false;
     std::string fullview_warning;
+    int fullview_scale_pct = 100;   /* 50-300, around the profile's map area */
+    int fullview_offset_x = 0, fullview_offset_y = 0;   /* scene pixels */
 };
 
 /* Whether a status is worth a log line: its state, reason or target differs

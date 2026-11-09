@@ -13,7 +13,8 @@
 
 namespace woc {
 
-const char *const kMapStateKeys[5] = {"cluster", "hud", "hud_width_pct", "hud_offset_x", "hud_offset_y"};
+const char *const kMapStateKeys[9] = {"cluster", "hud", "hud_width_pct", "hud_offset_x", "hud_offset_y",
+                                      "fullview_mode", "fullview_scale_pct", "fullview_offset_x", "fullview_offset_y"};
 
 namespace {
 
@@ -23,10 +24,19 @@ std::string trim(const std::string &s)
     return a == std::string::npos ? "" : s.substr(a, b - a + 1);
 }
 
+/* The FullView modes fullview_mode may name (fullview.h). */
+bool fullview_mode_ok(const std::string &v)
+{
+    return v == "off" || v == "stock" || v == "central" || v == "panel-safe" || v == "panel-full" || v == "auto";
+}
+
 /* A whole number in the key's range: the map on (1) or off (0), 0 or 20-100 %
- * wide, -800..800 px from the centre. */
+ * wide, -800..800 px from the centre, the FullView map 50-300 % and its
+ * offsets -1000..1000 px. */
 bool valid(const std::string &key, const std::string &value)
 {
+    if (key == "fullview_mode")
+        return fullview_mode_ok(value);
     char *end = nullptr;
     const long v = std::strtol(value.c_str(), &end, 10);
     if (value.empty() || *end)
@@ -35,6 +45,10 @@ bool valid(const std::string &key, const std::string &value)
         return v == 0 || (v >= 20 && v <= 100);
     if (key == "hud_offset_x" || key == "hud_offset_y")
         return v >= -800 && v <= 800;
+    if (key == "fullview_scale_pct")
+        return v >= 50 && v <= 300;
+    if (key == "fullview_offset_x" || key == "fullview_offset_y")
+        return v >= -1000 && v <= 1000;
     return v == 0 || v == 1;
 }
 

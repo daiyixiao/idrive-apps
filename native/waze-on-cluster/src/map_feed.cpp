@@ -454,6 +454,9 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     s.fullview_retain_cluster_elements = !fv.enabled || fv.retain_cluster_elements;
     s.fullview_experimental = fv.enabled && fv.experimental;
     s.fullview_warning = fv.enabled ? fv.warning : std::string();
+    s.fullview_scale_pct = (int)cfg_.fullview.settings().scale_pct;
+    s.fullview_offset_x = cfg_.fullview.settings().offset_x;
+    s.fullview_offset_y = cfg_.fullview.settings().offset_y;
     s.hud_width_pct = cfg_.hud_width_pct;
     s.hud_offset_x = placed_x_;
     s.hud_offset_y = placed_y_;

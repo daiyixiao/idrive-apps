@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/* patchd's map settings ({"cmd":"cluster"}, "hud", "hud-size", "hud-pos"):
- * each saved in map.state.conf for the render's next start, replacing an
- * earlier value and keeping the other lines, waze-on-cluster.local.conf
- * untouched; a bad value is refused and nothing written. A burst of changes
+/* patchd's map settings ({"cmd":"cluster"}, "hud", "hud-size", "hud-pos",
+ * "fullview"): each saved in map.state.conf for the render's next start,
+ * replacing an earlier value and keeping the other lines,
+ * waze-on-cluster.local.conf untouched; a bad value is refused and nothing
+ * written. A burst of changes
  * is one write after the last, every reply following it with the values
  * saved for its keys; a failed write is in every reply it held; a stop
  * writes what waits. At its start patchd moves any map setting found in the
@@ -87,7 +88,7 @@ function ask(obj) {
             buf.split('\n').forEach(function (l) {
                 var m = null;
                 try { m = JSON.parse(l); } catch (e) {}
-                if (m && /^(cluster|hud|hud-size|hud-pos)-reply$/.test(m.ev)) { s.end(); resolve(m); }
+                if (m && /^(cluster|hud|hud-size|hud-pos|fullview)-reply$/.test(m.ev)) { s.end(); resolve(m); }
             });
         });
         s.on('error', reject);
@@ -141,7 +142,28 @@ function ok(name, cond) {
     ok('an out-of-range position is refused, nothing written', !r.ok && /hud_offset_x = 0\n/.test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'hud-pos', hud_x: 1.5, hud_y: 0 });
     ok('a position that is not whole pixels is refused', !r.ok);
+    /* The FullView map's own settings: mode, scale and offsets, saved as the
+     * map settings are; a mode that is none or a value out of range refused. */
+    r = await ask({ cmd: 'fullview', mode: 'panel-safe' });
+    ok('the full-view mode is saved next to them', r.ok && r.fullview_mode === 'panel-safe' &&
+        /fullview_mode = panel-safe\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    r = await ask({ cmd: 'fullview', scale_pct: 150, offset_x: -30, offset_y: 60 });
+    ok('the full-view scale and offsets are saved in one write', r.ok && r.fullview_scale_pct === 150 &&
+        r.fullview_offset_x === -30 && r.fullview_offset_y === 60 &&
+        /fullview_scale_pct = 150\nfullview_offset_x = -30\nfullview_offset_y = 60\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    r = await ask({ cmd: 'fullview', mode: 'whole-panel' });
+    ok('a mode that is none is refused, nothing written', !r.ok && /fullview_mode = panel-safe\n/.test(fs.readFileSync(STATE, 'utf8')));
+    r = await ask({ cmd: 'fullview', scale_pct: 49 });
+    ok('an out-of-range full-view scale is refused', !r.ok);
+    r = await ask({ cmd: 'fullview', offset_x: -1001 });
+    ok('an out-of-range full-view offset is refused', !r.ok);
+    r = await ask({ cmd: 'fullview', mode: 'off', scale_pct: 100, offset_x: 0, offset_y: 0 });
+    ok('everything at once is saved', r.ok && /fullview_mode = off\nfullview_scale_pct = 100\nfullview_offset_x = 0\nfullview_offset_y = 0\n$/
+        .test(fs.readFileSync(STATE, 'utf8')));
     ok('the local conf untouched by every setting', fs.readFileSync(CONF, 'utf8') === conf);
+    /* patchd logs on its own pipe: let the lines of the writes just made land
+     * before the burst counts them */
+    await sleep(60);
     /* A burst: one write SAVE_MS after the last change, every reply after it. */
     var saves = function () { return out.split('(saved for the next start)').length - 1; };
     var before = fs.readFileSync(STATE, 'utf8'), n = saves(), t0 = Date.now();

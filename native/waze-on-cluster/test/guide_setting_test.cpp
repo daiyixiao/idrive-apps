@@ -55,9 +55,12 @@ int main()
     unlink(path.c_str());
     std::ifstream conf("waze-on-cluster.conf");
     std::string line, shipped;
-    while (std::getline(conf, line))
+    while (std::getline(conf, line)) {
+        if (!line.empty() && line.back() == '\r')   /* the shipped file's CRLF */
+            line.pop_back();
         if (line.compare(0, 20, "hide_bmw_guidance = ") == 0)
             shipped = line.substr(20);
+    }
     ok("shipped: hide_bmw_guidance = 1, hidden", shipped == "1" && GuideSetting(shipped, path).hide());
     GuideSetting g("1", "/nonexistent-dir/state.conf");
     ok("a state file that cannot be written: the choice still in effect", g.set("0") && !g.hide());

@@ -107,7 +107,10 @@ std::string status_line(const FeedStatus &s)
            ",\"fullview_compatibility\":" + json_escape(s.fullview_compatibility) +
            ",\"fullview_retain_cluster_elements\":" + (s.fullview_retain_cluster_elements ? "1" : "0") +
            ",\"fullview_experimental\":" + (s.fullview_experimental ? "1" : "0") +
-           ",\"fullview_warning\":" + json_escape(s.fullview_warning) + "}";
+           ",\"fullview_warning\":" + json_escape(s.fullview_warning) +
+           ",\"fullview_scale_pct\":" + std::to_string(s.fullview_scale_pct) +
+           ",\"fullview_offset_x\":" + std::to_string(s.fullview_offset_x) +
+           ",\"fullview_offset_y\":" + std::to_string(s.fullview_offset_y) + "}";
 }
 
 class Server : public Control::Handler {
