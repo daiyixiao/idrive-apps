@@ -58,7 +58,7 @@ const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
 const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 const i18n = require('./i18n.js');
-const { WazeClusterControl, ZOOM_STEP, SHOWN_ON } = require('./waze_cluster_control.js');
+const { WazeClusterControl, ZOOM_STEP, SHOWN_ON, FULLVIEW_MODES, FULLVIEW_MODE_WORDS } = require('./waze_cluster_control.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { qrPng } = require('./qr.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
@@ -91,6 +91,14 @@ const HUD_SIZE_NAME = 'wocHudSize';
 const HUD_POS_NAME = 'wocHudPos';
 const HUD_MOVE_NAMES = { left: 'wocHudLeft', right: 'wocHudRight', up: 'wocHudUp', down: 'wocHudDown' };
 const HUD_CENTRE_NAME = 'wocHudCentre';
+const HEAD_FULLVIEW_NAME = 'wocHeadFullview';
+const FULLVIEW_MODE_NAME = 'wocFullviewMode';
+const FULLVIEW_STATUS_NAME = 'wocFullviewStatus';
+const FULLVIEW_CAR_NAME = 'wocFullviewCar';
+const FULLVIEW_SCALE_NAMES = { smaller: 'wocFullviewSmaller', larger: 'wocFullviewLarger' };
+const FULLVIEW_MOVE_NAMES = { left: 'wocFullviewLeft', right: 'wocFullviewRight', up: 'wocFullviewUp', down: 'wocFullviewDown' };
+const FULLVIEW_CENTRE_NAME = 'wocFullviewCentre';
+const FULLVIEW_RESET_NAME = 'wocFullviewReset';
 const CAPTURE_NAME = 'wocCapture';
 const CAPTURE_STATUS = 'wocCaptureStatus';
 const LOGS_NAME = 'wocLogs';
@@ -204,8 +212,11 @@ class WazeClusterApp extends OnlineApp {
         }
         const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME,
-            HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, HUD_NAME, HUD_SIZE_NAME, HUD_POS_NAME]
-            .concat(Object.values(HUD_MOVE_NAMES), [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
+            HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, HUD_NAME, HUD_SIZE_NAME, HUD_POS_NAME,
+            HEAD_FULLVIEW_NAME, FULLVIEW_MODE_NAME, FULLVIEW_STATUS_NAME, FULLVIEW_CAR_NAME, FULLVIEW_CENTRE_NAME,
+            FULLVIEW_RESET_NAME]
+            .concat(Object.values(HUD_MOVE_NAMES), Object.values(FULLVIEW_SCALE_NAMES), Object.values(FULLVIEW_MOVE_NAMES),
+                [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
         const missing = names.filter((name) => !this._components[name]);
@@ -256,6 +267,19 @@ class WazeClusterApp extends OnlineApp {
         });
         Object.keys(HUD_MOVE_NAMES).forEach((dir) => this._bind(HUD_MOVE_NAMES[dir], () => this._control.moveHud(dir)));
         this._bind(HUD_CENTRE_NAME, () => this._control.centreHud());
+        /* The full view: the HMI moves the drop-down's choice itself; the
+         * control's state, as asked and then as the render says, decides
+         * what it shows, as for Show on. */
+        this._components[FULLVIEW_MODE_NAME].on('action', (ev) => this._press(FULLVIEW_MODE_NAME, () => {
+            delete this._written[`cell:${FULLVIEW_MODE_NAME}:SelectedItem`];
+            this._control.setFullviewMode(FULLVIEW_MODES[ev && ev.row]);
+            this._render();
+        }));
+        this._bind(FULLVIEW_SCALE_NAMES.smaller, () => this._control.scaleFullview(-1));
+        this._bind(FULLVIEW_SCALE_NAMES.larger, () => this._control.scaleFullview(1));
+        Object.keys(FULLVIEW_MOVE_NAMES).forEach((dir) => this._bind(FULLVIEW_MOVE_NAMES[dir], () => this._control.moveFullview(dir)));
+        this._bind(FULLVIEW_CENTRE_NAME, () => this._control.centreFullview());
+        this._bind(FULLVIEW_RESET_NAME, () => this._control.resetFullview());
         this._bind(CAPTURE_NAME, () => this._control.capture());
         this._bind(LOGS_NAME, () => Promise.resolve(rhmi.openState(LOGS_STATE))
             .catch((err) => logger.warn(`openState ${LOGS_STATE} failed: ${err && err.message}`)));
@@ -573,6 +597,31 @@ class WazeClusterApp extends OnlineApp {
         this._write(HUD_POS_NAME, c.hudPositionText());
         Object.values(HUD_MOVE_NAMES).forEach((n) => this._setEnabled(n, adjust));
         this._setEnabled(HUD_CENTRE_NAME, c.canCentreHud());
+        /* the full view: the mode, its size and place, and the engine's word
+         * on the car; the buttons greyed while the engine is off */
+        const full = c.canChangeFullview();
+        this._write(HEAD_FULLVIEW_NAME, t('Full view'));
+        this._writeCell(FULLVIEW_MODE_NAME, 'HeaderText', t('Cluster map'), 'Text');
+        FULLVIEW_MODES.forEach((m, row) =>
+            this._writeCell(FULLVIEW_MODE_NAME, 'ItemText', t(FULLVIEW_MODE_WORDS[m]), 'Text', row));
+        const fvMode = c.fullviewMode();
+        const fvRow = fvMode === null ? -1 : FULLVIEW_MODES.indexOf(fvMode);
+        this._writeCell(FULLVIEW_MODE_NAME, 'SelectedItem', Math.max(fvRow, 0), 'UInt');
+        this._setEnabled(FULLVIEW_MODE_NAME, c.canChooseFullviewMode());
+        this._write(FULLVIEW_STATUS_NAME, t('{0} · {1}', c.fullviewScaleText(), c.fullviewPositionText()));
+        /* the app's own version, next to the car the engine resolved */
+        const version = this._packageJson && this._packageJson.version;
+        this._write(FULLVIEW_CAR_NAME, version ? `${c.fullviewStatusText()} \u00b7 v${version}` : c.fullviewStatusText());
+        [[FULLVIEW_SCALE_NAMES.smaller, t('Smaller')], [FULLVIEW_SCALE_NAMES.larger, t('Larger')],
+            [FULLVIEW_MOVE_NAMES.left, t('Move left')], [FULLVIEW_MOVE_NAMES.right, t('Move right')],
+            [FULLVIEW_MOVE_NAMES.up, t('Move up')], [FULLVIEW_MOVE_NAMES.down, t('Move down')],
+            [FULLVIEW_CENTRE_NAME, t('Centre')], [FULLVIEW_RESET_NAME, t('Reset full view')]]
+            .forEach(([name, text]) => this._write(name, text));
+        this._setEnabled(FULLVIEW_SCALE_NAMES.smaller, c.canScaleFullview(-1));
+        this._setEnabled(FULLVIEW_SCALE_NAMES.larger, c.canScaleFullview(1));
+        Object.values(FULLVIEW_MOVE_NAMES).forEach((n) => this._setEnabled(n, full));
+        this._setEnabled(FULLVIEW_CENTRE_NAME, c.canCentreFullview());
+        this._setEnabled(FULLVIEW_RESET_NAME, c.canResetFullview());
     }
 
     _renderLogs() {

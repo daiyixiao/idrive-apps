@@ -93,6 +93,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2.4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "音声が途切れることがあります。iPhoneでWi-Fiをオフにしてからオンにしてください。",
-    "Own settings for this driver": "このドライバー専用の設定"
+    "Own settings for this driver": "このドライバー専用の設定",
+    "Full view": "全画面表示",
+    "Cluster map": "メーターパネルの地図",
+    "Original": "標準",
+    "Central map": "中央地図",
+    "Full panel": "全パネル",
+    "Full panel (experimental)": "全パネル（実験的）",
+    "Automatic": "自動",
+    "Smaller": "縮小",
+    "Larger": "拡大",
+    "Reset full view": "全画面表示をリセット",
+    "Mode: {0}": "モード：{0}",
+    "Car: {0}": "車種：{0}",
+    "Car: {0} ({1}){2}": "車種：{0}（{1}）{2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "未認識",
+    "verified": "検証済み",
+    "unverified": "未検証",
+    "unknown": "不明"
   }
 }

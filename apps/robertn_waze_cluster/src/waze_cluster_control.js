@@ -104,6 +104,26 @@ const HUD_MIN_PCT = 30, HUD_MAX_PCT = 85, HUD_STEP_PCT = 5, HUD_STANDARD_PCT = 5
 const HUD_SIZE_STEPS = (HUD_MAX_PCT - HUD_MIN_PCT) / HUD_STEP_PCT;
 /* Where the map can show, the choices in their order on the page. */
 const SHOWN_ON = ['cluster', 'hud', 'both'];
+/* The FullView Engine's modes, in the page's order (native/src/fullview.h):
+ * the map as it is, the stock central box, that box filled, the whole panel
+ * held inside the car's safe area, the whole panel (experimental), and the
+ * profile's own choice when the car is verified, the stock one otherwise. */
+const FULLVIEW_MODES = ['off', 'stock', 'central', 'panel-safe', 'panel-full', 'auto'];
+/* The words the page shows for them (English keys of src/i18n.js). */
+const FULLVIEW_MODE_WORDS = {
+    'off': 'Off',
+    'stock': 'Original',
+    'central': 'Central map',
+    'panel-safe': 'Full panel',
+    'panel-full': 'Full panel (experimental)',
+    'auto': 'Automatic'
+};
+/* The full view's size and place: FULLVIEW_SCALE_STEP % a press from 50 to 300,
+ * FULLVIEW_MOVE_PX a press within +-FULLVIEW_MOVE_MAX, as the render holds them.
+ * An asked value shows until the render's status has it, FULLVIEW_ASKED_MS passed
+ * or the render reconnects; then the render's own. */
+const FULLVIEW_SCALE_MIN = 50, FULLVIEW_SCALE_MAX = 300, FULLVIEW_SCALE_STEP = 10;
+const FULLVIEW_MOVE_PX = 20, FULLVIEW_MOVE_MAX = 200, FULLVIEW_ASKED_MS = 300;
 /* The HUD map moved from its centre, HUD_MOVE_PX a press, within +-HUD_MOVE_MAX; the render holds it inside the
  * HUD and reports the offset as far as it went. An asked size or place shows until the render's status has it,
  * HUD_ASKED_MS has passed, the render reconnects or patchd fails to save the size; then the render's own. */
@@ -297,6 +317,7 @@ class WazeClusterControl extends EventEmitter {
             this.renderStatus = null;
             this._askedShownOn = null;
             this._clearAskedHud();
+            this._clearAskedFullview();
             this.emit('change');
         };
         this.render.on('connect', reset);
@@ -316,6 +337,7 @@ class WazeClusterControl extends EventEmitter {
         clearTimeout(this._askedPosTimer);
         this._askedPos = null;
         this._clearAskedHud();
+        this._clearAskedFullview();
         this.render.close();
         this.patch.close();
         this.renderStatus = null;
@@ -544,6 +566,181 @@ class WazeClusterControl extends EventEmitter {
         const h = x > 0 ? t('{0} px right', x) : x < 0 ? t('{0} px left', -x) : '';
         const v = y > 0 ? t('{0} px down', y) : y < 0 ? t('{0} px up', -y) : '';
         return t('Position: {0}', h && v ? t('{0}, {1}', h, v) : h || v);
+    }
+
+    /* ---- the full view: the map's mode, size and place on the cluster ---- */
+    /* The mode: as just asked for until the render reports it, else as the
+     * render last said; null while it has not. */
+    fullviewMode() {
+        if (this._askedFullview && this._askedFullview.mode) {
+            return this._askedFullview.mode;
+        }
+        const v = this.renderStatus && this.renderStatus.fullview_mode;
+        return typeof v === 'string' && v !== '' ? v : null;
+    }
+
+    fullviewScale() {
+        if (this._askedFullview && this._askedFullview.scale != null) {
+            return this._askedFullview.scale;
+        }
+        const v = this.renderStatus && this.renderStatus.fullview_scale_pct;
+        return typeof v === 'number' ? v : null;
+    }
+
+    fullviewOffset() {
+        if (this._askedFullview && this._askedFullview.at) {
+            return this._askedFullview.at;
+        }
+        const s = this.renderStatus;
+        return s && typeof s.fullview_offset_x === 'number' && typeof s.fullview_offset_y === 'number'
+            ? [s.fullview_offset_x, s.fullview_offset_y] : null;
+    }
+
+    /* The mode and the car it resolved for, in the words the page shows. */
+    fullviewModeText() {
+        const m = this.fullviewMode();
+        if (m === null) {
+            return t('Mode: {0}', '—');
+        }
+        return t('Mode: {0}', FULLVIEW_MODES.includes(m) ? t(FULLVIEW_MODE_WORDS[m]) : m);
+    }
+
+    fullviewScaleText() {
+        const v = this.fullviewScale();
+        return t('Size: {0}', v == null ? '—' : t('{0} %', v));
+    }
+
+    fullviewPositionText() {
+        const at = this.fullviewOffset();
+        if (!at) {
+            return t('Position: {0}', '—');
+        }
+        const [x, y] = at;
+        if (!x && !y) {
+            return t('Position: {0}', t('Centre'));
+        }
+        const h = x > 0 ? t('{0} px right', x) : x < 0 ? t('{0} px left', -x) : '';
+        const v = y > 0 ? t('{0} px down', y) : y < 0 ? t('{0} px up', -y) : '';
+        return t('Position: {0}', h && v ? t('{0}, {1}', h, v) : h || v);
+    }
+
+    /* The engine's own word on the car and the mode, then any warning it
+     * raises (the panel-full mode's, a car no profile covers). */
+    fullviewStatusText() {
+        const s = this.renderStatus;
+        if (!s || typeof s.fullview_mode !== 'string') {
+            return t('Car: {0}', '—');
+        }
+        const car = s.fullview_car && s.fullview_car !== 'unknown' ? s.fullview_car : t('not recognised');
+        const compat = s.fullview_compatibility === 'verified' ? t('verified')
+            : s.fullview_compatibility === 'unverified' ? t('unverified') : t('unknown');
+        const warn = s.fullview_warning ? ` — ${s.fullview_warning}` : '';
+        return t('Car: {0} ({1}){2}', car, compat, warn);
+    }
+
+    /* The mode, size and place change while the render and patchd are both
+     * there and the engine runs: off leaves nothing to change. */
+    canChangeFullview() {
+        const s = this.renderStatus;
+        return this.render.connected() && this.connectedPatch() && !!s && typeof s.fullview_mode === 'string' &&
+            s.fullview_mode !== 'off';
+    }
+
+    canChooseFullviewMode() {
+        return this.render.connected() && this.connectedPatch() && !!this.renderStatus &&
+            typeof this.renderStatus.fullview_mode === 'string';
+    }
+
+    /* A mode goes to the render at once and patchd saves it; the mode's own
+     * scale and place come with the engine's plan, so neither is asked. */
+    setFullviewMode(mode) {
+        if (!FULLVIEW_MODES.includes(mode) || !this.canChooseFullviewMode() || mode === this.fullviewMode()) {
+            return;
+        }
+        this._askFullview({ mode: mode });
+        this.render.send({ cmd: 'fullview', mode: mode });
+        this.patch.send({ cmd: 'fullview', mode: mode });
+        this.emit('change');
+    }
+
+    canScaleFullview(dir) {
+        const v = this.fullviewScale();
+        if (v == null || !this.canChangeFullview()) {
+            return false;
+        }
+        const next = v + (dir > 0 ? FULLVIEW_SCALE_STEP : -FULLVIEW_SCALE_STEP);
+        return next >= FULLVIEW_SCALE_MIN && next <= FULLVIEW_SCALE_MAX;
+    }
+
+    scaleFullview(dir) {
+        if (!this.canScaleFullview(dir)) {
+            return;
+        }
+        const pct = this.fullviewScale() + (dir > 0 ? FULLVIEW_SCALE_STEP : -FULLVIEW_SCALE_STEP);
+        this._askFullview({ scale: pct });
+        this.render.send({ cmd: 'fullview', scale_pct: String(pct) });
+        this.patch.send({ cmd: 'fullview', scale_pct: pct });
+        this.emit('change');
+    }
+
+    moveFullview(dir) {
+        const d = MOVES[dir];
+        const at = this.fullviewOffset();
+        if (!d || !at || !this.canChangeFullview()) {
+            return;
+        }
+        const clamp = (v) => Math.max(-FULLVIEW_MOVE_MAX, Math.min(FULLVIEW_MOVE_MAX, v));
+        this._setFullviewPos(clamp(at[0] + d[0] * FULLVIEW_MOVE_PX), clamp(at[1] + d[1] * FULLVIEW_MOVE_PX));
+    }
+
+    canCentreFullview() {
+        const at = this.fullviewOffset();
+        return this.canChangeFullview() && !!at && (at[0] !== 0 || at[1] !== 0);
+    }
+
+    centreFullview() {
+        if (this.canCentreFullview()) {
+            this._setFullviewPos(0, 0);
+        }
+    }
+
+    /* Off, stock size and the middle: what the engine starts with. */
+    canResetFullview() {
+        return this.canChooseFullviewMode() &&
+            (this.fullviewMode() !== 'off' || this.fullviewScale() !== 100 ||
+                (this.fullviewOffset() || [0, 0]).some((v) => v !== 0));
+    }
+
+    resetFullview() {
+        if (!this.canResetFullview()) {
+            return;
+        }
+        this._askFullview({ mode: 'off', scale: 100, at: [0, 0] });
+        const msg = { cmd: 'fullview', mode: 'off', scale_pct: '100', offset_x: '0', offset_y: '0' };
+        this.render.send(msg);
+        this.patch.send({ cmd: 'fullview', mode: 'off', scale_pct: 100, offset_x: 0, offset_y: 0 });
+        this.emit('change');
+    }
+
+    _setFullviewPos(x, y) {
+        this._askFullview({ at: [x, y] });
+        this.render.send({ cmd: 'fullview', offset_x: String(x), offset_y: String(y) });
+        this.patch.send({ cmd: 'fullview', offset_x: x, offset_y: y });
+        this.emit('change');
+    }
+
+    _askFullview(part) {
+        this._askedFullview = Object.assign(this._askedFullview || {}, part);
+        clearTimeout(this._askedFullviewTimer);
+        this._askedFullviewTimer = setTimeout(() => {
+            this._clearAskedFullview();
+            this.emit('change');
+        }, FULLVIEW_ASKED_MS);
+    }
+
+    _clearAskedFullview() {
+        clearTimeout(this._askedFullviewTimer);
+        this._askedFullview = null;
     }
 
     /* CarPlay's Patch button is offered for an original (never patched, or reverted), an
@@ -1012,6 +1209,12 @@ class WazeClusterControl extends EventEmitter {
             if (this._askedPos && msg.hud_x === this._askedPos[0] && msg.hud_y === this._askedPos[1]) {
                 this._askedPos = null;
             }
+            const a = this._askedFullview;
+            if (a && (a.mode == null || a.mode === msg.fullview_mode) &&
+                (a.scale == null || a.scale === msg.fullview_scale_pct) &&
+                (!a.at || (a.at[0] === msg.fullview_offset_x && a.at[1] === msg.fullview_offset_y))) {
+                this._clearAskedFullview();
+            }
             this.emit('change');
         }
     }
@@ -1029,7 +1232,7 @@ class WazeClusterControl extends EventEmitter {
             this._noteCardAsked(msg);
             this._wake();
             this.emit('change');
-        } else if (/^(cluster|hud|hud-size|hud-pos)-reply$/.test(msg.ev)) {
+        } else if (/^(cluster|hud|hud-size|hud-pos|fullview)-reply$/.test(msg.ev)) {
             if (!msg.ok) {
                 this._log.info(`patchd did not save the setting: ${msg.reason || 'refused'}`);
             }
@@ -1054,5 +1257,6 @@ class WazeClusterControl extends EventEmitter {
 module.exports = {
     WazeClusterControl, LineSocket,
     RENDER_PATH, PATCH_PATH, PENDING_PATH, AA_PENDING_PATH, BOOT_ID_PATH,
-    SIZE, SAFE, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS
+    SIZE, SAFE, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS,
+    FULLVIEW_MODES, FULLVIEW_MODE_WORDS, FULLVIEW_SCALE_STEP, FULLVIEW_MOVE_PX
 };

@@ -93,6 +93,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2,4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Zvok se lahko prekinja. Na iPhonu izklopite in vklopite Wi-Fi.",
-    "Own settings for this driver": "Lastne nastavitve za tega voznika"
+    "Own settings for this driver": "Lastne nastavitve za tega voznika",
+    "Full view": "Celoten pogled",
+    "Cluster map": "Zemljevid na armaturi",
+    "Original": "Izvirno",
+    "Central map": "Osrednji zemljevid",
+    "Full panel": "Celotna plošča",
+    "Full panel (experimental)": "Celotna plošča (poskusno)",
+    "Automatic": "Samodejno",
+    "Smaller": "Manjše",
+    "Larger": "Večje",
+    "Reset full view": "Ponastavi celoten pogled",
+    "Mode: {0}": "Način: {0}",
+    "Car: {0}": "Vozilo: {0}",
+    "Car: {0} ({1}){2}": "Vozilo: {0} ({1}){2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "ni prepoznano",
+    "verified": "preverjeno",
+    "unverified": "ni preverjeno",
+    "unknown": "neznano"
   }
 }

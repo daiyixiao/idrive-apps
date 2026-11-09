@@ -93,6 +93,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2.4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "เสียงอาจขาดหาย ให้ปิดแล้วเปิด Wi-Fi บน iPhone",
-    "Own settings for this driver": "การตั้งค่าเฉพาะสำหรับผู้ขับขี่คนนี้"
+    "Own settings for this driver": "การตั้งค่าเฉพาะสำหรับผู้ขับขี่คนนี้",
+    "Full view": "มุมมองเต็ม",
+    "Cluster map": "แผนที่บนหน้าปัด",
+    "Original": "แบบเดิม",
+    "Central map": "แผนที่ตรงกลาง",
+    "Full panel": "แผงเต็ม",
+    "Full panel (experimental)": "แผงเต็ม (ทดลอง)",
+    "Automatic": "อัตโนมัติ",
+    "Smaller": "เล็กลง",
+    "Larger": "ใหญ่ขึ้น",
+    "Reset full view": "รีเซ็ตมุมมองเต็ม",
+    "Mode: {0}": "โหมด: {0}",
+    "Car: {0}": "รถ: {0}",
+    "Car: {0} ({1}){2}": "รถ: {0} ({1}){2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "ไม่รู้จัก",
+    "verified": "ยืนยันแล้ว",
+    "unverified": "ยังไม่ยืนยัน",
+    "unknown": "ไม่ทราบ"
   }
 }

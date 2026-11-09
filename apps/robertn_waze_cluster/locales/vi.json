@@ -93,6 +93,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2,4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Âm thanh có thể bị ngắt. Trên iPhone, hãy tắt rồi bật lại Wi-Fi.",
-    "Own settings for this driver": "Cài đặt riêng cho người lái này"
+    "Own settings for this driver": "Cài đặt riêng cho người lái này",
+    "Full view": "Chế độ toàn màn hình",
+    "Cluster map": "Bản đồ trên bảng đồng hồ",
+    "Original": "Nguyên bản",
+    "Central map": "Bản đồ giữa",
+    "Full panel": "Toàn bảng",
+    "Full panel (experimental)": "Toàn bảng (thử nghiệm)",
+    "Automatic": "Tự động",
+    "Smaller": "Nhỏ hơn",
+    "Larger": "Lớn hơn",
+    "Reset full view": "Đặt lại toàn màn hình",
+    "Mode: {0}": "Chế độ: {0}",
+    "Car: {0}": "Xe: {0}",
+    "Car: {0} ({1}){2}": "Xe: {0} ({1}){2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "không nhận diện",
+    "verified": "đã xác minh",
+    "unverified": "chưa xác minh",
+    "unknown": "không rõ"
   }
 }

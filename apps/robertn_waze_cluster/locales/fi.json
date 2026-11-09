@@ -93,6 +93,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2,4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Ääni voi katkeilla. Laita iPhonen Wi-Fi pois ja takaisin päälle.",
-    "Own settings for this driver": "Omat asetukset tälle kuljettajalle"
+    "Own settings for this driver": "Omat asetukset tälle kuljettajalle",
+    "Full view": "Koko näkymä",
+    "Cluster map": "Mittariston kartta",
+    "Original": "Alkuperäinen",
+    "Central map": "Keskinäkymän kartta",
+    "Full panel": "Koko paneeli",
+    "Full panel (experimental)": "Koko paneeli (kokeellinen)",
+    "Automatic": "Automaattinen",
+    "Smaller": "Pienempi",
+    "Larger": "Suurempi",
+    "Reset full view": "Palauta koko näkymä",
+    "Mode: {0}": "Tila: {0}",
+    "Car: {0}": "Auto: {0}",
+    "Car: {0} ({1}){2}": "Auto: {0} ({1}){2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "ei tunnistettu",
+    "verified": "vahvistettu",
+    "unverified": "vahvistamaton",
+    "unknown": "tuntematon"
   }
 }

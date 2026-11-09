@@ -93,6 +93,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2,4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Ses kesilebilir. iPhone'unuzda Wi-Fi'yi kapatıp açın.",
-    "Own settings for this driver": "Bu sürücüye özel ayarlar"
+    "Own settings for this driver": "Bu sürücüye özel ayarlar",
+    "Full view": "Tam görünüm",
+    "Cluster map": "Gösterge paneli haritası",
+    "Original": "Özgün",
+    "Central map": "Orta harita",
+    "Full panel": "Tam panel",
+    "Full panel (experimental)": "Tam panel (deneysel)",
+    "Automatic": "Otomatik",
+    "Smaller": "Daha küçük",
+    "Larger": "Daha büyük",
+    "Reset full view": "Tam görünümü sıfırla",
+    "Mode: {0}": "Mod: {0}",
+    "Car: {0}": "Araç: {0}",
+    "Car: {0} ({1}){2}": "Araç: {0} ({1}){2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "tanınmadı",
+    "verified": "doğrulandı",
+    "unverified": "doğrulanmadı",
+    "unknown": "bilinmiyor"
   }
 }

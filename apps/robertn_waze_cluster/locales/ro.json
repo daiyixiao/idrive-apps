@@ -93,6 +93,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2,4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Sunetul se poate întrerupe. Pe iPhone, dezactivați și reactivați Wi-Fi.",
-    "Own settings for this driver": "Setări proprii pentru acest șofer"
+    "Own settings for this driver": "Setări proprii pentru acest șofer",
+    "Full view": "Vizualizare completă",
+    "Cluster map": "Harta pe bord",
+    "Original": "Original",
+    "Central map": "Hartă centrală",
+    "Full panel": "Panou complet",
+    "Full panel (experimental)": "Panou complet (experimental)",
+    "Automatic": "Automat",
+    "Smaller": "Mai mic",
+    "Larger": "Mai mare",
+    "Reset full view": "Resetează vizualizarea completă",
+    "Mode: {0}": "Mod: {0}",
+    "Car: {0}": "Mașină: {0}",
+    "Car: {0} ({1}){2}": "Mașină: {0} ({1}){2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "nerecunoscut",
+    "verified": "verificat",
+    "unverified": "neverificat",
+    "unknown": "necunoscut"
   }
 }

@@ -93,6 +93,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2,4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Zvuk sa môže prerušovať. Na iPhone vypnite a zapnite Wi-Fi.",
-    "Own settings for this driver": "Vlastné nastavenia pre tohto vodiča"
+    "Own settings for this driver": "Vlastné nastavenia pre tohto vodiča",
+    "Full view": "Celé zobrazenie",
+    "Cluster map": "Mapa na prístrojovom paneli",
+    "Original": "Pôvodné",
+    "Central map": "Stredová mapa",
+    "Full panel": "Celý panel",
+    "Full panel (experimental)": "Celý panel (experimentálne)",
+    "Automatic": "Automaticky",
+    "Smaller": "Menší",
+    "Larger": "Väčší",
+    "Reset full view": "Obnoviť celé zobrazenie",
+    "Mode: {0}": "Režim: {0}",
+    "Car: {0}": "Vozidlo: {0}",
+    "Car: {0} ({1}){2}": "Vozidlo: {0} ({1}){2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "nerozpoznané",
+    "verified": "overené",
+    "unverified": "neoverené",
+    "unknown": "neznáme"
   }
 }

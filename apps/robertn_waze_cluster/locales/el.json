@@ -93,6 +93,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2,4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Ο ήχος μπορεί να διακόπτεται. Στο iPhone, απενεργοποιήστε και ενεργοποιήστε ξανά το Wi-Fi.",
-    "Own settings for this driver": "Δικές ρυθμίσεις για αυτόν τον οδηγό"
+    "Own settings for this driver": "Δικές ρυθμίσεις για αυτόν τον οδηγό",
+    "Full view": "Πλήρης προβολή",
+    "Cluster map": "Χάρτης πίνακα οργάνων",
+    "Original": "Αρχικό",
+    "Central map": "Κεντρικός χάρτης",
+    "Full panel": "Πλήρης οθόνη",
+    "Full panel (experimental)": "Πλήρης οθόνη (πειραματικό)",
+    "Automatic": "Αυτόματο",
+    "Smaller": "Μικρότερο",
+    "Larger": "Μεγαλύτερο",
+    "Reset full view": "Επαναφορά πλήρους προβολής",
+    "Mode: {0}": "Λειτουργία: {0}",
+    "Car: {0}": "Όχημα: {0}",
+    "Car: {0} ({1}){2}": "Όχημα: {0} ({1}){2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "μη αναγνωρισμένο",
+    "verified": "επαληθευμένο",
+    "unverified": "μη επαληθευμένο",
+    "unknown": "άγνωστο"
   }
 }

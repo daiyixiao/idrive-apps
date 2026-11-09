@@ -93,6 +93,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2,4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "L'audio potrebbe interrompersi. Sull'iPhone, disattiva e riattiva il Wi-Fi.",
-    "Own settings for this driver": "Impostazioni proprie per questo conducente"
+    "Own settings for this driver": "Impostazioni proprie per questo conducente",
+    "Full view": "Vista completa",
+    "Cluster map": "Mappa del quadro strumenti",
+    "Original": "Originale",
+    "Central map": "Mappa centrale",
+    "Full panel": "Pannello completo",
+    "Full panel (experimental)": "Pannello completo (sperimentale)",
+    "Automatic": "Automatico",
+    "Smaller": "Più piccolo",
+    "Larger": "Più grande",
+    "Reset full view": "Ripristina vista completa",
+    "Mode: {0}": "Modalità: {0}",
+    "Car: {0}": "Auto: {0}",
+    "Car: {0} ({1}){2}": "Auto: {0} ({1}){2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "non riconosciuta",
+    "verified": "verificata",
+    "unverified": "non verificata",
+    "unknown": "sconosciuta"
   }
 }

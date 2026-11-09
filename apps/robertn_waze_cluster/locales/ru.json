@@ -93,6 +93,24 @@
     "5 GHz": "5 ГГц",
     "2.4 GHz": "2,4 ГГц",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Звук может прерываться. На iPhone выключите и снова включите Wi-Fi.",
-    "Own settings for this driver": "Свои настройки для этого водителя"
+    "Own settings for this driver": "Свои настройки для этого водителя",
+    "Full view": "Полный вид",
+    "Cluster map": "Карта на приборной панели",
+    "Original": "Исходный",
+    "Central map": "Центральная карта",
+    "Full panel": "Полная панель",
+    "Full panel (experimental)": "Полная панель (экспериментально)",
+    "Automatic": "Автоматически",
+    "Smaller": "Меньше",
+    "Larger": "Больше",
+    "Reset full view": "Сбросить полный вид",
+    "Mode: {0}": "Режим: {0}",
+    "Car: {0}": "Автомобиль: {0}",
+    "Car: {0} ({1}){2}": "Автомобиль: {0} ({1}){2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "не распознан",
+    "verified": "проверено",
+    "unverified": "не проверено",
+    "unknown": "неизвестно"
   }
 }

@@ -95,6 +95,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2,4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Het geluid kan wegvallen. Zet Wi-Fi op je iPhone uit en weer aan.",
-    "Own settings for this driver": "Eigen instellingen voor deze bestuurder"
+    "Own settings for this driver": "Eigen instellingen voor deze bestuurder",
+    "Full view": "Volledig beeld",
+    "Cluster map": "Kaart op instrumentenpaneel",
+    "Original": "Origineel",
+    "Central map": "Middenkaart",
+    "Full panel": "Volledig paneel",
+    "Full panel (experimental)": "Volledig paneel (experimenteel)",
+    "Automatic": "Automatisch",
+    "Smaller": "Kleiner",
+    "Larger": "Groter",
+    "Reset full view": "Volledig beeld herstellen",
+    "Mode: {0}": "Modus: {0}",
+    "Car: {0}": "Auto: {0}",
+    "Car: {0} ({1}){2}": "Auto: {0} ({1}){2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "niet herkend",
+    "verified": "geverifieerd",
+    "unverified": "niet geverifieerd",
+    "unknown": "onbekend"
   }
 }

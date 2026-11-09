@@ -93,6 +93,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2.4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "השמע עלול להיקטע. ב-iPhone, כבו את ה-Wi-Fi והפעילו אותו מחדש.",
-    "Own settings for this driver": "הגדרות נפרדות לנהג זה"
+    "Own settings for this driver": "הגדרות נפרדות לנהג זה",
+    "Full view": "תצוגה מלאה",
+    "Cluster map": "מפת לוח המחוונים",
+    "Original": "מקורי",
+    "Central map": "מפה מרכזית",
+    "Full panel": "פאנל מלא",
+    "Full panel (experimental)": "פאנל מלא (ניסיוני)",
+    "Automatic": "אוטומטי",
+    "Smaller": "קטן יותר",
+    "Larger": "גדול יותר",
+    "Reset full view": "איפוס תצוגה מלאה",
+    "Mode: {0}": "מצב: {0}",
+    "Car: {0}": "רכב: {0}",
+    "Car: {0} ({1}){2}": "רכב: {0} ({1}){2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "לא מזוהה",
+    "verified": "מאומת",
+    "unverified": "לא מאומת",
+    "unknown": "לא ידוע"
   }
 }

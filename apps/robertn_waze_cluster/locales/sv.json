@@ -93,6 +93,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2,4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Ljudet kan försvinna. Stäng av och slå på Wi-Fi på din iPhone.",
-    "Own settings for this driver": "Egna inställningar för den här föraren"
+    "Own settings for this driver": "Egna inställningar för den här föraren",
+    "Full view": "Helvy",
+    "Cluster map": "Karta på instrumentpanelen",
+    "Original": "Original",
+    "Central map": "Central karta",
+    "Full panel": "Hel panel",
+    "Full panel (experimental)": "Hel panel (experimentell)",
+    "Automatic": "Automatisk",
+    "Smaller": "Mindre",
+    "Larger": "Större",
+    "Reset full view": "Återställ helvy",
+    "Mode: {0}": "Läge: {0}",
+    "Car: {0}": "Bil: {0}",
+    "Car: {0} ({1}){2}": "Bil: {0} ({1}){2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "inte identifierad",
+    "verified": "verifierad",
+    "unverified": "ej verifierad",
+    "unknown": "okänd"
   }
 }

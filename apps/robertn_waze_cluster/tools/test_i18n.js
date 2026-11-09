@@ -34,8 +34,9 @@ const used = new Set();
 const literal = /\bt\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*[,)]/g;
 // t() given an element of a list: the list's words are keys
 const DYNAMIC = {
-    'waze_cluster_control.js': ['t(RESTART_FAILED[r.code] || RESTART_FAILED.error)'],
-    'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)']
+    'waze_cluster_control.js': ['t(FULLVIEW_MODE_WORDS[m])', 't(RESTART_FAILED[r.code] || RESTART_FAILED.error)'],
+    'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)'],
+    'robertn_waze_cluster.js': ['t(FULLVIEW_MODE_WORDS[m])']
 };
 const MODULES = JSON.parse(fs.readFileSync(path.join(HERE, 'mgu-app.json'), 'utf8')).modules
     .filter((m) => !/locales\.js$|i18n\.js$|qrcodegen\.js$/.test(m));
@@ -50,6 +51,7 @@ MODULES.forEach((m) => {
     eq(other, DYNAMIC[name] || [], `${name}: every t() of a word not written out is a known list's`);
 });
 Object.values(require(path.join(SRC, 'waze_cluster_control.js')).RESTART_FAILED).forEach((w) => used.add(w));
+Object.values(require(path.join(SRC, 'waze_cluster_control.js')).FULLVIEW_MODE_WORDS).forEach((w) => used.add(w));
 Object.values(require(path.join(SRC, 'logs_control.js')).ERRORS).forEach((w) => used.add(w));
 Object.values(locales.RHMI_TEXTS).forEach((w) => used.add(w));
 ok(used.size > 40, `the app's words (${used.size})`);

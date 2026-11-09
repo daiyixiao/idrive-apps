@@ -95,6 +95,24 @@
     "5 GHz": "5 GHz",
     "2.4 GHz": "2.4 GHz",
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "音频可能中断。请在 iPhone 上关闭再打开无线局域网。",
-    "Own settings for this driver": "此驾驶员的专属设置"
+    "Own settings for this driver": "此驾驶员的专属设置",
+    "Full view": "全屏视图",
+    "Cluster map": "仪表盘地图",
+    "Original": "原厂",
+    "Central map": "中央地图",
+    "Full panel": "全屏面板",
+    "Full panel (experimental)": "全屏面板（实验性）",
+    "Automatic": "自动",
+    "Smaller": "缩小",
+    "Larger": "放大",
+    "Reset full view": "恢复全屏默认",
+    "Mode: {0}": "模式：{0}",
+    "Car: {0}": "车型：{0}",
+    "Car: {0} ({1}){2}": "车型：{0}（{1}）{2}",
+    "{0} · {1}": "{0} · {1}",
+    "not recognised": "未识别",
+    "verified": "已验证",
+    "unverified": "未验证",
+    "unknown": "未知"
   }
 }
