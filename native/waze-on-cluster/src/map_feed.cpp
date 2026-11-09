@@ -145,7 +145,13 @@ void MapFeed::make_layer()
  * the scene. */
 crk::QuadRect MapFeed::quad(uint32_t tw, uint32_t th) const
 {
-    if (cfg_.target != "hud" || !cfg_.video.w || !cfg_.video.h)
+    if (cfg_.target != "hud") {
+        const FullViewPlan fv = cfg_.fullview.plan(tw, th, cfg_.video.w, cfg_.video.h);
+        if (fv.enabled && fv.rect.set())
+            return crk::QuadRect{fv.rect.x, fv.rect.y, fv.rect.w, fv.rect.h};
+        return crk::map_quad(tw, th, cfg_.video.w, cfg_.video.h);
+    }
+    if (!cfg_.video.w || !cfg_.video.h)
         return crk::map_quad(tw, th, cfg_.video.w, cfg_.video.h);
     crk::QuadRect q;
     const unsigned pct = cfg_.hud_width_pct;
@@ -441,6 +447,13 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
 {
     FeedStatus s;
     s.target = cfg_.target;
+    s.fullview_mode = fullview_mode_name(cfg_.fullview.settings().mode);
+    s.fullview_car = cfg_.fullview.profile().car_code;
+    s.fullview_compatibility = cfg_.fullview.profile().compatibility;
+    const FullViewPlan fv = cfg_.fullview.plan(0, 0, cfg_.video.w, cfg_.video.h);
+    s.fullview_retain_cluster_elements = !fv.enabled || fv.retain_cluster_elements;
+    s.fullview_experimental = fv.enabled && fv.experimental;
+    s.fullview_warning = fv.enabled ? fv.warning : std::string();
     s.hud_width_pct = cfg_.hud_width_pct;
     s.hud_offset_x = placed_x_;
     s.hud_offset_y = placed_y_;

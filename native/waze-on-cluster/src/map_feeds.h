@@ -52,8 +52,14 @@ public:
 
     /* Where the cluster's map goes ("map", "sail", "panel"); false (nothing
      * changed) for a target the renderer has not got. The HUD's feed goes
-     * while the cluster's map is on panel. */
+     * while the cluster's map is on panel. An explicit start turns FullView
+     * off, preserving the original tool's behaviour. */
     bool set_target(const std::string &name);
+    /* FullView Engine's cluster target and geometry. Off keeps the current
+     * target. False with *err when the renderer has no target the mode needs;
+     * the previous FullView setting stays. */
+    bool set_fullview(const FullViewEngine &fullview, std::string *err);
+    const FullViewEngine &fullview() const { return base_.fullview; }
     /* The cluster and the HUD on or off, each at once. */
     void set_cluster(bool on);
     void set_hud(bool on);
@@ -91,6 +97,9 @@ public:
 private:
     /* The HUD's feed made or dropped to match the setting and the target. */
     void follow();
+    /* Drops and remakes the cluster feed, keeping the newest picture for a
+     * HUD feed that needs it. */
+    void rebuild_cluster();
     /* The HUD's copy of the newest picture, when it is due. */
     void feed_hud(int64_t now_ms);
 

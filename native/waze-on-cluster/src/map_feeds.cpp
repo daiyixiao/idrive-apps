@@ -25,6 +25,12 @@ MapFeeds::MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_
         log_error("target %s is not the cluster's (map, panel); using map", base.target.c_str());
         base_.target = "map";
     }
+    if (base_.fullview.enabled())
+        base_.target = cluster_target(base_.fullview.target_name());
+    if (base_.target.empty()) {
+        log_error("fullview mode %s names no cluster target; using map", base_.fullview.mode_name().c_str());
+        base_.target = "map";
+    }
     if (base_.hud_width_pct > kHudMaxPct)
         base_.hud_width_pct = kHudMaxPct;
     follow();
@@ -77,11 +83,52 @@ bool MapFeeds::set_target(const std::string &name)
     const std::string t = cluster_target(name);
     if (t.empty() || (cluster_ && !cluster_->set_target(t)))
         return false;
+    /* A direct target choice is the original tool's command: it wins over
+     * FullView until a fullview command chooses a mode again. */
+    std::string fv_err;
+    base_.fullview.set_mode("off", &fv_err);
     base_.target = t;
+    if (cluster_)
+        rebuild_cluster();
     if (hud_on_ && cluster_on_ && t != "map")
         log_warn("hud: not while the map is on %s, which shares the HUD's scene id", t.c_str());
     follow();
     return true;
+}
+
+bool MapFeeds::set_fullview(const FullViewEngine &fullview, std::string *err)
+{
+    std::string t = base_.target;
+    if (fullview.enabled()) {
+        t = cluster_target(fullview.target_name());
+        if (t.empty()) {
+            *err = "fullview mode " + fullview.mode_name() + " names no cluster target";
+            return false;
+        }
+    }
+    const bool changed = fullview.enabled() != base_.fullview.enabled() ||
+                         (fullview.enabled() && t != base_.target) ||
+                         fullview.status_text() != base_.fullview.status_text();
+    base_.fullview = fullview;
+    base_.target = t;
+    if (changed && cluster_)
+        rebuild_cluster();
+    if (hud_on_ && cluster_on_ && t != "map")
+        log_warn("hud: not while the map is on %s, which shares the HUD's scene id", t.c_str());
+    follow();
+    log_info("fullview: %s%s%s", base_.fullview.status_text().c_str(),
+             base_.fullview.enabled() ? ", target " + t : "", "");
+    return true;
+}
+
+void MapFeeds::rebuild_cluster()
+{
+    if (!cluster_)
+        return;
+    if (hud_ && hud_->picture_elsewhere() && cluster_->latest(&copy_))
+        hud_->hold(&copy_, id_);
+    cluster_.reset();
+    follow();
 }
 
 void MapFeeds::set_cluster(bool on)

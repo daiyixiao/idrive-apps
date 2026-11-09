@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 FullView contributors
+#include "fullview.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <sstream>
+
+#include "config.h"
+#include "map_geometry.h"
+
+namespace woc {
+
+namespace {
+
+std::string lower(std::string s)
+{
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+    return s;
+}
+
+bool whole(const std::string &text, long lo, long hi, long *out)
+{
+    if (text.empty())
+        return false;
+    char *end = nullptr;
+    const long v = std::strtol(text.c_str(), &end, 10);
+    if (!end || *end || v < lo || v > hi)
+        return false;
+    *out = v;
+    return true;
+}
+
+bool boolean(const std::string &text, bool *out)
+{
+    const std::string v = lower(text);
+    if (v == "0" || v == "false" || v == "no" || v == "off") {
+        *out = false;
+        return true;
+    }
+    if (v == "1" || v == "true" || v == "yes" || v == "on") {
+        *out = true;
+        return true;
+    }
+    return false;
+}
+
+MapRect centred(const MapRect &box, uint32_t w, uint32_t h)
+{
+    MapRect r;
+    r.w = w;
+    r.h = h;
+    r.x = box.x + (box.w > w ? (box.w - w) / 2 : 0);
+    r.y = box.y + (box.h > h ? (box.h - h) / 2 : 0);
+    return r;
+}
+
+MapRect scaled(const MapRect &r, unsigned pct)
+{
+    MapRect out;
+    out.x = r.x;
+    out.y = r.y;
+    out.w = (uint32_t)(((uint64_t)r.w * pct + 50) / 100);
+    out.h = (uint32_t)(((uint64_t)r.h * pct + 50) / 100);
+    return out;
+}
+
+/* The largest rect of tex_w x tex_h's shape inside box. keep false: box. */
+MapRect fitted(const MapRect &box, uint32_t tex_w, uint32_t tex_h, bool keep)
+{
+    if (!keep || !tex_w || !tex_h)
+        return box;
+    uint64_t w = box.w, h = box.h;
+    if ((uint64_t)tex_w * h <= (uint64_t)w * tex_h)
+        w = ((uint64_t)h * tex_w + tex_h / 2) / tex_h;
+    else
+        h = ((uint64_t)w * tex_h + tex_w / 2) / tex_w;
+    return centred(box, (uint32_t)w, (uint32_t)h);
+}
+
+/* r moved by offset, then held inside bounds (the panel). A rect too large
+ * for allowed (the safe area) is fitted to allowed first: growth past the
+ * safe area is refused, but a deliberate offset may reposition the map
+ * anywhere inside the panel. */
+MapRect constrained(MapRect r, const MapRect &allowed, const MapRect &bounds, int dx, int dy, bool keep,
+                    uint32_t tex_w, uint32_t tex_h)
+{
+    if ((uint64_t)r.w > allowed.w || (uint64_t)r.h > allowed.h)
+        r = fitted(allowed, tex_w, tex_h, keep);
+    const long cx = (long)allowed.x + ((long)allowed.w - (long)r.w) / 2 + dx;
+    const long cy = (long)allowed.y + ((long)allowed.h - (long)r.h) / 2 + dy;
+    const long max_x = (long)bounds.x + (long)bounds.w - (long)r.w;
+    const long max_y = (long)bounds.y + (long)bounds.h - (long)r.h;
+    r.x = (uint32_t)(cx < (long)bounds.x ? bounds.x : cx > max_x ? max_x : cx);
+    r.y = (uint32_t)(cy < (long)bounds.y ? bounds.y : cy > max_y ? max_y : cy);
+    return r;
+}
+
+}  // namespace
+
+const char *fullview_mode_name(FullViewMode mode)
+{
+    switch (mode) {
+    case FullViewMode::Off: return "off";
+    case FullViewMode::Stock: return "stock";
+    case FullViewMode::Central: return "central";
+    case FullViewMode::PanelSafe: return "panel-safe";
+    case FullViewMode::PanelFull: return "panel-full";
+    case FullViewMode::Auto: return "auto";
+    }
+    return "off";
+}
+
+bool FullViewEngine::set_mode(const std::string &text, std::string *err)
+{
+    const std::string v = lower(text);
+    if (v == "off") settings_.mode = FullViewMode::Off;
+    else if (v == "stock") settings_.mode = FullViewMode::Stock;
+    else if (v == "central" || v == "full") settings_.mode = FullViewMode::Central;
+    else if (v == "panel-safe" || v == "safe") settings_.mode = FullViewMode::PanelSafe;
+    else if (v == "panel-full" || v == "full-panel") settings_.mode = FullViewMode::PanelFull;
+    else if (v == "auto") settings_.mode = FullViewMode::Auto;
+    else {
+        *err = "mode must be off, stock, central, panel-safe, panel-full or auto, not \"" + text + "\"";
+        return false;
+    }
+    return true;
+}
+
+bool FullViewEngine::set_scale_pct(unsigned pct, std::string *err)
+{
+    if (pct < 50 || pct > 300) {
+        *err = "scale_pct must be from 50 to 300, not " + std::to_string(pct);
+        return false;
+    }
+    settings_.scale_pct = pct;
+    return true;
+}
+
+bool FullViewEngine::set_offset(int x, int y, std::string *err)
+{
+    if (x < -1000 || x > 1000 || y < -1000 || y > 1000) {
+        *err = "offsets must be from -1000 to 1000, not " + std::to_string(x) + "," + std::to_string(y);
+        return false;
+    }
+    settings_.offset_x = x;
+    settings_.offset_y = y;
+    return true;
+}
+
+bool FullViewEngine::load_profile(const std::string &path, std::string *err)
+{
+    if (path.empty())
+        return true;
+    cld::Config cfg;
+    cfg.define("car_code", "unknown");
+    cfg.define("mgu_version", "");
+    cfg.define("cluster_hardware", "");
+    cfg.define("cluster_software", "");
+    cfg.define("map_slot", "0x100");
+    cfg.define("display_slot", "0x203");
+    cfg.define("display_size", "1920x720");
+    cfg.define("map_rect", "");
+    cfg.define("safe_rect", "");
+    cfg.define("src_crop", "");
+    cfg.define("scale_pct", "100");
+    cfg.define("offset_x", "0");
+    cfg.define("offset_y", "0");
+    cfg.define("keep_aspect", "1");
+    cfg.define("transparent", "1");
+    cfg.define("daynight", "auto");
+    cfg.define("compatibility", "unverified");
+    if (!cfg.load(path, err))
+        return false;
+
+    FullViewProfile p;
+    p.car_code = cfg.str("car_code");
+    p.mgu_version = cfg.str("mgu_version");
+    p.cluster_hardware = cfg.str("cluster_hardware");
+    p.cluster_software = cfg.str("cluster_software");
+    p.map_slot = cfg.str("map_slot");
+    p.display_slot = cfg.str("display_slot");
+    p.compatibility = lower(cfg.str("compatibility"));
+    p.daynight_mode = lower(cfg.str("daynight"));
+    if (p.daynight_mode != "auto") {
+        *err = "daynight must be auto (the phone supplies the day/night picture)";
+        return false;
+    }
+    if (p.compatibility != "unverified" && p.compatibility != "testing" && p.compatibility != "verified" &&
+        p.compatibility != "blocked") {
+        *err = "compatibility must be unverified, testing, verified or blocked, not \"" + p.compatibility + "\"";
+        return false;
+    }
+    if (!cfg.size("display_size", &p.display_w, &p.display_h) || !p.display_w || !p.display_h) {
+        *err = "display_size must be WxH";
+        return false;
+    }
+    if (cfg.has("map_rect")) {
+        const char *why = parse_map_rect(cfg.str("map_rect"), &p.map_area);
+        if (why) {
+            *err = std::string("map_rect: ") + why;
+            return false;
+        }
+    }
+    if (cfg.has("safe_rect")) {
+        const char *why = parse_map_rect(cfg.str("safe_rect"), &p.safe_area);
+        if (why) {
+            *err = std::string("safe_rect: ") + why;
+            return false;
+        }
+    }
+    if (cfg.has("src_crop")) {
+        const char *why = parse_source_crop(cfg.str("src_crop"), &p.crop);
+        if (why) {
+            *err = std::string("src_crop: ") + why;
+            return false;
+        }
+    }
+    long v = 0;
+    if (!whole(cfg.str("scale_pct"), 50, 300, &v)) {
+        *err = "scale_pct must be a whole number from 50 to 300";
+        return false;
+    }
+    if (!whole(cfg.str("offset_x"), -1000, 1000, &v)) {
+        *err = "offset_x must be a whole number from -1000 to 1000";
+        return false;
+    }
+    settings_.offset_x = (int)v;
+    if (!whole(cfg.str("offset_y"), -1000, 1000, &v)) {
+        *err = "offset_y must be a whole number from -1000 to 1000";
+        return false;
+    }
+    settings_.offset_y = (int)v;
+    if (!whole(cfg.str("scale_pct"), 50, 300, &v)) {
+        *err = "scale_pct must be a whole number from 50 to 300";
+        return false;
+    }
+    settings_.scale_pct = (unsigned)v;
+    bool b = true;
+    if (!boolean(cfg.str("keep_aspect"), &b)) {
+        *err = "keep_aspect must be 0 or 1";
+        return false;
+    }
+    settings_.keep_aspect = b;
+    if (!boolean(cfg.str("transparent"), &b)) {
+        *err = "transparent must be 0 or 1";
+        return false;
+    }
+    settings_.transparent = b;
+    profile_ = p;
+    return true;
+}
+
+FullViewMode FullViewEngine::resolved_mode() const
+{
+    if (settings_.mode != FullViewMode::Auto)
+        return settings_.mode;
+    return profile_.compatibility == "verified" ? FullViewMode::PanelSafe : FullViewMode::Stock;
+}
+
+std::string FullViewEngine::mode_name() const { return fullview_mode_name(settings_.mode); }
+
+std::string FullViewEngine::target_name() const
+{
+    if (!enabled())
+        return std::string();
+    const FullViewMode mode = resolved_mode();
+    return mode == FullViewMode::PanelSafe || mode == FullViewMode::PanelFull ? "panel" : "map";
+}
+
+FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint32_t tex_h) const
+{
+    FullViewPlan p;
+    if (!enabled())
+        return p;
+    const FullViewMode mode = resolved_mode();
+    p.enabled = true;
+    p.crop = profile_.crop;
+    p.keep_aspect = settings_.keep_aspect;
+    p.transparent = settings_.transparent;
+    p.daynight = profile_.daynight_mode;
+
+    if (mode == FullViewMode::Stock) {
+        p.target = "map";
+        p.rect = MapRect();
+        return p;
+    }
+    if (mode == FullViewMode::Central) {
+        p.target = "map";
+        const MapRect target{0, 0, tw, th};
+        p.rect = fitted(target, tex_w, tex_h, settings_.keep_aspect);
+        return p;
+    }
+    if (mode == FullViewMode::PanelFull) {
+        p.target = "panel";
+        p.rect = MapRect{0, 0, tw, th};
+        p.keep_aspect = false;
+        p.retain_cluster_elements = false;
+        p.experimental = true;
+        p.warning = "panel-full is experimental and can cover the gauges, tell-tales and guidance";
+        return p;
+    }
+
+    /* panel-safe, also auto's answer for a verified profile. */
+    p.target = "panel";
+    MapRect allowed = profile_.safe_area;
+    if (!allowed.set()) {
+        const crk::QuadRect q = crk::map_quad(tw, th, tex_w, tex_h);
+        allowed = MapRect{q.x, q.y, q.w, q.h};
+    }
+    if ((uint64_t)allowed.x + allowed.w > tw || (uint64_t)allowed.y + allowed.h > th)
+        allowed = MapRect{0, 0, tw, th};
+    MapRect base = profile_.map_area.set() ? profile_.map_area : allowed;
+    if ((uint64_t)base.x + base.w > tw || (uint64_t)base.y + base.h > th ||
+        (uint64_t)base.x + base.w > (uint64_t)allowed.x + allowed.w ||
+        (uint64_t)base.y + base.h > (uint64_t)allowed.y + allowed.h || base.w > allowed.w || base.h > allowed.h)
+        base = allowed;
+    MapRect want = scaled(base, settings_.scale_pct);
+    if (settings_.keep_aspect)
+        want = fitted(want, tex_w, tex_h, true);
+    p.rect = constrained(want, allowed, MapRect{0, 0, tw, th}, settings_.offset_x, settings_.offset_y,
+                         settings_.keep_aspect, tex_w, tex_h);
+    if (p.rect.w == 0 || p.rect.h == 0)
+        p.rect = fitted(allowed, tex_w, tex_h, settings_.keep_aspect);
+    return p;
+}
+
+std::string FullViewEngine::car_summary() const
+{
+    return profile_.car_code + " (" + profile_.compatibility + ")";
+}
+
+std::string FullViewEngine::status_text() const
+{
+    std::ostringstream out;
+    out << mode_name() << ", resolved " << fullview_mode_name(resolved_mode()) << ", scale " << settings_.scale_pct
+        << "%, offset " << settings_.offset_x << "," << settings_.offset_y << ", aspect "
+        << (settings_.keep_aspect ? "kept" : "stretched") << ", car " << car_summary();
+    return out.str();
+}
+
+}  // namespace woc

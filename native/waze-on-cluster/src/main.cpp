@@ -39,6 +39,7 @@
 #include "alt_screen.h"
 #include "config.h"
 #include "control.h"
+#include "fullview.h"
 #include "guide_setting.h"
 #include "head_unit.h"
 #include "log.h"
@@ -73,6 +74,19 @@ const char *const kIgnoredKeys[] = {"tex_format",         "upload",          "di
                                     "texture_replay",     "texture_replay_frames", "mutable_r8",
                                     "upload_kb_per_s",    "upload_burst_ms"};
 
+/* A whole number in range, for the control socket and FullView settings. */
+bool whole_number(const std::string &text, long lo, long hi, long *out)
+{
+    if (text.empty())
+        return false;
+    char *end = nullptr;
+    const long v = std::strtol(text.c_str(), &end, 10);
+    if (!end || *end || v < lo || v > hi)
+        return false;
+    *out = v;
+    return true;
+}
+
 volatile sig_atomic_t g_stop;
 void on_signal(int) { g_stop = 1; }
 
@@ -87,7 +101,13 @@ std::string status_line(const FeedStatus &s)
            ",\"cluster\":" + (s.cluster ? "1" : "0") +
            ",\"hud\":" + (s.hud ? "1" : "0") + ",\"hud_state\":" + json_escape(s.hud_state) +
            ",\"hud_width_pct\":" + std::to_string(s.hud_width_pct) +
-           ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) + "}";
+           ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) +
+           ",\"fullview_mode\":" + json_escape(s.fullview_mode) +
+           ",\"fullview_car\":" + json_escape(s.fullview_car) +
+           ",\"fullview_compatibility\":" + json_escape(s.fullview_compatibility) +
+           ",\"fullview_retain_cluster_elements\":" + (s.fullview_retain_cluster_elements ? "1" : "0") +
+           ",\"fullview_experimental\":" + (s.fullview_experimental ? "1" : "0") +
+           ",\"fullview_warning\":" + json_escape(s.fullview_warning) + "}";
 }
 
 class Server : public Control::Handler {
@@ -143,6 +163,50 @@ public:
                     log_warn("hud: offset %ld,%ld out of range (-800..800)", x, y);
                 }
             }
+        } else if (cmd == "fullview" &&
+                   (msg.count("mode") || msg.count("scale_pct") || msg.count("offset_x") ||
+                    msg.count("offset_y") || msg.count("keep_aspect") || msg.count("transparent"))) {
+            FullViewEngine fv = feeds_->fullview();
+            std::string err;
+            bool ok = true;
+            auto mode = msg.find("mode");
+            auto scale = msg.find("scale_pct");
+            auto fx = msg.find("offset_x"), fy = msg.find("offset_y");
+            auto keep = msg.find("keep_aspect"), transparent = msg.find("transparent");
+            if (mode != msg.end())
+                ok = fv.set_mode(mode->second, &err) && ok;
+            if (ok && scale != msg.end()) {
+                long v = 0;
+                ok = whole_number(scale->second, 50, 300, &v);
+                err = ok ? "" : "scale_pct must be a whole number from 50 to 300";
+                if (ok)
+                    ok = fv.set_scale_pct((unsigned)v, &err);
+            }
+            if (ok && (fx != msg.end() || fy != msg.end())) {
+                const long x = fx != msg.end() ? std::strtol(fx->second.c_str(), nullptr, 10)
+                                               : fv.settings().offset_x;
+                const long y = fy != msg.end() ? std::strtol(fy->second.c_str(), nullptr, 10)
+                                               : fv.settings().offset_y;
+                ok = fv.set_offset((int)x, (int)y, &err);
+            }
+            if (ok && keep != msg.end() &&
+                (keep->second == "0" || keep->second == "1"))
+                fv.set_keep_aspect(keep->second == "1");
+            else if (keep != msg.end()) {
+                ok = false;
+                err = "keep_aspect must be 0 or 1";
+            }
+            if (ok && transparent != msg.end() &&
+                (transparent->second == "0" || transparent->second == "1"))
+                fv.set_transparent(transparent->second == "1");
+            else if (transparent != msg.end()) {
+                ok = false;
+                err = "transparent must be 0 or 1";
+            }
+            if (ok)
+                ok = feeds_->set_fullview(fv, &err);
+            if (!ok)
+                log_warn("fullview: %s", err.c_str());
         } else {
             log_warn("control: unknown or malformed command %s", cmd.c_str());
         }
@@ -183,6 +247,34 @@ int serve(Config cfg)
     if (cfg.has("log_file"))
         log_to_file(cfg.str("log_file"), log_file_cap(cfg.num("log_file_kb")), "waze-on-cluster", WOC_VERSION);
     load_map_state(&cfg, cfg.str("map_state_file"));
+
+    FullViewEngine fullview;
+    {
+        std::string err;
+        if (!fullview.load_profile(cfg.str("fullview_profile"), &err)) {
+            log_error("fullview: %s", err.c_str());
+            return 1;
+        }
+        if (!fullview.set_mode(cfg.str("fullview_mode"), &err)) {
+            log_warn("fullview disabled: %s", err.c_str());
+        } else {
+            long v = 0;
+            if (!whole_number(cfg.str("fullview_scale_pct"), 50, 300, &v)) {
+                log_warn("fullview_scale_pct %s: using 100", cfg.str("fullview_scale_pct").c_str());
+            } else {
+                fullview.set_scale_pct((unsigned)v, &err);
+            }
+            const long x = whole_number(cfg.str("fullview_offset_x"), -1000, 1000, &v) ? v : 0;
+            const long y = whole_number(cfg.str("fullview_offset_y"), -1000, 1000, &v) ? v : 0;
+            if (!fullview.set_offset((int)x, (int)y, &err))
+                log_warn("fullview: %s", err.c_str());
+            fullview.set_keep_aspect(cfg.num("fullview_keep_aspect") == 1);
+            fullview.set_transparent(cfg.num("fullview_transparent") == 1);
+        }
+        if (fullview.enabled())
+            log_info("fullview: %s", fullview.status_text().c_str());
+    }
+
     VideoConfig vc;
     vc.fifo_path = cfg.str("fifo_path");
     vc.carplay_group = cfg.str("carplay_group");
@@ -199,6 +291,8 @@ int serve(Config cfg)
     }
     if (const char *why = parse_source_crop(cfg.str("src_crop"), &vc.src_crop))
         log_warn("src_crop = %s is ignored: %s; the whole picture is the map", cfg.str("src_crop").c_str(), why);
+    if (!vc.src_crop.enabled() && fullview.enabled() && fullview.profile().crop.enabled())
+        vc.src_crop = fullview.profile().crop;
     for (const char *key : kIgnoredKeys)
         if (cfg.has(key))
             log_warn("%s = %s is ignored: the upload budget is the cluster renderer's "
@@ -227,6 +321,7 @@ int serve(Config cfg)
     FeedConfig fc;
     fc.socket = cfg.str("render_socket");
     fc.target = cfg.str("target");
+    fc.fullview = fullview;
     if (const char *why = parse_map_rect(cfg.str("map_rect"), &fc.rect))
         log_warn("map_rect = %s is ignored: %s; the map area instead", cfg.str("map_rect").c_str(), why);
     fc.hud_width_pct = (unsigned)cfg.num("hud_width_pct");
@@ -494,6 +589,13 @@ void define_keys(Config *cfg)
     cfg->define("tex_level_bits", "2");
     cfg->define("gpu_copy", "1");
     cfg->define("target", "map");
+    cfg->define("fullview_profile", "");
+    cfg->define("fullview_mode", "off");
+    cfg->define("fullview_scale_pct", "100");
+    cfg->define("fullview_offset_x", "0");
+    cfg->define("fullview_offset_y", "0");
+    cfg->define("fullview_keep_aspect", "1");
+    cfg->define("fullview_transparent", "1");
     cfg->define("hide_bmw_guidance", "1");
     cfg->define("state_file", "/var/opt/waze-on-cluster/state/waze-on-cluster.state.conf");
     cfg->define("map_state_file", "/var/opt/waze-on-cluster/map.state.conf");
