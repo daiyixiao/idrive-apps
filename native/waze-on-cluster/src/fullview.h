@@ -17,9 +17,11 @@
  *   panel-safe The whole-panel slot, held inside the profile's safe rectangle
  *              so configured cluster elements remain visible; the layer's
  *              corners follow the cluster's shape (corner_radius).
- *   panel-full The whole-panel slot, stretched over the whole panel, corners
- *              rounded the same. This is experimental and does not retain
- *              the gauges.
+ *   panel-full The whole-panel slot, fitted to the same safe rectangle: the
+ *              cluster's visible area inset one bezel ring, with the layer's
+ *              corners rounded to follow it. Without a safe_rect in the
+ *              profile it falls back to the old experimental edge-to-edge
+ *              stretch, which covers the gauges.
  *   auto       panel-safe only for a profile marked verified; stock otherwise.
  *
  * A vehicle profile is a key = value file (see vehicles/ profiles). Its crop is

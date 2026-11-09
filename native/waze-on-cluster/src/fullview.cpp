@@ -335,13 +335,28 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         return p;
     }
     if (mode == FullViewMode::PanelFull) {
+        /* The panel is the cluster's whole display. Drawing to its edge puts
+         * the map over the gauges' scales (seen on the G08 real car). A
+         * profile's safe_rect is the visible area inset one bezel ring, so a
+         * picture fitted into it follows the cluster's shape and leaves the
+         * outer ring clear. A profile without one keeps the original
+         * experimental edge-to-edge stretch. */
         p.target = "panel";
-        p.rect = MapRect{0, 0, tw, th};
-        p.keep_aspect = false;
+        if (profile_.safe_area.set()) {
+            MapRect want = fitted(profile_.safe_area, tex_w, tex_h, settings_.keep_aspect);
+            want = scaled(want, settings_.scale_pct);
+            p.rect = constrained(want, profile_.safe_area, MapRect{0, 0, tw, th}, settings_.offset_x,
+                                 settings_.offset_y, settings_.keep_aspect, tex_w, tex_h);
+        } else {
+            p.rect = MapRect{0, 0, tw, th};
+            p.keep_aspect = false;
+        }
         p.retain_cluster_elements = false;
         p.experimental = true;
         p.corner_radius = profile_.corner_radius;
-        p.warning = "panel-full is experimental and can cover the gauges, tell-tales and guidance";
+        p.warning = profile_.safe_area.set()
+            ? "panel-full fills the cluster's visible area inset one ring; the outer gauge ring stays clear"
+            : "panel-full is experimental and can cover the gauges, tell-tales and guidance";
         return p;
     }
 

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G08 仪表形状校准 · FullView</title>
+<style>
+  :root{
+    --bg:#0e1116; --panel:#171c24; --line:#2a3240; --text:#e8edf5; --muted:#93a0b4;
+    --blue:#4aa8ff; --cyan:#57e0d0; --amber:#ffbe5c; --red:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;line-height:1.65}
+  .wrap{max-width:1480px;margin:0 auto;padding:32px 28px 64px}
+  header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:18px;
+         border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:26px}
+  h1{font-size:27px;letter-spacing:.5px;margin:0 0 4px;font-weight:650}
+  .sub{color:var(--muted);font-size:13.5px}
+  .tags{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .tag{font-size:12px;border:1px solid var(--line);border-radius:20px;padding:4px 12px;color:var(--muted)}
+  .tag.test{color:var(--amber);border-color:#5a4726}
+  .grid{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(300px,1fr);gap:22px}
+  @media(max-width:1080px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .card h2{font-size:15px;margin:0 0 12px;font-weight:600;letter-spacing:.3px}
+  .photo{position:relative;border-radius:10px;overflow:hidden;background:#000;line-height:0}
+  .photo img{width:100%;height:auto;display:block;opacity:.92}
+  .photo svg{position:absolute;inset:0;width:100%;height:100%}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;font-size:12.5px;color:var(--muted)}
+  .legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+  .row{display:flex;align-items:center;gap:12px;margin:13px 0}
+  .row label{width:112px;flex:none;font-size:13px;color:var(--muted)}
+  .row input[type=range]{flex:1;accent-color:var(--blue)}
+  .row .v{width:62px;text-align:right;font-family:ui-monospace,Consolas,monospace;font-size:13px;color:var(--cyan)}
+  .out{background:#0c1016;border:1px solid var(--line);border-radius:10px;padding:14px;
+       font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.9;
+       white-space:pre;color:#cfe3ff;overflow-x:auto}
+  .btn{border:1px solid var(--line);background:#202836;color:var(--text);border-radius:8px;
+       padding:8px 14px;font-size:12.5px;cursor:pointer;margin:10px 8px 0 0}
+  .btn:hover{border-color:var(--blue)}
+  .btn.primary{background:#173a5e;border-color:#2f6ea8;color:#dceeff}
+  .note{border-left:3px solid var(--amber);background:#241f16;padding:12px 14px;border-radius:0 8px 8px 0;
+        font-size:13px;color:#e4d6bb;margin-top:16px}
+  .bad{border-left-color:var(--red)}
+  .ok{border-left-color:var(--cyan)}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:500}
+  td.mono{font-family:ui-monospace,Consolas,monospace;color:#bcd4f2}
+  footer{margin-top:26px;color:var(--muted);font-size:12.5px;border-top:1px solid var(--line);padding-top:16px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div>
+    <h1>G08 仪表形状校准</h1>
+    <div class="sub">FullView · 按实车照片量取可视区，把地图内缩一圈绘制 · 离线调参工具</div>
+  </div>
+  <div class="tags">
+    <span class="tag">X3 LCI / G08</span>
+    <span class="tag">MGU P18_23w44.2-1-3</span>
+    <span class="tag test">⚠️ testing</span>
+    <span class="tag">2026-11-09</span>
+  </div>
+</header>
+
+<div class="grid">
+  <div class="card">
+    <h2>实车照片 · 叠加绘制区</h2>
+    <div class="photo">
+      <img src="G08-实车照片.jpg" alt="G08 仪表实车照片">
+      <svg id="ov" viewBox="0 0 2133 1600" preserveAspectRatio="none" aria-label="形状叠加">
+        <path id="arch" fill="none" stroke="#9fb2cc" stroke-width="3" stroke-dasharray="14 12" opacity=".55"/>
+        <rect id="safeBox" fill="none" stroke="#ffbe5c" stroke-width="3" stroke-dasharray="10 8" opacity=".8"/>
+        <rect id="fullBox" fill="#4aa8ff" fill-opacity=".16" stroke="#4aa8ff" stroke-width="5"/>
+        <rect id="mapBox"  fill="#57e0d0" fill-opacity=".13" stroke="#57e0d0" stroke-width="4"/>
+        <text id="lblFull" fill="#bfe0ff" font-size="34" font-family="sans-serif">panel-full</text>
+        <text id="lblMap"  fill="#a9f3e8" font-size="30" font-family="sans-serif">panel-safe</text>
+        <text x="270" y="590" fill="#9fb2cc" font-size="30" font-family="sans-serif">仪表可视区（照片量取轮廓）</text>
+      </svg>
+    </div>
+    <div class="legend">
+      <span><i style="background:#9fb2cc"></i>仪表可视区轮廓</span>
+      <span><i style="background:#ffbe5c"></i>safe_rect 内缩边界</span>
+      <span><i style="background:#4aa8ff"></i>panel-full 绘制区</span>
+      <span><i style="background:#57e0d0"></i>panel-safe 默认区</span>
+    </div>
+    <div class="note bad"><b>首轮实车结论</b>　照片里蓝色地图铺满整个 1920×720 面板（照片蓝区 1560×595 px，比例 2.62 ≈ 1920/720），仪表刻度弧被完全盖住。原因是 <code>panel-full</code> 直接把矩形写成 0,0,1920,720，且 G08 配置里的 <code>map_rect</code> 把所有模式钳成了同一个矩形——这同时造成了「控制项都没有作用」的观感。</div>
+    <div class="note ok"><b>本次修改</b>　两种面板模式都改为受 <code>safe_rect</code> 约束：panel-full 在圈内按手机画面比例取最大同形矩形，panel-safe 用更小的默认矩形留出缩放/位移余量；四角按 <code>corner_radius</code> 圆化。Off 回到 0x100 中央槽，切模式立刻看得出差别。控制项不再依赖 patchd 在线。</div>
+  </div>
+
+  <div class="card">
+    <h2>内缩参数（场景像素 / 1920×720）</h2>
+    <div class="row"><label>左右留白</label><input id="side" type="range" min="40" max="420" step="8" value="200"><span class="v" id="sideV">200</span></div>
+    <div class="row"><label>上下留白</label><input id="top" type="range" min="16" max="220" step="8" value="64"><span class="v" id="topV">64</span></div>
+    <div class="row"><label>圆角半径</label><input id="rad" type="range" min="0" max="360" step="10" value="140"><span class="v" id="radV">140</span></div>
+    <div class="row"><label>默认占比</label><input id="fill" type="range" min="50" max="100" step="1" value="83"><span class="v" id="fillV">83%</span></div>
+
+    <h2 style="margin-top:22px">可直接写入 G08.conf</h2>
+    <div class="out" id="out"></div>
+    <button class="btn primary" id="reset">恢复首版参数</button>
+    <button class="btn" id="copy">复制配置</button>
+
+    <h2 style="margin-top:22px">照片量取数据</h2>
+    <table>
+      <tr><th>项目</th><th>照片像素</th><th>换算场景像素</th></tr>
+      <tr><td>蓝区外框</td><td class="mono">x 250–1806, y 625–1213</td><td class="mono">≈ 0–1920, 0–720</td></tr>
+      <tr><td>顶边拱高</td><td class="mono">中心 626 → 两端 ≈ 740</td><td class="mono">≈ 140</td></tr>
+      <tr><td>底角圆角</td><td class="mono">≈ 35（900px 缩略图）</td><td class="mono">≈ 90</td></tr>
+      <tr><td>画面比例</td><td class="mono">1560 / 595 = 2.62</td><td class="mono">1920 / 720 = 2.67</td></tr>
+    </table>
+    <div class="note"><b>待校准</b>　刻度弧的准确位置只有「未投图时的仪表正面照」才能看见。上下圈请拍一张 CarPlay 未连接、仪表显示原生刻度/时速的状态发回，按刻度到边缘的实际距离调「左右/上下留白」，再按四角弧度调「圆角半径」。当前数值是按拱形轮廓做的保守首版，<b>不得据此标 verified</b>。</div>
+  </div>
+</div>
+
+<footer>
+  换算关系：照片显示区 x 250–1806 → 场景 0–1920（×0.8104）；y 625–1213 → 场景 0–720（×0.8167）。
+  M 角标与当前位置标记：G08 配置 <code>src_crop</code> 为空，手机画面整帧缩放，不做任何裁切，上下边带元素保留。
+  本页仅用于离线几何校准，不改动车机文件。
+</footer>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  const OX=250, OY=625, SX=1556/1920, SY=588/720, ASPECT=1088/480;
+  const ids=['side','top','rad','fill'];
+  const el=id=>document.getElementById(id);
+  const px=r=>({x:OX+r.x*SX, y:OY+r.y*SY, w:r.w*SX, h:r.h*SY});
+  function fitted(box){
+    let w=box.w,h=box.h;
+    if(w/h>ASPECT) w=h*ASPECT; else h=w/ASPECT;
+    return {x:box.x+(box.w-w)/2, y:box.y+(box.h-h)/2, w:w, h:h};
+  }
+  function scale(r,k){ return {x:r.x+r.w*(1-k)/2, y:r.y+r.h*(1-k)/2, w:r.w*k, h:r.h*k}; }
+  function rnd(n){ return Math.round(n); }
+  function setRect(node,r,radius){
+    const p=px(r);
+    node.setAttribute('x',p.x); node.setAttribute('y',p.y);
+    node.setAttribute('width',p.w); node.setAttribute('height',p.h);
+    if(radius!=null){
+      node.setAttribute('rx',radius*SX); node.setAttribute('ry',radius*SY);
+    }
+  }
+  // The measured arch of the cluster's visible area, in photo pixels.
+  const arch='M 250,1075 C 250,760 470,622 900,620 L 1230,620 C 1660,622 1810,760 1810,1075 '
+           + 'C 1810,1190 1720,1213 1560,1213 L 450,1213 C 300,1213 250,1190 250,1075 Z';
+  el('arch').setAttribute('d',arch);
+
+  function draw(){
+    const s=+el('side').value, t=+el('top').value, r=+el('rad').value, f=+el('fill').value/100;
+    ids.forEach(k=>el(k+'V').textContent = k==='fill' ? f*100+'%' : el(k).value);
+    const safe={x:s,y:t,w:1920-2*s,h:720-2*t};
+    const full=fitted(safe);
+    const map=scale(full,f);
+    setRect(el('safeBox'),safe,r);
+    setRect(el('fullBox'),full,r);
+    setRect(el('mapBox'),map,Math.max(0,r*f));
+    const fp=px(full), mp=px(map);
+    el('lblFull').setAttribute('x',fp.x+22); el('lblFull').setAttribute('y',fp.y+48);
+    el('lblMap').setAttribute('x',mp.x+22); el('lblMap').setAttribute('y',mp.y+mp.h-22);
+    el('out').textContent =
+      '# G08 · 按本页滑块生成（场景像素）\n'+
+      'safe_rect = '+rnd(safe.x)+','+rnd(safe.y)+','+rnd(safe.w)+','+rnd(safe.h)+'\n'+
+      'map_rect  = '+rnd(map.x)+','+rnd(map.y)+','+rnd(map.w)+','+rnd(map.h)+'\n'+
+      'corner_radius = '+r+'\n'+
+      'src_crop =    # 空：保留 M 角标与当前位置标记\n\n'+
+      '# panel-full 实际绘制: '+rnd(full.x)+','+rnd(full.y)+','+rnd(full.w)+','+rnd(full.h);
+  }
+  ids.forEach(k=>el(k).addEventListener('input',draw));
+  el('reset').addEventListener('click',()=>{
+    el('side').value=200; el('top').value=64; el('rad').value=140; el('fill').value=83; draw();
+  });
+  el('copy').addEventListener('click',()=>{
+    const text=el('out').textContent;
+    if(navigator.clipboard) navigator.clipboard.writeText(text).catch(()=>{});
+    el('copy').textContent='已复制 ✓'; setTimeout(()=>el('copy').textContent='复制配置',1400);
+  });
+  draw();
+})();
+</script>
+</body>
+</html>

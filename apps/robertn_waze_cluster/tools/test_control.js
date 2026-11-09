@@ -1219,6 +1219,38 @@ test('logs: Save logs saves once, then lists the archive; the address and QR tex
     }
 });
 
+test('full view: the render takes the controls with patchd gone, and a size press while off picks a mode', async (render) => {
+    /* FullView is a live renderer setting: persistence is patchd's job, so a
+     * patch daemon that is down must not grey the whole section out. */
+    const c = new WazeClusterControl({ renderPath: RSOCK, patchPath: `/tmp/woc-no-patch-${process.pid}.sock`,
+        pendingPath: PENDING, retryMs: 100 });
+    c.open();
+    await until('render connected', () => c.connectedRender());
+    const status = (mode, scale, x, y) => ({ ev: 'status', state: 'showing', target: 'panel',
+        fullview_mode: mode, fullview_car: 'G08', fullview_compatibility: 'testing',
+        fullview_scale_pct: scale, fullview_offset_x: x, fullview_offset_y: y });
+    render._broadcast(status('off', 100, 0, 0));
+    await until('fullview status', () => c.fullviewMode() === 'off');
+    assert.strictEqual(c.connectedPatch(), false, 'patchd is absent');
+    assert.strictEqual(c.canChooseFullviewMode(), true, 'the modes are still offered');
+    assert.strictEqual(c.canChangeFullview(), true, 'and the size and position controls too');
+
+    c.scaleFullview(1);
+    await until('the size command', () => render.count('fullview') === 1);
+    const sent = render.received.filter((m) => m.cmd === 'fullview').pop();
+    assert.deepStrictEqual({ mode: sent.mode, scale_pct: sent.scale_pct },
+        { mode: 'panel-safe', scale_pct: '110' }, 'a size press while off also picks a live mode');
+    render._broadcast(status('panel-safe', 110, 0, 0));
+    await until('scaled', () => c.fullviewScale() === 110);
+
+    c.moveFullview('left');
+    await until('the position command', () => render.count('fullview') === 2);
+    const moved = render.received.filter((m) => m.cmd === 'fullview').pop();
+    assert.deepStrictEqual({ offset_x: moved.offset_x, offset_y: moved.offset_y },
+        { offset_x: '-20', offset_y: '0' }, 'a position press is sent to the render');
+    c.close();
+});
+
 async function main() {
     let failed = 0;
     for (const t of tests) {

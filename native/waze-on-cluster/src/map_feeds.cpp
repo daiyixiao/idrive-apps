@@ -96,7 +96,10 @@ bool MapFeeds::set_target(const std::string &name)
 
 bool MapFeeds::set_fullview(const FullViewEngine &fullview, std::string *err)
 {
-    std::string t = base_.target;
+    /* Off goes back to the native central-map slot: without this, a mode
+     * switch off left the map on the panel target and looked identical to
+     * panel-safe, which made the app's control items appear to do nothing. */
+    std::string t = "map";
     if (fullview.enabled()) {
         t = cluster_target(fullview.target_name());
         if (t.empty()) {
@@ -105,7 +108,7 @@ bool MapFeeds::set_fullview(const FullViewEngine &fullview, std::string *err)
         }
     }
     const bool changed = fullview.enabled() != base_.fullview.enabled() ||
-                         (fullview.enabled() && t != base_.target) ||
+                         t != base_.target ||
                          fullview.status_text() != base_.fullview.status_text();
     base_.fullview = fullview;
     base_.target = t;

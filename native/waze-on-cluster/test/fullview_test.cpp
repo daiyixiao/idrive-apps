@@ -160,6 +160,37 @@ int main()
     check(rounded.set_mode("center", &err), "center parses for the corner plan");
     check(rounded.plan(1088, 480, 1088, 480).corner_radius == 0, "center leaves the cluster's own shape alone");
 
+    /* A profile's safe rectangle is the ring where the gauge scales live:
+     * panel-full fits into it instead of covering the whole panel. The G08
+     * real-car profile is the one that found this (2026-11-09). */
+    const std::string ring_path = source_root() + "build/host/fullview-ring-vehicle.conf";
+    std::ofstream ring_conf(ring_path);
+    ring_conf << "car_code = RING\nsafe_rect = 200,64,1520,592\ncorner_radius = 140\n"
+                 "compatibility = testing\n";
+    ring_conf.close();
+    FullViewEngine ring;
+    check(ring.load_profile(ring_path, &err), "a profile with a safe ring loads: " + err);
+    check(ring.set_mode("panel-full", &err), "panel-full parses for a safe ring");
+    const FullViewPlan ring_plan = ring.plan(1920, 720, 1088, 480);
+    rect_is(ring_plan.rect, 289, 64, 1342, 592, "panel-full fits inside the safe ring");
+    check(ring_plan.corner_radius == 140, "panel-full carries the ring profile's corner radius");
+    check(ring_plan.keep_aspect, "panel-full keeps the phone frame's shape in the safe ring");
+
+    FullViewEngine g08;
+    check(g08.load_profile(source_root() + "vehicles/G08.conf", &err), "loads the G08 profile: " + err);
+    check(g08.set_mode("panel-safe", &err), "G08 panel-safe parses");
+    const FullViewPlan g08_safe = g08.plan(1920, 720, 1088, 480);
+    rect_is(g08_safe.rect, 400, 113, 1120, 494, "G08 panel-safe starts at its own map area");
+    check(g08.set_scale_pct(120, &err), "G08 panel-safe 120 % parses");
+    rect_is(g08.plan(1920, 720, 1088, 480).rect, 289, 64, 1342, 592,
+            "G08 scale grows the map inside the safe ring");
+    check(g08.set_scale_pct(100, &err) && g08.set_offset(20, 10, &err), "G08 scale and position reset");
+    rect_is(g08.plan(1920, 720, 1088, 480).rect, 420, 123, 1120, 494,
+            "G08 position moves the map inside the safe ring");
+    check(g08.set_mode("panel-full", &err), "G08 panel-full parses");
+    check(g08.plan(1920, 720, 1088, 480).rect.w > g08_safe.rect.w,
+          "G08 panel-full is larger than panel-safe");
+
     /* Profile names: a bare word resolves into fullview_dir, a path is taken
      * as given. */
     check(woc::resolve_profile_path("", "G20") == "G20.conf", "an empty dir resolves beside the cwd");

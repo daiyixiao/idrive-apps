@@ -109,6 +109,9 @@ const SHOWN_ON = ['cluster', 'hud', 'both'];
  * held inside the car's safe area, the whole panel (experimental), and the
  * profile's own choice when the car is verified, the stock one otherwise. */
 const FULLVIEW_MODES = ['off', 'stock', 'central', 'center', 'panel-safe', 'panel-full', 'auto'];
+/* Off has no plan at all: a size or position change made while off picks
+ * this mode too, otherwise the press has nothing visible to change. */
+const FULLVIEW_LIVE_MODE = 'panel-safe';
 /* The words the page shows for them (English keys of src/i18n.js). */
 const FULLVIEW_MODE_WORDS = {
     'off': 'Off',
@@ -639,17 +642,16 @@ class WazeClusterControl extends EventEmitter {
         return t('Car: {0} ({1}){2}', car, compat, warn);
     }
 
-    /* The mode, size and place change while the render and patchd are both
-     * there and the engine runs: off leaves nothing to change. */
+    /* The mode, size and place are live settings of the render. patchd only
+     * saves them for the next start, so a patchd that is down must not grey
+     * the whole section out: the renderer still takes the command. */
     canChangeFullview() {
         const s = this.renderStatus;
-        return this.render.connected() && this.connectedPatch() && !!s && typeof s.fullview_mode === 'string' &&
-            s.fullview_mode !== 'off';
+        return this.render.connected() && !!s && typeof s.fullview_mode === 'string';
     }
 
     canChooseFullviewMode() {
-        return this.render.connected() && this.connectedPatch() && !!this.renderStatus &&
-            typeof this.renderStatus.fullview_mode === 'string';
+        return this.canChangeFullview();
     }
 
     /* A mode goes to the render at once and patchd saves it; the mode's own
@@ -678,9 +680,17 @@ class WazeClusterControl extends EventEmitter {
             return;
         }
         const pct = this.fullviewScale() + (dir > 0 ? FULLVIEW_SCALE_STEP : -FULLVIEW_SCALE_STEP);
-        this._askFullview({ scale: pct });
-        this.render.send({ cmd: 'fullview', scale_pct: String(pct) });
-        this.patch.send({ cmd: 'fullview', scale_pct: pct });
+        const fromOff = this.fullviewMode() === 'off';
+        const asked = fromOff ? { mode: FULLVIEW_LIVE_MODE, scale: pct } : { scale: pct };
+        this._askFullview(asked);
+        const live = { cmd: 'fullview', scale_pct: String(pct) };
+        const saved = { cmd: 'fullview', scale_pct: pct };
+        if (fromOff) {
+            live.mode = FULLVIEW_LIVE_MODE;
+            saved.mode = FULLVIEW_LIVE_MODE;
+        }
+        this.render.send(live);
+        this.patch.send(saved);
         this.emit('change');
     }
 
@@ -724,9 +734,17 @@ class WazeClusterControl extends EventEmitter {
     }
 
     _setFullviewPos(x, y) {
-        this._askFullview({ at: [x, y] });
-        this.render.send({ cmd: 'fullview', offset_x: String(x), offset_y: String(y) });
-        this.patch.send({ cmd: 'fullview', offset_x: x, offset_y: y });
+        const fromOff = this.fullviewMode() === 'off';
+        const asked = fromOff ? { mode: FULLVIEW_LIVE_MODE, at: [x, y] } : { at: [x, y] };
+        this._askFullview(asked);
+        const live = { cmd: 'fullview', offset_x: String(x), offset_y: String(y) };
+        const saved = { cmd: 'fullview', offset_x: x, offset_y: y };
+        if (fromOff) {
+            live.mode = FULLVIEW_LIVE_MODE;
+            saved.mode = FULLVIEW_LIVE_MODE;
+        }
+        this.render.send(live);
+        this.patch.send(saved);
         this.emit('change');
     }
 
