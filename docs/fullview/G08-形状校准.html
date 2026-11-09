@@ -7,7 +7,7 @@
 <style>
   :root{
     --bg:#0e1116; --panel:#171c24; --line:#2a3240; --text:#e8edf5; --muted:#93a0b4;
-    --blue:#4aa8ff; --cyan:#57e0d0; --amber:#ffbe5c; --red:#ff6b6b;
+    --blue:#4aa8ff; --cyan:#57e0d0; --amber:#ffbe5c; --red:#ff6b6b; --violet:#b79cff;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);
@@ -20,19 +20,22 @@
   .tags{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
   .tag{font-size:12px;border:1px solid var(--line);border-radius:20px;padding:4px 12px;color:var(--muted)}
   .tag.test{color:var(--amber);border-color:#5a4726}
-  .grid{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(300px,1fr);gap:22px}
+  .grid{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(320px,1fr);gap:22px}
   @media(max-width:1080px){.grid{grid-template-columns:1fr}}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
   .card h2{font-size:15px;margin:0 0 12px;font-weight:600;letter-spacing:.3px}
+  .card h3{font-size:12px;margin:20px 0 8px;font-weight:600;letter-spacing:1px;
+           color:var(--muted);text-transform:uppercase}
   .photo{position:relative;border-radius:10px;overflow:hidden;background:#000;line-height:0}
   .photo img{width:100%;height:auto;display:block;opacity:.92}
   .photo svg{position:absolute;inset:0;width:100%;height:100%}
   .legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px;font-size:12.5px;color:var(--muted)}
   .legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
-  .row{display:flex;align-items:center;gap:12px;margin:13px 0}
-  .row label{width:112px;flex:none;font-size:13px;color:var(--muted)}
-  .row input[type=range]{flex:1;accent-color:var(--blue)}
-  .row .v{width:62px;text-align:right;font-family:ui-monospace,Consolas,monospace;font-size:13px;color:var(--cyan)}
+  .row{display:flex;align-items:center;gap:10px;margin:9px 0}
+  .row label{width:104px;flex:none;font-size:12.5px;color:var(--muted)}
+  .row input[type=range]{flex:1;min-width:0;accent-color:var(--blue)}
+  .row.accent input[type=range]{accent-color:var(--violet)}
+  .row .v{width:58px;text-align:right;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:var(--cyan)}
   .out{background:#0c1016;border:1px solid var(--line);border-radius:10px;padding:14px;
        font-family:ui-monospace,Consolas,monospace;font-size:12.5px;line-height:1.9;
        white-space:pre;color:#cfe3ff;overflow-x:auto}
@@ -42,12 +45,14 @@
   .btn.primary{background:#173a5e;border-color:#2f6ea8;color:#dceeff}
   .note{border-left:3px solid var(--amber);background:#241f16;padding:12px 14px;border-radius:0 8px 8px 0;
         font-size:13px;color:#e4d6bb;margin-top:16px}
-  .bad{border-left-color:var(--red)}
-  .ok{border-left-color:var(--cyan)}
+  .note.bad{border-left-color:var(--red)}
+  .note.ok{border-left-color:var(--cyan)}
+  .note.vio{border-left-color:var(--violet);background:#1d1a2b;color:#d8d0f2}
   table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px}
   th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)}
   th{color:var(--muted);font-weight:500}
   td.mono{font-family:ui-monospace,Consolas,monospace;color:#bcd4f2}
+  code{background:#0c1016;border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12px}
   footer{margin-top:26px;color:var(--muted);font-size:12.5px;border-top:1px solid var(--line);padding-top:16px}
 </style>
 </head>
@@ -56,7 +61,7 @@
 <header>
   <div>
     <h1>G08 仪表形状校准</h1>
-    <div class="sub">FullView · 按实车照片量取可视区，把地图内缩一圈绘制 · 离线调参工具</div>
+    <div class="sub">FullView · 按仪表造型内缩一圈绘制 · 遮罩与渲染端 shader 同一套公式 · 离线调参</div>
   </div>
   <div class="tags">
     <span class="tag">X3 LCI / G08</span>
@@ -73,9 +78,9 @@
       <img src="G08-实车照片.jpg" alt="G08 仪表实车照片">
       <svg id="ov" viewBox="0 0 2133 1600" preserveAspectRatio="none" aria-label="形状叠加">
         <path id="arch" fill="none" stroke="#9fb2cc" stroke-width="3" stroke-dasharray="14 12" opacity=".55"/>
-        <rect id="safeBox" fill="none" stroke="#ffbe5c" stroke-width="3" stroke-dasharray="10 8" opacity=".8"/>
-        <rect id="fullBox" fill="#4aa8ff" fill-opacity=".16" stroke="#4aa8ff" stroke-width="5"/>
-        <rect id="mapBox"  fill="#57e0d0" fill-opacity=".13" stroke="#57e0d0" stroke-width="4"/>
+        <rect id="safeBox" fill="none" stroke="#ffbe5c" stroke-width="3" stroke-dasharray="10 8" opacity=".7"/>
+        <path id="fullBox" fill="#4aa8ff" fill-opacity=".20" stroke="#4aa8ff" stroke-width="5"/>
+        <path id="mapBox"  fill="#57e0d0" fill-opacity=".14" stroke="#57e0d0" stroke-width="4"/>
         <text id="lblFull" fill="#bfe0ff" font-size="34" font-family="sans-serif">panel-full</text>
         <text id="lblMap"  fill="#a9f3e8" font-size="30" font-family="sans-serif">panel-safe</text>
         <text x="270" y="590" fill="#9fb2cc" font-size="30" font-family="sans-serif">仪表可视区（照片量取轮廓）</text>
@@ -84,40 +89,48 @@
     <div class="legend">
       <span><i style="background:#9fb2cc"></i>仪表可视区轮廓</span>
       <span><i style="background:#ffbe5c"></i>safe_rect 内缩边界</span>
-      <span><i style="background:#4aa8ff"></i>panel-full 绘制区</span>
-      <span><i style="background:#57e0d0"></i>panel-safe 默认区</span>
+      <span><i style="background:#4aa8ff"></i>panel-full 遮罩</span>
+      <span><i style="background:#57e0d0"></i>panel-safe 遮罩</span>
     </div>
     <div class="note bad"><b>首轮实车结论</b>　照片里蓝色地图铺满整个 1920×720 面板（照片蓝区 1560×595 px，比例 2.62 ≈ 1920/720），仪表刻度弧被完全盖住。原因是 <code>panel-full</code> 直接把矩形写成 0,0,1920,720，且 G08 配置里的 <code>map_rect</code> 把所有模式钳成了同一个矩形——这同时造成了「控制项都没有作用」的观感。</div>
-    <div class="note ok"><b>本次修改</b>　两种面板模式都改为受 <code>safe_rect</code> 约束：panel-full 在圈内按手机画面比例取最大同形矩形，panel-safe 用更小的默认矩形留出缩放/位移余量；四角按 <code>corner_radius</code> 圆化。Off 回到 0x100 中央槽，切模式立刻看得出差别。控制项不再依赖 patchd 在线。</div>
+    <div class="note vio"><b>本轮：形状不再是一个方块</b>　照片中原蓝色区域的边界就是仪表可视区本身——<b>中央鼓、两端收的浅桶形</b>，不是矩形。渲染端的 atlas / packed-block 两个着色器现在共用同一份遮罩函数 <code>shape_mask.h</code>：上下各用一组椭圆半径拟合轮廓弧，平顶与平底中央保留平直段（M 角标与当前位置标记在此），两端按大椭圆弧收进去，让左右刻度弧露出来。<code>corner_radius</code> 仅作为旧配置的退路。像素级渲染预览见 <a href="G08-形状效果预览.png" style="color:var(--violet)">G08-形状效果预览.png</a>。</div>
+    <div class="note ok"><b>控制项</b>　off 回到 0x100 中央槽并触发图层重建；缩放/位移不再被 rect 钳死；控件只需渲染端在线，off 状态按缩放会自动带上 panel-safe。</div>
   </div>
 
   <div class="card">
-    <h2>内缩参数（场景像素 / 1920×720）</h2>
+    <h2>内缩边界（场景像素 / 1920×720）</h2>
     <div class="row"><label>左右留白</label><input id="side" type="range" min="40" max="420" step="8" value="200"><span class="v" id="sideV">200</span></div>
     <div class="row"><label>上下留白</label><input id="top" type="range" min="16" max="220" step="8" value="64"><span class="v" id="topV">64</span></div>
-    <div class="row"><label>圆角半径</label><input id="rad" type="range" min="0" max="360" step="10" value="140"><span class="v" id="radV">140</span></div>
     <div class="row"><label>默认占比</label><input id="fill" type="range" min="50" max="100" step="1" value="83"><span class="v" id="fillV">83%</span></div>
 
-    <h2 style="margin-top:22px">可直接写入 G08.conf</h2>
+    <h3>轮廓弧半径 Rx × Ry</h3>
+    <div class="row accent"><label>顶部 Rx</label><input id="trx" type="range" min="120" max="700" step="10" value="580"><span class="v" id="trxV">580</span></div>
+    <div class="row accent"><label>顶部 Ry</label><input id="try" type="range" min="40" max="340" step="10" value="260"><span class="v" id="tryV">260</span></div>
+    <div class="row accent"><label>底部 Rx</label><input id="brx" type="range" min="120" max="700" step="10" value="540"><span class="v" id="brxV">540</span></div>
+    <div class="row accent"><label>底部 Ry</label><input id="bry" type="range" min="40" max="340" step="10" value="230"><span class="v" id="bryV">230</span></div>
+    <div class="row accent"><label>边缘内收</label><input id="arch" type="range" min="0" max="160" step="4" value="0"><span class="v" id="archV">0</span></div>
+
+    <h3>可直接写入 G08.conf</h3>
     <div class="out" id="out"></div>
     <button class="btn primary" id="reset">恢复首版参数</button>
     <button class="btn" id="copy">复制配置</button>
 
-    <h2 style="margin-top:22px">照片量取数据</h2>
+    <h3>照片量取数据</h3>
     <table>
       <tr><th>项目</th><th>照片像素</th><th>换算场景像素</th></tr>
       <tr><td>蓝区外框</td><td class="mono">x 250–1806, y 625–1213</td><td class="mono">≈ 0–1920, 0–720</td></tr>
-      <tr><td>顶边拱高</td><td class="mono">中心 626 → 两端 ≈ 740</td><td class="mono">≈ 140</td></tr>
-      <tr><td>底角圆角</td><td class="mono">≈ 35（900px 缩略图）</td><td class="mono">≈ 90</td></tr>
+      <tr><td>上边中央→两端</td><td class="mono">310 → ≈ 400（+90）</td><td class="mono">≈ 110</td></tr>
+      <tr><td>下边中央→两端</td><td class="mono">605 → ≈ 540（−65）</td><td class="mono">≈ 80</td></tr>
       <tr><td>画面比例</td><td class="mono">1560 / 595 = 2.62</td><td class="mono">1920 / 720 = 2.67</td></tr>
     </table>
-    <div class="note"><b>待校准</b>　刻度弧的准确位置只有「未投图时的仪表正面照」才能看见。上下圈请拍一张 CarPlay 未连接、仪表显示原生刻度/时速的状态发回，按刻度到边缘的实际距离调「左右/上下留白」，再按四角弧度调「圆角半径」。当前数值是按拱形轮廓做的保守首版，<b>不得据此标 verified</b>。</div>
+    <div class="note"><b>待校准</b>　刻度弧的准确位置只有「未投图时的仪表正面照」才能看见。请拍一张 CarPlay 未连接、仪表显示原生刻度/时速的正面照发回，按刻度到边缘的实际距离调「左右/上下留白」，再按上下边弧度调四组椭圆半径。当前数值是按投图照片蓝区轮廓做的首版估计，<b>不得据此标 verified</b>。</div>
   </div>
 </div>
 
 <footer>
   换算关系：照片显示区 x 250–1806 → 场景 0–1920（×0.8104）；y 625–1213 → 场景 0–720（×0.8167）。
-  M 角标与当前位置标记：G08 配置 <code>src_crop</code> 为空，手机画面整帧缩放，不做任何裁切，上下边带元素保留。
+  遮罩公式与 <code>native/cluster-render/kit/shape_mask.h</code> 的 <code>cluster_mask()</code> 一致：上下角分别取椭圆半径，中央平边的内收量按 1−x² 抛物线（等价二次贝塞尔）。
+  M 角标与当前位置标记：<code>src_crop</code> 为空，手机画面整帧缩放，不做源裁切；平顶/平底中央的平直段正是留给它们的。
   本页仅用于离线几何校准，不改动车机文件。
 </footer>
 </div>
@@ -126,57 +139,78 @@
 (function(){
   'use strict';
   const OX=250, OY=625, SX=1556/1920, SY=588/720, ASPECT=1088/480;
-  const ids=['side','top','rad','fill'];
+  const ids=['side','top','fill','trx','try','brx','bry','arch'];
   const el=id=>document.getElementById(id);
-  const px=r=>({x:OX+r.x*SX, y:OY+r.y*SY, w:r.w*SX, h:r.h*SY});
+  const X=x=>OX+x*SX, Y=y=>OY+y*SY, N=n=>Math.round(n*10)/10;
+  const rnd=n=>Math.round(n);
   function fitted(box){
     let w=box.w,h=box.h;
     if(w/h>ASPECT) w=h*ASPECT; else h=w/ASPECT;
     return {x:box.x+(box.w-w)/2, y:box.y+(box.h-h)/2, w:w, h:h};
   }
   function scale(r,k){ return {x:r.x+r.w*(1-k)/2, y:r.y+r.h*(1-k)/2, w:r.w*k, h:r.h*k}; }
-  function rnd(n){ return Math.round(n); }
-  function setRect(node,r,radius){
-    const p=px(r);
-    node.setAttribute('x',p.x); node.setAttribute('y',p.y);
-    node.setAttribute('width',p.w); node.setAttribute('height',p.h);
-    if(radius!=null){
-      node.setAttribute('rx',radius*SX); node.setAttribute('ry',radius*SY);
-    }
+
+  /* The same silhouette as cluster_mask(): a flat top and bottom between
+   * two elliptical arcs, with a 1-x^2 pull-in at the centre. Radii are
+   * absolute scene px, clamped to the quad's half size (as the shader does). */
+  function shapePath(rect,rt,rb,arch){
+    const hw=rect.w/2, hh=rect.h/2, cx=rect.x+hw, cy=rect.y+hh;
+    const tx=Math.min(rt[0],hw), ty=Math.min(rt[1],hh);
+    const bx=Math.min(rb[0],hw), by=Math.min(rb[1],hh);
+    const xL=X(cx-hw+tx), xR=X(cx+hw-tx), xBL=X(cx+hw-bx), xBR=X(cx-hw+bx);
+    const x0=X(cx-hw), x1=X(cx+hw);
+    const yT=Y(cy-hh), yB=Y(cy+hh), yTR=Y(cy-hh+ty), yBR=Y(cy+hh-by);
+    const qT=Y(cy-hh+2*arch), qB=Y(cy+hh-2*arch);
+    const top = arch>0 ? 'Q '+N(X(cx))+' '+N(qT)+' '+N(xR)+' '+N(yT)
+                       : 'L '+N(xR)+' '+N(yT);
+    const bot = arch>0 ? 'Q '+N(X(cx))+' '+N(qB)+' '+N(xBR)+' '+N(yB)
+                       : 'L '+N(xBR)+' '+N(yB);
+    return 'M '+N(xL)+' '+N(yT)+' '+top+
+      ' A '+N(tx*SX)+' '+N(ty*SY)+' 0 0 1 '+N(x1)+' '+N(yTR)+
+      ' L '+N(x1)+' '+N(yBR)+
+      ' A '+N(bx*SX)+' '+N(by*SY)+' 0 0 1 '+N(xBL)+' '+N(yB)+' '+bot+
+      ' A '+N(bx*SX)+' '+N(by*SY)+' 0 0 1 '+N(x0)+' '+N(yBR)+
+      ' L '+N(x0)+' '+N(yTR)+
+      ' A '+N(tx*SX)+' '+N(ty*SY)+' 0 0 1 '+N(xL)+' '+N(yT)+' Z';
   }
-  // The measured arch of the cluster's visible area, in photo pixels.
-  const arch='M 250,1075 C 250,760 470,622 900,620 L 1230,620 C 1660,622 1810,760 1810,1075 '
-           + 'C 1810,1190 1720,1213 1560,1213 L 450,1213 C 300,1213 250,1190 250,1075 Z';
-  el('arch').setAttribute('d',arch);
+
+  const archPath='M 250,1075 C 250,760 470,622 900,620 L 1230,620 C 1660,622 1810,760 1810,1075 '
+               + 'C 1810,1190 1720,1213 1560,1213 L 450,1213 C 300,1213 250,1190 250,1075 Z';
+  el('arch').setAttribute('d',archPath);
 
   function draw(){
-    const s=+el('side').value, t=+el('top').value, r=+el('rad').value, f=+el('fill').value/100;
-    ids.forEach(k=>el(k+'V').textContent = k==='fill' ? f*100+'%' : el(k).value);
+    const s=+el('side').value, t=+el('top').value, f=+el('fill').value/100;
+    const rt=[+el('trx').value,+el('try').value], rb=[+el('brx').value,+el('bry').value];
+    const a=+el('arch').value;
+    ids.forEach(k=>el(k+'V').textContent = k==='fill' ? el(k).value+'%' : el(k).value);
     const safe={x:s,y:t,w:1920-2*s,h:720-2*t};
-    const full=fitted(safe);
-    const map=scale(full,f);
-    setRect(el('safeBox'),safe,r);
-    setRect(el('fullBox'),full,r);
-    setRect(el('mapBox'),map,Math.max(0,r*f));
-    const fp=px(full), mp=px(map);
-    el('lblFull').setAttribute('x',fp.x+22); el('lblFull').setAttribute('y',fp.y+48);
-    el('lblMap').setAttribute('x',mp.x+22); el('lblMap').setAttribute('y',mp.y+mp.h-22);
+    const full=fitted(safe), map=scale(full,f);
+    el('safeBox').setAttribute('x',X(safe.x)); el('safeBox').setAttribute('y',Y(safe.y));
+    el('safeBox').setAttribute('width',safe.w*SX); el('safeBox').setAttribute('height',safe.h*SY);
+    el('fullBox').setAttribute('d',shapePath(full,rt,rb,a));
+    el('mapBox').setAttribute('d',shapePath(map,rt,rb,a));
+    el('lblFull').setAttribute('x',X(full.x)+22); el('lblFull').setAttribute('y',Y(full.y)+48);
+    el('lblMap').setAttribute('x',X(map.x)+22); el('lblMap').setAttribute('y',Y(map.y+map.h)-22);
     el('out').textContent =
       '# G08 · 按本页滑块生成（场景像素）\n'+
       'safe_rect = '+rnd(safe.x)+','+rnd(safe.y)+','+rnd(safe.w)+','+rnd(safe.h)+'\n'+
       'map_rect  = '+rnd(map.x)+','+rnd(map.y)+','+rnd(map.w)+','+rnd(map.h)+'\n'+
-      'corner_radius = '+r+'\n'+
+      'shape_top = '+rt[0]+'x'+rt[1]+'\n'+
+      'shape_bottom = '+rb[0]+'x'+rb[1]+'\n'+
+      'shape_arch = '+a+'\n'+
+      'corner_radius = 140   # legacy fallback\n'+
       'src_crop =    # 空：保留 M 角标与当前位置标记\n\n'+
-      '# panel-full 实际绘制: '+rnd(full.x)+','+rnd(full.y)+','+rnd(full.w)+','+rnd(full.h);
+      '# panel-full 外接矩形: '+rnd(full.x)+','+rnd(full.y)+','+rnd(full.w)+','+rnd(full.h);
   }
   ids.forEach(k=>el(k).addEventListener('input',draw));
   el('reset').addEventListener('click',()=>{
-    el('side').value=200; el('top').value=64; el('rad').value=140; el('fill').value=83; draw();
+    const v={side:200,top:64,fill:83,trx:580,try:260,brx:540,bry:230,arch:0};
+    Object.keys(v).forEach(k=>el(k).value=v[k]); draw();
   });
   el('copy').addEventListener('click',()=>{
     const text=el('out').textContent;
-    if(navigator.clipboard) navigator.clipboard.writeText(text).catch(()=>{});
-    el('copy').textContent='已复制 ✓'; setTimeout(()=>el('copy').textContent='复制配置',1400);
+    if(navigator.clipboard) navigator.clipboard.writeText(text).catch(function(){});
+    el('copy').textContent='已复制 ✓'; setTimeout(function(){ el('copy').textContent='复制配置'; },1400);
   });
   draw();
 })();

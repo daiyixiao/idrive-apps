@@ -49,6 +49,17 @@ struct FullViewSettings {
     bool transparent = true;   /* the rest of a panel scene stays clear */
 };
 
+/* The cluster's visible-area silhouette, in scene px. The top corners are
+ * broad elliptical shoulders (a flat top falling away at both ends), the
+ * bottom corners are much tighter; arch pulls the flat edges in at the
+ * centre. All zero: the legacy corner_radius rounded rectangle. */
+struct ClusterShape {
+    uint32_t top_rx = 0, top_ry = 0;
+    uint32_t bottom_rx = 0, bottom_ry = 0;
+    uint32_t arch = 0;
+    bool set() const { return top_rx || top_ry || bottom_rx || bottom_ry; }
+};
+
 struct FullViewProfile {
     std::string car_code = "unknown";
     std::string mgu_version;
@@ -65,6 +76,7 @@ struct FullViewProfile {
         matches the frame to this shape. 0: not set. */
     uint32_t corner_radius = 0;   /* the panel layer's rounded corners, scene px:
         the map follows the cluster's shape, inset a ring. 0: square. */
+    ClusterShape shape;     /* the measured silhouette; takes precedence */
     std::string daynight_mode = "auto";   /* the phone's own day/night picture */
     std::string compatibility = "unverified";   /* unverified/testing/verified/blocked */
 };
@@ -79,6 +91,7 @@ struct FullViewPlan {
     bool transparent = true;
     bool experimental = false;
     uint32_t corner_radius = 0;     /* the layer quad's rounded corners, scene px */
+    ClusterShape shape;             /* measured cluster silhouette (panel modes) */
     std::string daynight = "auto";
     std::string warning;
 };

@@ -182,6 +182,9 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("src_crop", "");
     cfg.define("map_canvas", "");
     cfg.define("corner_radius", "0");
+    cfg.define("shape_top", "");
+    cfg.define("shape_bottom", "");
+    cfg.define("shape_arch", "0");
     cfg.define("scale_pct", "100");
     cfg.define("offset_x", "0");
     cfg.define("offset_y", "0");
@@ -227,6 +230,28 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         return false;
     }
     p.corner_radius = (uint32_t)v;
+    /* The measured silhouette: top and bottom corners are separate elliptical
+     * radii. Zero/empty keeps the plain corner_radius rounded rectangle. */
+    for (int i = 0; i < 2; i++) {
+        const char *key = i ? "shape_bottom" : "shape_top";
+        uint32_t &rx = i ? p.shape.bottom_rx : p.shape.top_rx;
+        uint32_t &ry = i ? p.shape.bottom_ry : p.shape.top_ry;
+        if (cfg.str(key).empty())
+            continue;
+        if (!cfg.size(key, &rx, &ry) || !rx || !ry) {
+            *err = std::string(key) + " must be RxRy (two positive whole numbers, e.g. 420x300)";
+            return false;
+        }
+        if (rx > 1000 || ry > 1000) {
+            *err = std::string(key) + " radii must be at most 1000";
+            return false;
+        }
+    }
+    if (!whole(cfg.str("shape_arch"), 0, 400, &v)) {
+        *err = "shape_arch must be a whole number from 0 to 400";
+        return false;
+    }
+    p.shape.arch = (uint32_t)v;
     if (cfg.has("map_rect")) {
         const char *why = parse_map_rect(cfg.str("map_rect"), &p.map_area);
         if (why) {
@@ -354,6 +379,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.retain_cluster_elements = false;
         p.experimental = true;
         p.corner_radius = profile_.corner_radius;
+        p.shape = profile_.shape;
         p.warning = profile_.safe_area.set()
             ? "panel-full fills the cluster's visible area inset one ring; the outer gauge ring stays clear"
             : "panel-full is experimental and can cover the gauges, tell-tales and guidance";
@@ -382,6 +408,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
     if (p.rect.w == 0 || p.rect.h == 0)
         p.rect = fitted(allowed, tex_w, tex_h, settings_.keep_aspect);
     p.corner_radius = profile_.corner_radius;
+    p.shape = profile_.shape;
     return p;
 }
 

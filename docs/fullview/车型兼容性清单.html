@@ -105,7 +105,7 @@
         <td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-bad">实验·禁用日常</span></td><td><span class="badge b-warn">unverified</span></td></tr>
     <tr><td><b>G05</b>（X5）</td><td class="mono">0x100 / 0x203</td><td class="mono">1920×720</td><td class="mono">416,120,1088,480</td>
         <td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-bad">实验·禁用日常</span></td><td><span class="badge b-warn">unverified</span></td></tr>
-    <tr><td><b>G08</b>（X3 LCI）</td><td class="mono">0x100 / 0x203</td><td class="mono">1920×720</td><td class="mono">safe 200,64,1520,592<br>map 400,113,1120,494</td>
+    <tr><td><b>G08</b>（X3 LCI）</td><td class="mono">0x100 / 0x203</td><td class="mono">1920×720</td><td class="mono">safe 200,64,1520,592<br>map 400,113,1120,494<br>shape 580x260 / 540x230</td>
         <td><span class="badge b-warn">⚠️ 实车测试</span></td><td><span class="badge b-warn">⚠️ 实车测试</span></td><td><span class="badge b-bad">❌ 整屏拉伸遮挡刻度·已修</span></td><td><span class="badge b-warn">testing</span></td></tr>
     <tr><td><b>i20</b>（iX，iDrive 8）</td><td class="mono">中央内容区 874×749</td><td class="mono">弧形仪表</td><td class="mono">map_canvas 874,749</td>
         <td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-off">不适用</span></td><td><span class="badge b-warn">unverified · 参考效果目标车型</span></td></tr>
@@ -114,7 +114,7 @@
     <tr><td><b>U11</b>（X1，iDrive 8）</td><td class="mono">中央内容区 874×749</td><td class="mono">弧形仪表</td><td class="mono">map_canvas 874,749</td>
         <td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-off">不适用</span></td><td><span class="badge b-warn">unverified</span></td></tr>
   </table>
-  <p style="color:var(--muted);font-size:13px">注：除 G08 外的首批 iDrive 7 车型 safe_rect 均取原厂中央地图区默认值（416,120,1088,480），即 panel-safe 在验证完成前等价于不改变显示区域——这是有意为之的保守策略。<strong>G08（X3 LCI，MGU P18_23w44.2-1-3）2026-11-09 实车确认：整屏 1920×720 拉伸会盖住仪表刻度弧</strong>；现版本两种面板模式均按 safe_rect 内缩一圈绘制并圆化四角，内缩量/圆角为首次估计，须以「未投图时的仪表正面照」校准后逐项签字。iDrive 8 车型（i20/G60/U11）为参考效果目标车型：弧形仪表的中央内容区由车机分配（上游实车验证约 874×749），center 模式自动裁切同形切片铺满。<strong>iDrive 8 上 CarPlay 捕获补丁未经实车验证（PATCH.md），需先在目标主机上验证捕获链路。</strong></p>
+  <p style="color:var(--muted);font-size:13px">注：除 G08 外的首批 iDrive 7 车型 safe_rect 均取原厂中央地图区默认值（416,120,1088,480），即 panel-safe 在验证完成前等价于不改变显示区域——这是有意为之的保守策略。<strong>G08（X3 LCI，MGU P18_23w44.2-1-3）2026-11-09 实车确认：整屏 1920×720 拉伸会盖住仪表刻度弧</strong>；现版本两种面板模式均按 safe_rect 内缩一圈，并共用渲染端 <code>shape_mask.h</code> 的轮廓遮罩（上下各一组椭圆弧，中央平顶/平底保留 M 角标与位置标记），不再是倒圆角的方块；内缩量/轮廓弧半径为首次估计，须以「未投图时的仪表正面照」校准后逐项签字。iDrive 8 车型（i20/G60/U11）为参考效果目标车型：弧形仪表的中央内容区由车机分配（上游实车验证约 874×749），center 模式自动裁切同形切片铺满。<strong>iDrive 8 上 CarPlay 捕获补丁未经实车验证（PATCH.md），需先在目标主机上验证捕获链路。</strong></p>
 </section>
 
 <section>
@@ -126,7 +126,7 @@
     <tr><td>G30</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td></tr>
     <tr><td>G38</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td></tr>
     <tr><td>G05</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td></tr>
-    <tr><td>G08</td><td>P18_23w44.2-1-3</td><td class="mono">IC_HIGH（料号待核）</td><td class="blank">待填</td><td>2026-11-09（首轮）</td><td class="blank">待填</td><td><span class="badge b-warn">⚠️ 整屏遮挡刻度，内缩版待复测</span></td><td class="blank">待签</td></tr>
+    <tr><td>G08</td><td>P18_23w44.2-1-3</td><td class="mono">IC_HIGH（料号待核）</td><td class="blank">待填</td><td>2026-11-09（首轮）</td><td class="blank">待填</td><td><span class="badge b-warn">⚠️ 整屏遮挡刻度；轮廓遮罩版待复测</span></td><td class="blank">待签</td></tr>
   </table>
 </section>
 

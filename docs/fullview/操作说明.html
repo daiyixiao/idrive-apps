@@ -245,8 +245,8 @@ fullview_dir = /var/opt/waze-on-cluster/vehicles</pre>
     <tr><td><b>Original</b>（stock）</td><td>0x100</td><td>原厂中央地图槽，1088×480 居中</td><td><span class="badge b-ok">无</span></td></tr>
     <tr><td><b>Central map</b>（central）</td><td>0x100</td><td>中央槽位内按 Profile 的 map_rect 拉伸</td><td><span class="badge b-ok">低</span></td></tr>
     <tr><td><b>Centre fill</b>（center）</td><td>中央地图槽（iDrive 8 为中央内容区）</td><td><strong>参考效果模式</strong>：地图铺满中央画布；未配置裁切时，自动从画面中切出与画布同形的中央切片（依据 Profile 的 <code>map_canvas</code>，iDrive 8 为 874×749），不拉伸变形，仪表弧线自然环绕地图</td><td><span class="badge b-ok">低·依赖 map_canvas 与实车一致</span></td></tr>
-    <tr><td><b>Full panel</b>（panel-safe）</td><td>0x203</td><td>全仪表板槽，地图按 Profile 的 <code>map_rect</code> 显示并受 <code>safe_rect</code> 约束；四角按 <code>corner_radius</code> 圆化，跟随仪表可视区形状内缩一圈，外圈留给刻度</td><td><span class="badge b-warn">中·依赖 safe_rect 准确性</span></td></tr>
-    <tr><td><b>Full panel (experimental)</b>（panel-full）</td><td>0x203</td><td>放大到 <code>safe_rect</code> 允许的最大同形区域（保持画面比例），同样留出外圈刻度；<strong>未配置 safe_rect 的 Profile 才退回旧的整屏拉伸</strong>（会盖住仪表）</td><td><span class="badge b-bad">高·实验性</span></td></tr>
+    <tr><td><b>Full panel</b>（panel-safe）</td><td>0x203</td><td>全仪表板槽，地图按 Profile 的 <code>map_rect</code> 显示并受 <code>safe_rect</code> 约束；图层按 <code>shape_top</code> / <code>shape_bottom</code> 的椭圆弧裁成仪表造型（中央鼓、两端收），外圈留给刻度</td><td><span class="badge b-warn">中·依赖 safe_rect 准确性</span></td></tr>
+    <tr><td><b>Full panel (experimental)</b>（panel-full）</td><td>0x203</td><td>放大到 <code>safe_rect</code> 允许的最大同形区域（保持画面比例），使用同一套轮廓遮罩；<strong>未配置 safe_rect 的 Profile 才退回旧的整屏拉伸</strong>（会盖住仪表）</td><td><span class="badge b-bad">高·实验性</span></td></tr>
     <tr><td><b>Automatic</b>（auto）</td><td>自动</td><td>Profile 标记 <code>verified</code> 时等同 panel-safe，否则回落 stock</td><td><span class="badge b-ok">无</span></td></tr>
   </table>
   <div class="callout"><b>兼容性行为</b>直接发送 <code>start map</code> / <code>start panel</code> 命令会关闭 FullView，保留原项目手工切换 target 的能力；显式配置的 <code>map_rect</code> / <code>src_crop</code> 优先级高于 FullView 的计算结果。</div>
@@ -265,7 +265,9 @@ fullview_dir = /var/opt/waze-on-cluster/vehicles</pre>
     <tr><td>display_size</td><td>仪表板分辨率</td><td>1920x720</td></tr>
     <tr><td>map_rect</td><td>panel-safe 在 100% 时的地图区域（X,Y,W,H）；应明显小于 safe_rect，应用里的缩放/位移才有调整余量</td><td>400,113,1120,494</td></tr>
     <tr><td>safe_rect</td><td>仪表可视区<strong>内缩一圈</strong>后的边界：panel-full 的上限、panel-safe 的钳制范围，外圈留给时速/转速刻度和警示</td><td>200,64,1520,592</td></tr>
-    <tr><td>corner_radius</td><td>面板图层四角圆角半径（场景像素），跟随仪表轮廓；0 为直角</td><td>140</td></tr>
+    <tr><td>corner_radius</td><td>旧版四角圆角半径（场景像素）；仅当四个 <code>shape_*</code> 半径都为空时生效，0 为直角</td><td>140（退路值）</td></tr>
+    <tr><td>shape_top<br>shape_bottom</td><td><strong>仪表造型遮罩</strong>：上/下两角的椭圆半径 Rx×Ry（场景像素）。平顶、平底中央保留平直段给 M 角标与当前位置标记，两端按大椭圆弧收进去，让左右刻度弧露出。G08 实测值为浅桶形而非圆角方块</td><td>580x260<br>540x230</td></tr>
+    <tr><td>shape_arch</td><td>平顶/平底按 1−x² 抛物线向中央内收的量（场景像素）；0 为平直边，弧形 iDrive 8 仪表可设 &gt;0</td><td>0</td></tr>
     <tr><td>src_crop</td><td>源画面裁切（SWxSH:X,Y,W,H），仅对指定尺寸帧生效</td><td>空</td></tr>
     <tr><td>map_canvas</td><td>地图目标画布尺寸 WxH；center 模式按此形状自动切中央切片（iDrive 8 中央内容区 874x749）</td><td>空 / 874x749</td></tr>
     <tr><td>scale_pct / offset_x / offset_y</td><td>默认缩放 / 偏移</td><td>100 / 0 / 0</td></tr>
@@ -273,7 +275,7 @@ fullview_dir = /var/opt/waze-on-cluster/vehicles</pre>
     <tr><td>daynight</td><td>仅支持 auto（手机端供画面）</td><td>auto</td></tr>
     <tr><td>compatibility</td><td>兼容性状态，仅允许 unverified / testing / verified / blocked</td><td>unverified</td></tr>
   </table>
-  <div class="callout danger"><b>红线</b>禁止将未经实车验证的车型标记为 <code>verified</code>。G20 / G28 / G30 / G38 / G05 仍为 <code>unverified</code>，safe_rect 取模板默认；<b>G08 已按 2026-11-09 实车照片进入 <code>testing</code></b>，其内缩量与圆角为首次估计，须用「未投图时的仪表正面照」逐项校准后才能改 verified 并更新《车型兼容性清单》。离线校准工具：<a href="G08-形状校准.html" style="color:var(--bmw)">G08-形状校准.html</a>（拖动滑块直接生成 <code>safe_rect</code> / <code>map_rect</code> / <code>corner_radius</code>）。</div>
+  <div class="callout danger"><b>红线</b>禁止将未经实车验证的车型标记为 <code>verified</code>。G20 / G28 / G30 / G38 / G05 仍为 <code>unverified</code>，safe_rect 取模板默认；<b>G08 已按 2026-11-09 实车照片进入 <code>testing</code></b>，其内缩量与轮廓弧半径为首次估计，须用「未投图时的仪表正面照」逐项校准后才能改 verified 并更新《车型兼容性清单》。离线校准工具：<a href="G08-形状校准.html" style="color:var(--bmw)">G08-形状校准.html</a>（拖动滑块直接生成 <code>safe_rect</code> / <code>map_rect</code> / <code>shape_top</code> / <code>shape_bottom</code> / <code>shape_arch</code>，叠加效果与渲染端 shader 同公式）。</div>
 </section>
 
 <section id="s6">
@@ -330,7 +332,7 @@ fullview_offset_y = 60</pre>
   </ul>
   <h3>仪表元素被地图盖住？</h3>
   <ul>
-    <li>立即切回 Off 或 Original。当前 panel-full 与 panel-safe 都受 <code>safe_rect</code> 约束；若仍盖住刻度，说明该车型的内缩圈估计偏小，用应用内的缩小/位移临时避开，并把「未投图时的仪表正面照」发回，按实测增大 <code>safe_rect</code> 的外圈留白后重新安装 Profile。</li>
+    <li>立即切回 Off 或 Original。当前 panel-full 与 panel-safe 都受 <code>safe_rect</code> 约束，并按 <code>shape_top</code> / <code>shape_bottom</code> 裁成仪表造型；若仍盖住刻度，先确认内缩圈是否偏小，再看两端椭圆弧半径是否偏小（弧越平越容易压到左右刻度）。把「未投图时的仪表正面照」发回，按实测调整后重新安装 Profile。</li>
     <li>没有配置 <code>safe_rect</code> 的 Profile 会退回旧的整屏拉伸，务必先装车型配置再试全屏。</li>
   </ul>
   <h3>设置重启后丢失？</h3>
@@ -344,7 +346,7 @@ fullview_offset_y = 60</pre>
   <ul>
     <li>本项目基于 <a href="https://github.com/robertnisipeanu/idrive-apps" style="color:var(--bmw)">robertnisipeanu/idrive-apps</a> 开发，遵守其 <b>GPL-3.0-or-later</b> 与 <b>MPL-2.0</b> 许可及第三方依赖许可；FullView 新增代码同样以 GPL-3.0-or-later 发布。</li>
     <li>FullView 未修改 CarPlay 视频接收与 H.264 解码核心；底层可逆补丁的机制与备份/恢复能力完全来自上游项目。</li>
-    <li><strong>实车验证声明</strong>：G08（X3 LCI，MGU P18_23w44.2-1-3）已进入 <code>testing</code>，2026-11-09 实车确认整屏拉伸会遮挡仪表刻度，现版本改为按内缩圈绘制，<b>内缩量与圆角仍待照片校准</b>；其余车型均未经实车验证。请在安全环境下按《测试报告》流程逐步验证后再日常使用。</li>
+    <li><strong>实车验证声明</strong>：G08（X3 LCI，MGU P18_23w44.2-1-3）已进入 <code>testing</code>，2026-11-09 实车确认整屏拉伸会遮挡仪表刻度；现版本改为在 <code>safe_rect</code> 内按仪表造型（浅桶形轮廓遮罩）绘制，<b>内缩量与轮廓弧半径仍待「未投图仪表正面照」校准</b>；其余车型均未经实车验证。请在安全环境下按《测试报告》流程逐步验证后再日常使用。</li>
   </ul>
 </section>
 

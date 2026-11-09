@@ -80,6 +80,15 @@ Kind fields:
 | | `pan_blocks` | 1 | fast motion as packed 4x4 blocks |
 | | `stall_ms` | 6000 | no frame for this long: the layer is stalled (not drawn) |
 | | `corner_rx`, `corner_ry` | 0 | the quad's rounded corners, scene px (0: the whole rectangle shows) |
+| | `shape_trx`, `shape_try` | 0 | the cluster silhouette's **top** corners, elliptical radii in scene px |
+| | `shape_brx`, `shape_bry` | 0 | the silhouette's **bottom** corners (usually much tighter than the top) |
+| | `shape_arch` | 0 | how far the flat top and bottom pull in at the centre, scene px (0: straight) |
+
+The four `shape_*` radii and `shape_arch` are one mask (`kit/shape_mask.h`),
+applied identically to the atlas and the packed-block quad. They describe the
+cluster's visible area — a flat top, broad elliptical shoulders, a flat bottom
+and small bottom corners — rather than a rounded square. All four radii zero:
+the `corner_rx/ry` rounded rectangle. Everything zero: the whole quad.
 | image | `iw`, `ih` | the rect | the image size, up to 1920x720 |
 | | `fps` | 30 | writes a second at most |
 | | `sampling` | `nearest` | or `bilinear` (a rect of another size than the image) |

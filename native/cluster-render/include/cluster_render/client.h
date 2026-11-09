@@ -72,6 +72,12 @@ struct VideoOptions {
     unsigned stall_ms = 6000;
     unsigned corner_rx = 0, corner_ry = 0;   /* the layer quad's rounded corners,
         scene px; 0: the whole rectangle shows */
+    unsigned shape_trx = 0, shape_try = 0;   /* cluster silhouette (shape_mask.h):
+        the top and bottom corners' elliptical radii, scene px. 0: the
+        corner_rx/ry rounded rectangle. */
+    unsigned shape_brx = 0, shape_bry = 0;
+    unsigned shape_arch = 0;                 /* flat top/bottom pulled in at the
+        centre, scene px; 0: straight */
 };
 
 /* RGBA, straight alpha, w x h (0: the layer's w and h, which must then be

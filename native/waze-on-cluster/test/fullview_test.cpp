@@ -160,6 +160,35 @@ int main()
     check(rounded.set_mode("center", &err), "center parses for the corner plan");
     check(rounded.plan(1088, 480, 1088, 480).corner_radius == 0, "center leaves the cluster's own shape alone");
 
+    /* The cluster silhouette is not a rounded square: broad top shoulders,
+     * tight bottom corners. Both panel modes carry it; centre leaves the
+     * cluster's own shape alone. */
+    const std::string shape_path = source_root() + "build/host/fullview-shape-vehicle.conf";
+    std::ofstream shape_conf(shape_path);
+    shape_conf << "car_code = SHAPE\nshape_top = 520x270\nshape_bottom = 150x90\nshape_arch = 24\n"
+                  "compatibility = testing\n";
+    shape_conf.close();
+    FullViewEngine shape;
+    check(shape.load_profile(shape_path, &err), "a profile with a measured silhouette loads: " + err);
+    check(shape.profile().shape.set(), "the silhouette is set");
+    check(shape.profile().shape.top_rx == 520 && shape.profile().shape.top_ry == 270 &&
+              shape.profile().shape.bottom_rx == 150 && shape.profile().shape.bottom_ry == 90 &&
+              shape.profile().shape.arch == 24,
+          "the four radii and the arch are read");
+    check(shape.set_mode("panel-full", &err), "panel-full parses for a shaped profile");
+    const FullViewPlan shaped = shape.plan(1920, 720, 1088, 480);
+    check(shaped.shape.set() && shaped.shape.top_ry == 270 && shaped.shape.arch == 24,
+          "panel-full carries the silhouette");
+    check(shape.set_mode("center", &err), "center parses for a shaped profile");
+    check(!shape.plan(1088, 480, 1088, 480).shape.set(), "center leaves the cluster's own shape alone");
+
+    const std::string bad_shape_path = source_root() + "build/host/fullview-bad-shape.conf";
+    std::ofstream bad_shape(bad_shape_path);
+    bad_shape << "car_code = BAD\nshape_top = wide\n";
+    bad_shape.close();
+    FullViewEngine bad_shape_load;
+    check(!bad_shape_load.load_profile(bad_shape_path, &err), "a shape_top that is not RxRy is refused");
+
     /* A profile's safe rectangle is the ring where the gauge scales live:
      * panel-full fits into it instead of covering the whole panel. The G08
      * real-car profile is the one that found this (2026-11-09). */
@@ -178,6 +207,8 @@ int main()
 
     FullViewEngine g08;
     check(g08.load_profile(source_root() + "vehicles/G08.conf", &err), "loads the G08 profile: " + err);
+    check(g08.profile().shape.set() && g08.profile().shape.top_rx == 580,
+          "G08 carries the silhouette measured from the real-car photo");
     check(g08.set_mode("panel-safe", &err), "G08 panel-safe parses");
     const FullViewPlan g08_safe = g08.plan(1920, 720, 1088, 480);
     rect_is(g08_safe.rect, 400, 113, 1120, 494, "G08 panel-safe starts at its own map area");

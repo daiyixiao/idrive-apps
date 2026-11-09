@@ -99,16 +99,27 @@ void MapFeed::make_layer()
      * was. On the cluster the KOMBI scales a map_rect itself. */
     cr::VideoOptions vo = cfg_.video;
     if (cfg_.target != "hud") {
-        /* The panel modes follow the cluster's shape: the quad's corners are
-         * rounded (the renderer's u_corners; 0 leaves the rectangle square). */
+        /* Panel modes draw inside the cluster's own silhouette: broad top
+         * shoulders, tight bottom corners, flat edges (shape_mask.h). A
+         * profile without one falls back to a rounded rectangle. */
         const FullViewPlan fv = cfg_.fullview.plan(tw, th, cfg_.video.w, cfg_.video.h);
-        if (fv.enabled && fv.target == "panel" && fv.corner_radius > 0) {
+        if (fv.enabled && fv.target == "panel") {
+            /* Always pass the legacy radii: a profile that configures only
+             * one of the two silhouette arcs still gets rounded corners on
+             * the other pair instead of a hard square edge. */
             unsigned r = fv.corner_radius;
             if (r > q.w / 2)
                 r = q.w / 2;
             if (r > q.h / 2)
                 r = q.h / 2;
             vo.corner_rx = vo.corner_ry = r;
+            if (fv.shape.set()) {
+                vo.shape_trx = fv.shape.top_rx;
+                vo.shape_try = fv.shape.top_ry;
+                vo.shape_brx = fv.shape.bottom_rx;
+                vo.shape_bry = fv.shape.bottom_ry;
+                vo.shape_arch = fv.shape.arch;
+            }
         }
     }
     scaling_ = false;

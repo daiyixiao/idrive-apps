@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 Robert Nisipeanu */
 #include "block_pack.h"
+#include "shape_mask.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,15 +18,15 @@ namespace crk {
 /* Pixel p = floor(v_uv * u_size), as the atlas shader places it (row 0 at
  * the top). Its block's two texels are fetched at their centres; every value
  * is an integer held exactly in a highp float, so floor, mod and the powers
- * of two below are exact. u_corners rounds the quad's corners, as the atlas
- * shader's (half w, half h, radius x, radius y in scene pixels; 0: square). */
+ * of two below are exact. u_corners / u_shape / u_arch clip the quad to the
+ * cluster silhouette (shape_mask.h); both effects must use the same function. */
 const char *const kBlockFragmentShader = R"(#version 100
 precision highp float;
 uniform sampler2D u_image;
 uniform vec2 u_size;
 uniform float u_opacity;
-uniform vec4 u_corners;
 varying vec2 v_uv;
+)" CRK_SHAPE_MASK_GLSL R"(
 float byte_of(float s) { return floor(s * 255.0 + 0.5); }
 vec3 rgb565(float lo, float hi) {
     float v = hi * 256.0 + lo;
@@ -33,16 +34,6 @@ vec3 rgb565(float lo, float hi) {
     float g = floor(mod(v, 2048.0) / 32.0);
     float b = mod(v, 32.0);
     return vec3(r / 31.0, g / 63.0, b / 31.0);
-}
-float corner_mask() {
-    float rx = u_corners.z, ry = u_corners.w;
-    if (max(rx, ry) <= 0.5)
-        return 1.0;
-    float r = max(rx, ry);
-    vec2 scl = rx > 0.5 && ry > 0.5 ? vec2(1.0, rx / ry) : vec2(1.0);
-    vec2 q = abs((v_uv - 0.5) * (u_corners.xy * 2.0)) * scl - u_corners.xy * scl + vec2(r);
-    float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
-    return clamp(0.5 - d, 0.0, 1.0);
 }
 void main() {
     vec2 p = clamp(floor(v_uv * u_size), vec2(0.0), u_size - 1.0);
@@ -57,7 +48,7 @@ void main() {
     float div = q.x < 1.0 ? 1.0 : q.x < 2.0 ? 4.0 : q.x < 3.0 ? 16.0 : 64.0;
     float sel = mod(floor(row / div), 4.0);
     vec3 c = sel < 0.5 ? c0 : sel < 1.5 ? c1 : sel < 2.5 ? (2.0 * c0 + c1) / 3.0 : (c0 + 2.0 * c1) / 3.0;
-    gl_FragColor = vec4(c, u_opacity * corner_mask());
+    gl_FragColor = vec4(c, u_opacity * cluster_mask());
 })";
 
 namespace {

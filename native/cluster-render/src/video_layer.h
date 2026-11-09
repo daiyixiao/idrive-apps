@@ -42,6 +42,12 @@ struct VideoParams {
     int stall_ms = 6000;             /* no frame for this long: not ready */
     uint32_t corner_rx = 0, corner_ry = 0;   /* the quad's rounded corners, scene
         px (the placed rect's, u_corners in the atlas and block effects; 0: square) */
+    uint32_t shape_trx = 0, shape_try = 0;   /* cluster silhouette: top corners'
+        elliptical radii, scene px. shape_bottom_* the bottom corners'. All
+        zero: the legacy corner_rx/ry rounded rectangle. */
+    uint32_t shape_brx = 0, shape_bry = 0;
+    uint32_t shape_arch = 0;                /* flat top/bottom pulled in at the
+        centre by this many scene px (0: straight edges) */
 };
 
 class VideoLayer : public Layer {

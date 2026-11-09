@@ -169,15 +169,24 @@ void VideoLayer::set_opacity()
         g_->uniform(block_quad_, "u_opacity", &a, 1);
 }
 
-/* The placed rect's half size and the profile's corner radii, in scene px:
- * the shaders round the corners (u_corners; 0 radii draw the whole quad). */
+/* The placed rect's half size and the cluster silhouette, in scene px:
+ * u_corners holds the half size and the legacy radii, u_shape the top and
+ * bottom elliptical radii, u_arch the flat edges' central pull-in. The atlas
+ * and packed-block quads both get the same values (shape_mask.h). */
 void VideoLayer::set_corners()
 {
     const float c[4] = {(float)params.rect.w / 2.0f, (float)params.rect.h / 2.0f, (float)p_.corner_rx,
                         (float)p_.corner_ry};
+    const float s[4] = {(float)p_.shape_trx, (float)p_.shape_try, (float)p_.shape_brx, (float)p_.shape_bry};
+    const float a = (float)p_.shape_arch;
     g_->uniform(atlas_quad_, "u_corners", c, 4);
-    if (block_quad_)
+    g_->uniform(atlas_quad_, "u_shape", s, 4);
+    g_->uniform(atlas_quad_, "u_arch", &a, 1);
+    if (block_quad_) {
         g_->uniform(block_quad_, "u_corners", c, 4);
+        g_->uniform(block_quad_, "u_shape", s, 4);
+        g_->uniform(block_quad_, "u_arch", &a, 1);
+    }
 }
 
 void VideoLayer::arrange(bool drawn, int32_t order)
