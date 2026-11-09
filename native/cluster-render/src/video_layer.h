@@ -40,6 +40,8 @@ struct VideoParams {
     uint32_t fps = 30;               /* updates a second at most; 0: no clock */
     bool pan_blocks = true;          /* packed fast motion; needs h a multiple of 4 */
     int stall_ms = 6000;             /* no frame for this long: not ready */
+    uint32_t corner_rx = 0, corner_ry = 0;   /* the quad's rounded corners, scene
+        px (the placed rect's, u_corners in the atlas and block effects; 0: square) */
 };
 
 class VideoLayer : public Layer {
@@ -105,6 +107,7 @@ private:
     Stage stage_blocks(int64_t now_ms, bool fresh);
     void show_blocks(bool on);
     void set_opacity();
+    void set_corners();
     void drop_objects();
 
     VideoParams p_;

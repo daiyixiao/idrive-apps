@@ -98,6 +98,19 @@ void MapFeed::make_layer()
      * renderer and packed motion need), drawn 1:1 centred where the quad
      * was. On the cluster the KOMBI scales a map_rect itself. */
     cr::VideoOptions vo = cfg_.video;
+    if (cfg_.target != "hud") {
+        /* The panel modes follow the cluster's shape: the quad's corners are
+         * rounded (the renderer's u_corners; 0 leaves the rectangle square). */
+        const FullViewPlan fv = cfg_.fullview.plan(tw, th, cfg_.video.w, cfg_.video.h);
+        if (fv.enabled && fv.target == "panel" && fv.corner_radius > 0) {
+            unsigned r = fv.corner_radius;
+            if (r > q.w / 2)
+                r = q.w / 2;
+            if (r > q.h / 2)
+                r = q.h / 2;
+            vo.corner_rx = vo.corner_ry = r;
+        }
+    }
     scaling_ = false;
     const uint32_t sw = q.w & ~3u, sh = q.h & ~3u;
     if (cfg_.target == "hud" && cfg_.scale_down && (sw < cfg_.video.w || sh < cfg_.video.h) && sw >= 64 && sh >= 32 &&

@@ -139,6 +139,27 @@ int main()
     FullViewEngine bad_load;
     check(!bad_load.load_profile(bad_path, &err), "a profile that forces day/night is refused");
 
+    const std::string bad_corner_path = source_root() + "build/host/fullview-bad-corner.conf";
+    std::ofstream bad_corner(bad_corner_path);
+    bad_corner << "car_code = BAD\ncorner_radius = wide\n";
+    bad_corner.close();
+    FullViewEngine bad_corner_load;
+    check(!bad_corner_load.load_profile(bad_corner_path, &err), "a corner_radius that is not a number is refused");
+
+    FullViewEngine rounded;
+    check(rounded.set_mode("panel-full", &err), "panel-full parses for the corner plan");
+    const std::string rounded_path = source_root() + "build/host/fullview-rounded-vehicle.conf";
+    std::ofstream rounded_conf(rounded_path);
+    rounded_conf << "car_code = ROUND\ncorner_radius = 80\ncompatibility = testing\n";
+    rounded_conf.close();
+    check(rounded.load_profile(rounded_path, &err), "a profile with a corner radius loads: " + err);
+    check(rounded.profile().corner_radius == 80, "the profile's corner radius is read");
+    check(rounded.plan(1920, 720, 1088, 480).corner_radius == 80, "panel-full carries the corner radius");
+    check(rounded.set_mode("panel-safe", &err), "panel-safe parses for the corner plan");
+    check(rounded.plan(1920, 720, 1088, 480).corner_radius == 80, "panel-safe carries the corner radius");
+    check(rounded.set_mode("center", &err), "center parses for the corner plan");
+    check(rounded.plan(1088, 480, 1088, 480).corner_radius == 0, "center leaves the cluster's own shape alone");
+
     /* Profile names: a bare word resolves into fullview_dir, a path is taken
      * as given. */
     check(woc::resolve_profile_path("", "G20") == "G20.conf", "an empty dir resolves beside the cwd");

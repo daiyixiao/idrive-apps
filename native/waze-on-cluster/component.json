@@ -119,6 +119,61 @@
       "mode": "0755"
     },
     {
+      "path": "fullview-profile.sh",
+      "from": "patch/fullview-profile.sh",
+      "mode": "0755"
+    },
+    {
+      "path": "vehicles/G05.conf",
+      "from": "vehicles/G05.conf",
+      "mode": "0644"
+    },
+    {
+      "path": "vehicles/G08.conf",
+      "from": "vehicles/G08.conf",
+      "mode": "0644"
+    },
+    {
+      "path": "vehicles/G20.conf",
+      "from": "vehicles/G20.conf",
+      "mode": "0644"
+    },
+    {
+      "path": "vehicles/G28.conf",
+      "from": "vehicles/G28.conf",
+      "mode": "0644"
+    },
+    {
+      "path": "vehicles/G30.conf",
+      "from": "vehicles/G30.conf",
+      "mode": "0644"
+    },
+    {
+      "path": "vehicles/G38.conf",
+      "from": "vehicles/G38.conf",
+      "mode": "0644"
+    },
+    {
+      "path": "vehicles/G60.conf",
+      "from": "vehicles/G60.conf",
+      "mode": "0644"
+    },
+    {
+      "path": "vehicles/i20.conf",
+      "from": "vehicles/i20.conf",
+      "mode": "0644"
+    },
+    {
+      "path": "vehicles/U11.conf",
+      "from": "vehicles/U11.conf",
+      "mode": "0644"
+    },
+    {
+      "path": "vehicles/template.conf",
+      "from": "vehicles/template.conf",
+      "mode": "0644"
+    },
+    {
       "path": "dlt_capture.js",
       "from": "patch/dlt_capture.js",
       "mode": "0644"

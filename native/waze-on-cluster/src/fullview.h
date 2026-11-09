@@ -15,9 +15,11 @@
  *              is the iDrive 8 centre-category look: the map between the
  *              gauges, as large as the cluster hands the canvas out.
  *   panel-safe The whole-panel slot, held inside the profile's safe rectangle
- *              so configured cluster elements remain visible.
- *   panel-full The whole-panel slot, stretched over the whole panel. This is
- *              experimental and does not retain the gauges.
+ *              so configured cluster elements remain visible; the layer's
+ *              corners follow the cluster's shape (corner_radius).
+ *   panel-full The whole-panel slot, stretched over the whole panel, corners
+ *              rounded the same. This is experimental and does not retain
+ *              the gauges.
  *   auto       panel-safe only for a profile marked verified; stock otherwise.
  *
  * A vehicle profile is a key = value file (see vehicles/ profiles). Its crop is
@@ -59,6 +61,8 @@ struct FullViewProfile {
     uint32_t map_canvas_w = 0, map_canvas_h = 0;   /* the map target's canvas
         (874x749 on iDrive 8's centre category); centre mode's auto crop
         matches the frame to this shape. 0: not set. */
+    uint32_t corner_radius = 0;   /* the panel layer's rounded corners, scene px:
+        the map follows the cluster's shape, inset a ring. 0: square. */
     std::string daynight_mode = "auto";   /* the phone's own day/night picture */
     std::string compatibility = "unverified";   /* unverified/testing/verified/blocked */
 };
@@ -72,6 +76,7 @@ struct FullViewPlan {
     bool retain_cluster_elements = true;
     bool transparent = true;
     bool experimental = false;
+    uint32_t corner_radius = 0;     /* the layer quad's rounded corners, scene px */
     std::string daynight = "auto";
     std::string warning;
 };

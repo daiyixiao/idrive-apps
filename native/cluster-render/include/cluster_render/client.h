@@ -70,6 +70,8 @@ struct VideoOptions {
     unsigned level_bits = 2, dirty_threshold = 8, settle_ms = 1000;
     bool pan_blocks = true;
     unsigned stall_ms = 6000;
+    unsigned corner_rx = 0, corner_ry = 0;   /* the layer quad's rounded corners,
+        scene px; 0: the whole rectangle shows */
 };
 
 /* RGBA, straight alpha, w x h (0: the layer's w and h, which must then be

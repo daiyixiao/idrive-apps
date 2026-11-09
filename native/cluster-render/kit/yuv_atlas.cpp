@@ -98,13 +98,28 @@ void round_levels(uint8_t *dst, const uint8_t *src, size_t n, unsigned bits)
  * on luma pixel 2k horizontally and between luma rows 2k and 2k+1
  * vertically, so a luma coordinate L is chroma coordinate L/2 + 0.25 across
  * and L/2 down. highp: a mediump float (10-bit mantissa) is up to half a
- * texel off across a 1088x720 texture. Chroma is centred on 128. */
+ * texel off across a 1088x720 texture. Chroma is centred on 128.
+ *
+ * u_corners shapes the quad: (half w, half h, corner radius x, corner
+ * radius y) in the placed quad's scene pixels; a fragment outside the
+ * rounded rectangle is transparent. Radii 0: the whole quad shows. */
 const char *const kAtlasFragmentShader = R"(#version 100
 precision highp float;
 uniform sampler2D u_image;
 uniform vec2 u_size;
 uniform float u_opacity;
+uniform vec4 u_corners;
 varying vec2 v_uv;
+float corner_mask() {
+    float rx = u_corners.z, ry = u_corners.w;
+    if (max(rx, ry) <= 0.5)
+        return 1.0;
+    float r = max(rx, ry);
+    vec2 scl = rx > 0.5 && ry > 0.5 ? vec2(1.0, rx / ry) : vec2(1.0);
+    vec2 q = abs((v_uv - 0.5) * (u_corners.xy * 2.0)) * scl - u_corners.xy * scl + vec2(r);
+    float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+    return clamp(0.5 - d, 0.0, 1.0);
+}
 void main() {
     vec2 l = v_uv * u_size;
     float th = u_size.y * 1.5;
@@ -113,7 +128,7 @@ void main() {
     float u = texture2D(u_image, vec2(c.x / u_size.x, (u_size.y + c.y) / th)).r - 128.0 / 255.0;
     float v = texture2D(u_image, vec2((u_size.x * 0.5 + c.x) / u_size.x, (u_size.y + c.y) / th)).r - 128.0 / 255.0;
     vec3 rgb = vec3(y + 1.402 * v, y - 0.344136 * u - 0.714136 * v, y + 1.772 * u);
-    gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), u_opacity);
+    gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), u_opacity * corner_mask());
 })";
 
 namespace {

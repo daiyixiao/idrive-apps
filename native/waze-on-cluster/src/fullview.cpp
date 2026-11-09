@@ -181,6 +181,7 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("safe_rect", "");
     cfg.define("src_crop", "");
     cfg.define("map_canvas", "");
+    cfg.define("corner_radius", "0");
     cfg.define("scale_pct", "100");
     cfg.define("offset_x", "0");
     cfg.define("offset_y", "0");
@@ -220,6 +221,12 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             return false;
         }
     }
+    long v = 0;
+    if (!whole(cfg.str("corner_radius"), 0, 1000, &v)) {
+        *err = "corner_radius must be a whole number from 0 to 1000";
+        return false;
+    }
+    p.corner_radius = (uint32_t)v;
     if (cfg.has("map_rect")) {
         const char *why = parse_map_rect(cfg.str("map_rect"), &p.map_area);
         if (why) {
@@ -241,7 +248,6 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             return false;
         }
     }
-    long v = 0;
     if (!whole(cfg.str("scale_pct"), 50, 300, &v)) {
         *err = "scale_pct must be a whole number from 50 to 300";
         return false;
@@ -334,6 +340,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.keep_aspect = false;
         p.retain_cluster_elements = false;
         p.experimental = true;
+        p.corner_radius = profile_.corner_radius;
         p.warning = "panel-full is experimental and can cover the gauges, tell-tales and guidance";
         return p;
     }
@@ -359,6 +366,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
                          settings_.keep_aspect, tex_w, tex_h);
     if (p.rect.w == 0 || p.rect.h == 0)
         p.rect = fitted(allowed, tex_w, tex_h, settings_.keep_aspect);
+    p.corner_radius = profile_.corner_radius;
     return p;
 }
 

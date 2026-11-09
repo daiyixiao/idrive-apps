@@ -353,6 +353,8 @@ std::string Client::layer_json(uint32_t ref, const Layer &l) const
         kv.push_back({"settle_ms", num(l.vo.settle_ms)});
         kv.push_back({"pan_blocks", flag(l.vo.pan_blocks)});
         kv.push_back({"stall_ms", num(l.vo.stall_ms)});
+        kv.push_back({"corner_rx", num(l.vo.corner_rx)});
+        kv.push_back({"corner_ry", num(l.vo.corner_ry)});
     } else if (l.kind == "image") {
         kv.push_back({"iw", num(l.io.w)});
         kv.push_back({"ih", num(l.io.h)});

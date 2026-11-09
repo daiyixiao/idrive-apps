@@ -488,7 +488,8 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
             {"fps", 0, 60, (double)vp.fps},           {"level_bits", 0, 3, (double)vp.level_bits},
             {"dirty_threshold", 0, 64, (double)vp.dirty_threshold},
             {"settle_ms", 0, 3600000, (double)vp.dirty_settle_ms},
-            {"pan_blocks", 0, 1, vp.pan_blocks ? 1.0 : 0.0}, {"stall_ms", 1000, 600000, (double)vp.stall_ms}};
+            {"pan_blocks", 0, 1, vp.pan_blocks ? 1.0 : 0.0}, {"stall_ms", 1000, 600000, (double)vp.stall_ms},
+            {"corner_rx", 0, 1000, (double)vp.corner_rx},   {"corner_ry", 0, 1000, (double)vp.corner_ry}};
         for (auto &e : k)
             if (!num(j, e.key, e.lo, e.hi, &e.cur, &err)) {
                 error(c, "layer", ref, err);
@@ -502,6 +503,8 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
         vp.dirty_settle_ms = (int)k[5].cur;
         vp.pan_blocks = k[6].cur != 0;
         vp.stall_ms = (int)k[7].cur;
+        vp.corner_rx = (uint32_t)k[8].cur;
+        vp.corner_ry = (uint32_t)k[9].cur;
         id = comp_->add_video(c.id, target, lp, vp, now_ms, &err);
     } else if (kind == "image") {
         double iw = lp.rect.w, ih = lp.rect.h, fps = 30;

@@ -112,6 +112,8 @@ bool VideoLayer::attach(Graph *g, int64_t now_ms, std::string *err)
                g->show(block_quad_, false) && g->order(block_quad_, order_ + 1);
         block_bank_ = 0;
     }
+    if (good)
+        set_corners();
     if (!good) {
         *err = p_.pan_blocks ? "video buffers, samplers or quads refused" : "video buffer, sampler or quad refused";
         detach(true);
@@ -167,6 +169,17 @@ void VideoLayer::set_opacity()
         g_->uniform(block_quad_, "u_opacity", &a, 1);
 }
 
+/* The placed rect's half size and the profile's corner radii, in scene px:
+ * the shaders round the corners (u_corners; 0 radii draw the whole quad). */
+void VideoLayer::set_corners()
+{
+    const float c[4] = {(float)params.rect.w / 2.0f, (float)params.rect.h / 2.0f, (float)p_.corner_rx,
+                        (float)p_.corner_ry};
+    g_->uniform(atlas_quad_, "u_corners", c, 4);
+    if (block_quad_)
+        g_->uniform(block_quad_, "u_corners", c, 4);
+}
+
 void VideoLayer::arrange(bool drawn, int32_t order)
 {
     order_ = order;
@@ -189,6 +202,7 @@ void VideoLayer::place()
         g_->place(block_quad_, params.rect);
         g_->turn(block_quad_, params.turn());
     }
+    set_corners();
     set_opacity();
 }
 

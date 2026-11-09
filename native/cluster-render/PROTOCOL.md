@@ -79,6 +79,7 @@ Kind fields:
 | | `settle_ms` | 1000 | such a tile is written after this long anyway (0: never) |
 | | `pan_blocks` | 1 | fast motion as packed 4x4 blocks |
 | | `stall_ms` | 6000 | no frame for this long: the layer is stalled (not drawn) |
+| | `corner_rx`, `corner_ry` | 0 | the quad's rounded corners, scene px (0: the whole rectangle shows) |
 | image | `iw`, `ih` | the rect | the image size, up to 1920x720 |
 | | `fps` | 30 | writes a second at most |
 | | `sampling` | `nearest` | or `bilinear` (a rect of another size than the image) |
