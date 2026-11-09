@@ -108,12 +108,13 @@ const SHOWN_ON = ['cluster', 'hud', 'both'];
  * the map as it is, the stock central box, that box filled, the whole panel
  * held inside the car's safe area, the whole panel (experimental), and the
  * profile's own choice when the car is verified, the stock one otherwise. */
-const FULLVIEW_MODES = ['off', 'stock', 'central', 'panel-safe', 'panel-full', 'auto'];
+const FULLVIEW_MODES = ['off', 'stock', 'central', 'center', 'panel-safe', 'panel-full', 'auto'];
 /* The words the page shows for them (English keys of src/i18n.js). */
 const FULLVIEW_MODE_WORDS = {
     'off': 'Off',
     'stock': 'Original',
     'central': 'Central map',
+    'center': 'Centre fill',
     'panel-safe': 'Full panel',
     'panel-full': 'Full panel (experimental)',
     'auto': 'Automatic'

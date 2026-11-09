@@ -139,6 +139,42 @@ int main()
     FullViewEngine bad_load;
     check(!bad_load.load_profile(bad_path, &err), "a profile that forces day/night is refused");
 
+    /* Profile names: a bare word resolves into fullview_dir, a path is taken
+     * as given. */
+    check(woc::resolve_profile_path("", "G20") == "G20.conf", "an empty dir resolves beside the cwd");
+    check(woc::resolve_profile_path("/var/opt/waze-on-cluster/vehicles", "G20") ==
+              "/var/opt/waze-on-cluster/vehicles/G20.conf",
+          "a bare name resolves to <dir>/<name>.conf");
+    check(woc::resolve_profile_path("/var/opt/waze-on-cluster/vehicles", "etc/custom.conf") == "etc/custom.conf",
+          "a name with a separator is a path, taken as given");
+    check(woc::resolve_profile_path("/v", "plain") == "/v/plain.conf",
+          "a bare name with no such file still names <dir>/<name>.conf");
+    FullViewEngine by_name;
+    check(by_name.load_profile(woc::resolve_profile_path(source_root() + "vehicles", "G20"), &err),
+          "a bare name loads through the resolver: " + err);
+    check(by_name.profile().car_code == "G20", "the resolved profile is the G20 one");
+
+    /* centre mode: the map target is filled edge to edge, and a centre slice
+     * matching the map canvas's shape is cut from the frame. */
+    FullViewEngine centre;
+    check(centre.load_profile(source_root() + "vehicles/i20.conf", &err), "loads the i20 profile: " + err);
+    check(centre.set_mode("center", &err), "center parses");
+    check(centre.target_name() == "map", "centre keeps the map target");
+    check(!centre.plan(874, 749, 1088, 480).keep_aspect, "centre fills, aspect not kept");
+    rect_is(centre.plan(874, 749, 1088, 480).rect, 0, 0, 874, 749, "centre fills the whole canvas");
+    woc::SourceCrop c;
+    check(centre.auto_crop(1088, 480, &c), "centre derives a crop for a 1088x480 frame");
+    check(c.seq_w == 1088 && c.seq_h == 480 && c.w == 560 && c.h == 480 && c.x == 264 && c.y == 0,
+          "centre's crop is a 560x480 centre slice: " + std::to_string(c.x) + "," + std::to_string(c.y) + " " +
+              std::to_string(c.w) + "x" + std::to_string(c.h));
+    check(centre.plan(874, 749, 1088, 480).crop.applies(1088, 480), "centre's plan carries the crop");
+    FullViewEngine centre_off;
+    check(!centre_off.auto_crop(1088, 480, &c), "no auto crop without the centre mode");
+    const std::string bad_canvas_path = source_root() + "build/host/fullview-bad-canvas.conf";
+    std::ofstream(bad_canvas_path) << "car_code = BAD\nmap_canvas = wide\n";
+    FullViewEngine bad_canvas_load;
+    check(!bad_canvas_load.load_profile(bad_canvas_path, &err), "a map_canvas that is not WxH is refused");
+
     if (failures) {
         std::cerr << "fullview_test: " << failures << " failure(s)\n";
         return 1;

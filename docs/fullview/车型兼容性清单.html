@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BMW Cluster FullView · 车型兼容性清单</title>
+<style>
+  :root {
+    --bmw: #1c69d4;
+    --bmw-dark: #0b3d91;
+    --ink: #1a2332;
+    --muted: #5b6675;
+    --line: #e3e8f0;
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --ok: #1a7f4b;
+    --warn: #b06a00;
+    --bad: #b3362b;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    background: var(--bg); color: var(--ink); line-height: 1.7; font-size: 14.5px;
+  }
+  .hero {
+    background: linear-gradient(135deg, #0b1f3a 0%, #0b3d91 55%, #1c69d4 100%);
+    color: #fff; padding: 48px 24px 38px; text-align: center;
+  }
+  .hero .brand { display: inline-block; font-size: 12px; letter-spacing: 4px; text-transform: uppercase;
+    opacity: .75; border: 1px solid rgba(255,255,255,.35); padding: 4px 14px; border-radius: 999px; margin-bottom: 16px; }
+  .hero h1 { font-size: 30px; letter-spacing: 1px; }
+  .hero p { margin-top: 10px; opacity: .85; }
+  .hero .meta { margin-top: 18px; font-size: 13px; opacity: .7; }
+  .wrap { max-width: 1160px; margin: 0 auto; padding: 32px 20px 56px; }
+
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 0 0 22px; }
+  .legend .item {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 18px; display: flex; align-items: center; gap: 10px; font-size: 13.5px;
+    box-shadow: 0 1px 3px rgba(16,42,80,.05);
+  }
+  .dot { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
+  .d-ok { background: var(--ok); } .d-warn { background: #e0a437; } .d-bad { background: var(--bad); } .d-off { background: #9aa5b3; }
+
+  section {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 24px 28px; margin-bottom: 26px; box-shadow: 0 1px 3px rgba(16,42,80,.06);
+  }
+  h2 { font-size: 19px; color: var(--bmw-dark); margin-bottom: 12px; padding-bottom: 9px; border-bottom: 2px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  th { background: var(--bmw-dark); color: #fff; text-align: left; padding: 9px 10px; font-weight: 600; white-space: nowrap; }
+  td { border-bottom: 1px solid var(--line); padding: 9px 10px; vertical-align: top; }
+  tr:nth-child(even) td { background: #f8fafd; }
+  .badge { display: inline-block; font-size: 12px; padding: 2px 10px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+  .b-ok { background: #e3f4ea; color: var(--ok); }
+  .b-warn { background: #fbf0da; color: var(--warn); }
+  .b-bad { background: #fbe4e1; color: var(--bad); }
+  .b-off { background: #eceff3; color: var(--muted); }
+  .mono { font-family: Consolas, monospace; font-size: 12.5px; color: #0b3d91; }
+  .callout { border-left: 4px solid var(--bad); background: #fdeeed; padding: 12px 18px; border-radius: 0 8px 8px 0; margin: 14px 0; }
+  .callout b { display: block; margin-bottom: 2px; color: var(--bad); }
+  .blank { color: #aab3c0; }
+  footer { text-align: center; color: var(--muted); font-size: 12.5px; padding: 24px 20px 36px; }
+  @media print {
+    body { background: #fff; }
+    .hero { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    section { box-shadow: none; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <span class="brand">BMW Cluster FullView</span>
+  <h1>车型兼容性清单</h1>
+  <p>FullView Engine 车型适配验证状态总表 · 未实车验证一律不得标记为已验证</p>
+  <div class="meta">清单版本 v1.0 · 2026-11-09 · 首批车型：G20 / G28 / G30 / G38 / G05 / G08</div>
+</div>
+
+<div class="wrap">
+
+<div class="legend">
+  <div class="item"><span class="dot d-ok"></span><b>✅ verified</b> 已完成实车验证，可日常使用</div>
+  <div class="item"><span class="dot d-warn"></span><b>⚠️ unverified / testing</b> 未验证 / 验证中，仅限测试环境</div>
+  <div class="item"><span class="dot d-bad"></span><b>❌ blocked</b> 确认不兼容或存在阻断问题</div>
+  <div class="item"><span class="dot d-off"></span><b>未列入</b> 暂无该车型配置</div>
+</div>
+
+<div class="callout"><b>红线声明</b>任何车型在完成全部实车测试项（含正常连接/断开、导航进出、昼夜切换、仪表与主机重启、HUD 同显、长时运行、补丁失败恢复、卸载恢复原厂）并签署本表之前，其 compatibility 必须为 <span class="badge b-warn">unverified</span> 或 <span class="badge b-warn">testing</span>。禁止仅凭参数推算标记 verified。</div>
+
+<section>
+  <h2>一、首批车型兼容性矩阵</h2>
+  <table>
+    <tr>
+      <th>车型</th><th>显示槽位</th><th>分辨率</th><th>safe_rect（默认）</th>
+      <th>stock / central</th><th>panel-safe</th><th>panel-full</th><th>兼容性状态</th>
+    </tr>
+    <tr><td><b>G20</b>（3 系）</td><td class="mono">0x100 / 0x203</td><td class="mono">1920×720</td><td class="mono">416,120,1088,480</td>
+        <td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-bad">实验·禁用日常</span></td><td><span class="badge b-warn">unverified</span></td></tr>
+    <tr><td><b>G28</b>（3 系长轴）</td><td class="mono">0x100 / 0x203</td><td class="mono">1920×720</td><td class="mono">416,120,1088,480</td>
+        <td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-bad">实验·禁用日常</span></td><td><span class="badge b-warn">unverified</span></td></tr>
+    <tr><td><b>G30</b>（5 系）</td><td class="mono">0x100 / 0x203</td><td class="mono">1920×720</td><td class="mono">416,120,1088,480</td>
+        <td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-bad">实验·禁用日常</span></td><td><span class="badge b-warn">unverified</span></td></tr>
+    <tr><td><b>G38</b>（5 系长轴）</td><td class="mono">0x100 / 0x203</td><td class="mono">1920×720</td><td class="mono">416,120,1088,480</td>
+        <td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-bad">实验·禁用日常</span></td><td><span class="badge b-warn">unverified</span></td></tr>
+    <tr><td><b>G05</b>（X5）</td><td class="mono">0x100 / 0x203</td><td class="mono">1920×720</td><td class="mono">416,120,1088,480</td>
+        <td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-bad">实验·禁用日常</span></td><td><span class="badge b-warn">unverified</span></td></tr>
+    <tr><td><b>G08</b>（X3）</td><td class="mono">0x100 / 0x203</td><td class="mono">1920×720</td><td class="mono">416,120,1088,480</td>
+        <td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-bad">实验·禁用日常</span></td><td><span class="badge b-warn">unverified</span></td></tr>
+    <tr><td><b>i20</b>（iX，iDrive 8）</td><td class="mono">中央内容区 874×749</td><td class="mono">弧形仪表</td><td class="mono">map_canvas 874,749</td>
+        <td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-off">不适用</span></td><td><span class="badge b-warn">unverified · 参考效果目标车型</span></td></tr>
+    <tr><td><b>G60</b>（5 系，iDrive 8）</td><td class="mono">中央内容区 874×749</td><td class="mono">弧形仪表</td><td class="mono">map_canvas 874,749</td>
+        <td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-off">不适用</span></td><td><span class="badge b-warn">unverified</span></td></tr>
+    <tr><td><b>U11</b>（X1，iDrive 8）</td><td class="mono">中央内容区 874×749</td><td class="mono">弧形仪表</td><td class="mono">map_canvas 874,749</td>
+        <td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-warn">⚠️ 未验证</span></td><td><span class="badge b-off">不适用</span></td><td><span class="badge b-warn">unverified</span></td></tr>
+  </table>
+  <p style="color:var(--muted);font-size:13px">注：首批 iDrive 7 车型 safe_rect 均取原厂中央地图区默认值（416,120,1088,480），即 panel-safe 在验证完成前等价于不改变显示区域——这是有意为之的保守策略。iDrive 8 车型（i20/G60/U11）为参考效果目标车型：弧形仪表的中央内容区由车机分配（上游实车验证约 874×749），center 模式自动裁切同形切片铺满。<strong>iDrive 8 上 CarPlay 捕获补丁未经实车验证（PATCH.md），需先在目标主机上验证捕获链路。</strong></p>
+</section>
+
+<section>
+  <h2>二、实车验证记录表（验证时逐项填写）</h2>
+  <table>
+    <tr><th>车型</th><th>MGU 版本</th><th>仪表硬件</th><th>仪表软件</th><th>验证日期</th><th>验证人</th><th>结论</th><th>签字</th></tr>
+    <tr><td>G20</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td></tr>
+    <tr><td>G28</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td></tr>
+    <tr><td>G30</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td></tr>
+    <tr><td>G38</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td></tr>
+    <tr><td>G05</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td></tr>
+    <tr><td>G08</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">待填</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td><td class="blank">—</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>三、验证测试项清单（第六阶段）</h2>
+  <table>
+    <tr><th>#</th><th>测试项</th><th>通过标准</th><th>结果</th></tr>
+    <tr><td>1</td><td>正常 CarPlay 连接</td><td>地图稳定显示，无花屏/卡顿</td><td class="blank">□</td></tr>
+    <tr><td>2</td><td>CarPlay 断开</td><td>仪表干净退出，无残留图层</td><td class="blank">□</td></tr>
+    <tr><td>3</td><td>导航启动 / 退出</td><td>画面切换自然，缩放无跳变</td><td class="blank">□</td></tr>
+    <tr><td>4</td><td>地图静止 / 快速移动</td><td>帧率稳定，无撕裂</td><td class="blank">□</td></tr>
+    <tr><td>5</td><td>昼夜模式切换</td><td>跟随手机端画面，无强制转换异常</td><td class="blank">□</td></tr>
+    <tr><td>6</td><td>仪表重启</td><td>重启后 FullView 设置保持</td><td class="blank">□</td></tr>
+    <tr><td>7</td><td>MGU 重启</td><td>重启后 FullView 设置保持</td><td class="blank">□</td></tr>
+    <tr><td>8</td><td>HUD 同显</td><td>关闭 FullView 后 HUD 正常恢复</td><td class="blank">□</td></tr>
+    <tr><td>9</td><td>长时间运行</td><td>≥2 h 无内存泄漏/崩溃</td><td class="blank">□</td></tr>
+    <tr><td>10</td><td>覆盖原厂元素检查</td><td>时速/转速/挡位/警告灯全程可见</td><td class="blank">□</td></tr>
+    <tr><td>11</td><td>补丁失败恢复</td><td>异常后可恢复，仪表回原厂</td><td class="blank">□</td></tr>
+    <tr><td>12</td><td>卸载恢复原厂</td><td>Remove patch 后完全还原</td><td class="blank">□</td></tr>
+  </table>
+  <p style="color:var(--muted);font-size:13px">全部 12 项通过后，方可把该车型 <span class="mono">compatibility</span> 改为 <b>verified</b>，并在第二节记录 MGU/仪表版本、日期与签字。任一单项失败即保持 unverified 或标记 blocked。</p>
+</section>
+
+</div>
+
+<footer>BMW Cluster FullView · 车型兼容性清单 v1.0 · 本文档可直接在浏览器打开或打印 · 生成日期 2026-11-09</footer>
+
+</body>
+</html>

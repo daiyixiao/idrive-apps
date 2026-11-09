@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <fstream>
 #include <sstream>
 
 #include "config.h"
@@ -105,6 +106,7 @@ const char *fullview_mode_name(FullViewMode mode)
     case FullViewMode::Off: return "off";
     case FullViewMode::Stock: return "stock";
     case FullViewMode::Central: return "central";
+    case FullViewMode::Center: return "center";
     case FullViewMode::PanelSafe: return "panel-safe";
     case FullViewMode::PanelFull: return "panel-full";
     case FullViewMode::Auto: return "auto";
@@ -118,11 +120,12 @@ bool FullViewEngine::set_mode(const std::string &text, std::string *err)
     if (v == "off") settings_.mode = FullViewMode::Off;
     else if (v == "stock") settings_.mode = FullViewMode::Stock;
     else if (v == "central" || v == "full") settings_.mode = FullViewMode::Central;
+    else if (v == "center" || v == "centre") settings_.mode = FullViewMode::Center;
     else if (v == "panel-safe" || v == "safe") settings_.mode = FullViewMode::PanelSafe;
     else if (v == "panel-full" || v == "full-panel") settings_.mode = FullViewMode::PanelFull;
     else if (v == "auto") settings_.mode = FullViewMode::Auto;
     else {
-        *err = "mode must be off, stock, central, panel-safe, panel-full or auto, not \"" + text + "\"";
+        *err = "mode must be off, stock, central, center, panel-safe, panel-full or auto, not \"" + text + "\"";
         return false;
     }
     return true;
@@ -149,6 +152,19 @@ bool FullViewEngine::set_offset(int x, int y, std::string *err)
     return true;
 }
 
+std::string resolve_profile_path(const std::string &dir, const std::string &name)
+{
+    if (name.empty() || name.find('/') != std::string::npos || name.find('\\') != std::string::npos)
+        return name;
+    if (dir.empty())
+        return name + ".conf";
+    const std::string base = dir;
+    std::ifstream direct((base + "/" + name).c_str());
+    if (direct.good())
+        return base + "/" + name;
+    return base + "/" + name + ".conf";
+}
+
 bool FullViewEngine::load_profile(const std::string &path, std::string *err)
 {
     if (path.empty())
@@ -164,6 +180,7 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("map_rect", "");
     cfg.define("safe_rect", "");
     cfg.define("src_crop", "");
+    cfg.define("map_canvas", "");
     cfg.define("scale_pct", "100");
     cfg.define("offset_x", "0");
     cfg.define("offset_y", "0");
@@ -195,6 +212,13 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     if (!cfg.size("display_size", &p.display_w, &p.display_h) || !p.display_w || !p.display_h) {
         *err = "display_size must be WxH";
         return false;
+    }
+    const std::string canvas = cfg.str("map_canvas");
+    if (!canvas.empty()) {
+        if (!cfg.size("map_canvas", &p.map_canvas_w, &p.map_canvas_h) || !p.map_canvas_w || !p.map_canvas_h) {
+            *err = "map_canvas must be WxH";
+            return false;
+        }
     }
     if (cfg.has("map_rect")) {
         const char *why = parse_map_rect(cfg.str("map_rect"), &p.map_area);
@@ -292,6 +316,18 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.rect = fitted(target, tex_w, tex_h, settings_.keep_aspect);
         return p;
     }
+    if (mode == FullViewMode::Center) {
+        /* The map fills the map target edge to edge. The centre slice cut by
+         * auto_crop (or a configured crop) matches the frame to the canvas's
+         * shape, so the fill does not distort. */
+        p.target = "map";
+        p.rect = MapRect{0, 0, tw, th};
+        p.keep_aspect = false;
+        SourceCrop auto_c;
+        if (auto_crop(tex_w, tex_h, &auto_c))
+            p.crop = auto_c;
+        return p;
+    }
     if (mode == FullViewMode::PanelFull) {
         p.target = "panel";
         p.rect = MapRect{0, 0, tw, th};
@@ -329,6 +365,31 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
 std::string FullViewEngine::car_summary() const
 {
     return profile_.car_code + " (" + profile_.compatibility + ")";
+}
+
+bool FullViewEngine::auto_crop(uint32_t tex_w, uint32_t tex_h, SourceCrop *out) const
+{
+    out->seq_w = 0;
+    if (resolved_mode() != FullViewMode::Center || !profile_.map_canvas_w || !profile_.map_canvas_h || !tex_w || !tex_h)
+        return false;
+    /* The largest rect of the canvas's shape that fits the frame, centred;
+     * every number even, at least 16x16. */
+    uint64_t w = tex_w, h = (w * profile_.map_canvas_h) / profile_.map_canvas_w;
+    if (h > tex_h) {
+        h = tex_h;
+        w = (h * profile_.map_canvas_w) / profile_.map_canvas_h;
+    }
+    w &= ~(uint64_t)1;
+    h &= ~(uint64_t)1;
+    if (w < 16 || h < 16)
+        return false;
+    out->seq_w = tex_w;
+    out->seq_h = tex_h;
+    out->w = (uint32_t)w;
+    out->h = (uint32_t)h;
+    out->x = (uint32_t)((tex_w - w) / 2) & ~1u;
+    out->y = (uint32_t)((tex_h - h) / 2) & ~1u;
+    return true;
 }
 
 std::string FullViewEngine::status_text() const

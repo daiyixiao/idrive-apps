@@ -239,7 +239,7 @@ var MAP_STATE = path.join(STATE_DIR, 'map.state.conf');
 var MAP_KEYS = ['cluster', 'hud', 'hud_width_pct', 'hud_offset_x', 'hud_offset_y',
     'fullview_mode', 'fullview_scale_pct', 'fullview_offset_x', 'fullview_offset_y'];
 /* The FullView modes the render knows (native/src/fullview.h). */
-var FULLVIEW_MODES = ['off', 'stock', 'central', 'panel-safe', 'panel-full', 'auto'];
+var FULLVIEW_MODES = ['off', 'stock', 'central', 'center', 'panel-safe', 'panel-full', 'auto'];
 
 /* A key = value file's settings; none when it cannot be read. */
 function readConf(file) {

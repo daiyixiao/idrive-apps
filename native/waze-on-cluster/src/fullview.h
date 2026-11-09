@@ -9,6 +9,11 @@
  *   off        FullView is inactive; waze-on-cluster behaves as it always has.
  *   stock      The native central-map slot, with the renderer's fitted map.
  *   central    The native central-map slot, explicitly filled to its scene.
+ *   center     The native central-map slot, filled edge to edge: when no crop
+ *              is configured, a centre slice of the frame matching the map
+ *              canvas's shape (map_canvas) is cut, so nothing distorts. This
+ *              is the iDrive 8 centre-category look: the map between the
+ *              gauges, as large as the cluster hands the canvas out.
  *   panel-safe The whole-panel slot, held inside the profile's safe rectangle
  *              so configured cluster elements remain visible.
  *   panel-full The whole-panel slot, stretched over the whole panel. This is
@@ -30,7 +35,7 @@
 
 namespace woc {
 
-enum class FullViewMode { Off, Stock, Central, PanelSafe, PanelFull, Auto };
+enum class FullViewMode { Off, Stock, Central, Center, PanelSafe, PanelFull, Auto };
 
 struct FullViewSettings {
     FullViewMode mode = FullViewMode::Off;
@@ -51,6 +56,9 @@ struct FullViewProfile {
     MapRect map_area;       /* unset: the renderer's centred map area */
     MapRect safe_area;      /* unset: the same; cluster elements stay outside */
     SourceCrop crop;        /* unset: no FullView crop */
+    uint32_t map_canvas_w = 0, map_canvas_h = 0;   /* the map target's canvas
+        (874x749 on iDrive 8's centre category); centre mode's auto crop
+        matches the frame to this shape. 0: not set. */
     std::string daynight_mode = "auto";   /* the phone's own day/night picture */
     std::string compatibility = "unverified";   /* unverified/testing/verified/blocked */
 };
@@ -93,6 +101,12 @@ public:
 
     const FullViewProfile &profile() const { return profile_; }
     const FullViewSettings &settings() const { return settings_; }
+
+    /* centre mode's crop: a centre slice of a tex_w x tex_h frame matching
+     * the profile's map_canvas shape. False when the mode is not centre or
+     * no canvas is configured. */
+    bool auto_crop(uint32_t tex_w, uint32_t tex_h, SourceCrop *out) const;
+
     std::string car_summary() const;
     std::string status_text() const;
 
@@ -100,6 +114,11 @@ private:
     FullViewProfile profile_;
     FullViewSettings settings_;
 };
+
+/* A profile named on the configuration as a bare word (G20) resolves to the
+ * file fullview_dir holds it in (G20.conf); a name with a directory
+ * separator in it is a path, taken as given. */
+std::string resolve_profile_path(const std::string &dir, const std::string &name);
 
 const char *fullview_mode_name(FullViewMode mode);
 

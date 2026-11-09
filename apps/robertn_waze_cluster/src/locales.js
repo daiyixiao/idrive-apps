@@ -115,7 +115,8 @@ module.exports = [
    "not recognised": "غير معروفة",
    "verified": "مُتحقَّق منها",
    "unverified": "غير مُتحقَّق منها",
-   "unknown": "غير معروف"
+   "unknown": "غير معروف",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -232,7 +233,8 @@ module.exports = [
    "not recognised": "nerozpoznáno",
    "verified": "ověřeno",
    "unverified": "neověřeno",
-   "unknown": "neznámé"
+   "unknown": "neznámé",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -349,7 +351,8 @@ module.exports = [
    "not recognised": "ikke genkendt",
    "verified": "verificeret",
    "unverified": "ikke verificeret",
-   "unknown": "ukendt"
+   "unknown": "ukendt",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -466,7 +469,8 @@ module.exports = [
    "not recognised": "nicht erkannt",
    "verified": "verifiziert",
    "unverified": "nicht verifiziert",
-   "unknown": "unbekannt"
+   "unknown": "unbekannt",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -583,7 +587,8 @@ module.exports = [
    "not recognised": "μη αναγνωρισμένο",
    "verified": "επαληθευμένο",
    "unverified": "μη επαληθευμένο",
-   "unknown": "άγνωστο"
+   "unknown": "άγνωστο",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -700,7 +705,8 @@ module.exports = [
    "not recognised": "no reconocido",
    "verified": "verificado",
    "unverified": "no verificado",
-   "unknown": "desconocido"
+   "unknown": "desconocido",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -817,7 +823,8 @@ module.exports = [
    "not recognised": "no reconocido",
    "verified": "verificado",
    "unverified": "no verificado",
-   "unknown": "desconocido"
+   "unknown": "desconocido",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -934,7 +941,8 @@ module.exports = [
    "not recognised": "ei tunnistettu",
    "verified": "vahvistettu",
    "unverified": "vahvistamaton",
-   "unknown": "tuntematon"
+   "unknown": "tuntematon",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -1051,7 +1059,8 @@ module.exports = [
    "not recognised": "non reconnu",
    "verified": "vérifié",
    "unverified": "non vérifié",
-   "unknown": "inconnu"
+   "unknown": "inconnu",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -1168,7 +1177,8 @@ module.exports = [
    "not recognised": "non reconnu",
    "verified": "vérifié",
    "unverified": "non vérifié",
-   "unknown": "inconnu"
+   "unknown": "inconnu",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -1285,7 +1295,8 @@ module.exports = [
    "not recognised": "לא מזוהה",
    "verified": "מאומת",
    "unverified": "לא מאומת",
-   "unknown": "לא ידוע"
+   "unknown": "לא ידוע",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -1402,7 +1413,8 @@ module.exports = [
    "not recognised": "nem felismert",
    "verified": "ellenőrzött",
    "unverified": "nem ellenőrzött",
-   "unknown": "ismeretlen"
+   "unknown": "ismeretlen",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -1519,7 +1531,8 @@ module.exports = [
    "not recognised": "tidak dikenali",
    "verified": "terverifikasi",
    "unverified": "belum terverifikasi",
-   "unknown": "tidak diketahui"
+   "unknown": "tidak diketahui",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -1636,7 +1649,8 @@ module.exports = [
    "not recognised": "non riconosciuta",
    "verified": "verificata",
    "unverified": "non verificata",
-   "unknown": "sconosciuta"
+   "unknown": "sconosciuta",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -1753,7 +1767,8 @@ module.exports = [
    "not recognised": "未認識",
    "verified": "検証済み",
    "unverified": "未検証",
-   "unknown": "不明"
+   "unknown": "不明",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -1870,7 +1885,8 @@ module.exports = [
    "not recognised": "인식되지 않음",
    "verified": "검증됨",
    "unverified": "검증되지 않음",
-   "unknown": "알 수 없음"
+   "unknown": "알 수 없음",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -1987,7 +2003,8 @@ module.exports = [
    "not recognised": "ikke gjenkjent",
    "verified": "verifisert",
    "unverified": "ikke verifisert",
-   "unknown": "ukjent"
+   "unknown": "ukjent",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -2106,7 +2123,8 @@ module.exports = [
    "not recognised": "niet herkend",
    "verified": "geverifieerd",
    "unverified": "niet geverifieerd",
-   "unknown": "onbekend"
+   "unknown": "onbekend",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -2223,7 +2241,8 @@ module.exports = [
    "not recognised": "nierozpoznany",
    "verified": "zweryfikowany",
    "unverified": "niezweryfikowany",
-   "unknown": "nieznany"
+   "unknown": "nieznany",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -2340,7 +2359,8 @@ module.exports = [
    "not recognised": "não reconhecido",
    "verified": "verificado",
    "unverified": "não verificado",
-   "unknown": "desconhecido"
+   "unknown": "desconhecido",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -2457,7 +2477,8 @@ module.exports = [
    "not recognised": "não reconhecido",
    "verified": "verificado",
    "unverified": "não verificado",
-   "unknown": "desconhecido"
+   "unknown": "desconhecido",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -2574,7 +2595,8 @@ module.exports = [
    "not recognised": "nerecunoscut",
    "verified": "verificat",
    "unverified": "neverificat",
-   "unknown": "necunoscut"
+   "unknown": "necunoscut",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -2691,7 +2713,8 @@ module.exports = [
    "not recognised": "не распознан",
    "verified": "проверено",
    "unverified": "не проверено",
-   "unknown": "неизвестно"
+   "unknown": "неизвестно",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -2808,7 +2831,8 @@ module.exports = [
    "not recognised": "nerozpoznané",
    "verified": "overené",
    "unverified": "neoverené",
-   "unknown": "neznáme"
+   "unknown": "neznáme",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -2925,7 +2949,8 @@ module.exports = [
    "not recognised": "ni prepoznano",
    "verified": "preverjeno",
    "unverified": "ni preverjeno",
-   "unknown": "neznano"
+   "unknown": "neznano",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -3042,7 +3067,8 @@ module.exports = [
    "not recognised": "inte identifierad",
    "verified": "verifierad",
    "unverified": "ej verifierad",
-   "unknown": "okänd"
+   "unknown": "okänd",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -3159,7 +3185,8 @@ module.exports = [
    "not recognised": "ไม่รู้จัก",
    "verified": "ยืนยันแล้ว",
    "unverified": "ยังไม่ยืนยัน",
-   "unknown": "ไม่ทราบ"
+   "unknown": "ไม่ทราบ",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -3276,7 +3303,8 @@ module.exports = [
    "not recognised": "tanınmadı",
    "verified": "doğrulandı",
    "unverified": "doğrulanmadı",
-   "unknown": "bilinmiyor"
+   "unknown": "bilinmiyor",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -3393,7 +3421,8 @@ module.exports = [
    "not recognised": "не розпізнано",
    "verified": "перевірено",
    "unverified": "не перевірено",
-   "unknown": "невідомо"
+   "unknown": "невідомо",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -3510,7 +3539,8 @@ module.exports = [
    "not recognised": "không nhận diện",
    "verified": "đã xác minh",
    "unverified": "chưa xác minh",
-   "unknown": "không rõ"
+   "unknown": "không rõ",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -3629,7 +3659,8 @@ module.exports = [
    "not recognised": "未识别",
    "verified": "已验证",
    "unverified": "未验证",
-   "unknown": "未知"
+   "unknown": "未知",
+   "Centre fill": "Centre fill"
   }
  },
  {
@@ -3748,7 +3779,8 @@ module.exports = [
    "not recognised": "未識別",
    "verified": "已驗證",
    "unverified": "未驗證",
-   "unknown": "未知"
+   "unknown": "未知",
+   "Centre fill": "Centre fill"
   }
  }
 ];

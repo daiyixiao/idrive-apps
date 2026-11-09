@@ -1,0 +1,117 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 FullView contributors
+# fullview-profile.sh — install, remove or restore a FullView vehicle profile
+# on the head unit: copy the profile into the render's profile directory and
+# point fullview_profile at it in waze-on-cluster.local.conf. Every overwrite
+# keeps a timestamped backup; remove/restore put the previous file back and
+# clear the pointer, so the stock map is one command away.
+#
+#   fullview-profile.sh list
+#   fullview-profile.sh status
+#   fullview-profile.sh install <name>      # vehicles/<name>.conf -> the unit's profile dir
+#   fullview-profile.sh remove              # unset fullview_profile, restore the last backup
+#   fullview-profile.sh restore [backup]    # put a backup (default: the newest) back
+#
+# Overrides: WOC_LOCAL_CONF, WOC_PROFILE_DIR, WOC_SOURCE_DIR (where the
+# vehicles/*.conf ship, default: this script's ../vehicles). Run deliberately,
+# with the car parked and on stable power; the render reads the profile at
+# its next start, so a restart of the render (or the unit) applies it.
+set -eu
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+LOCAL_CONF=${WOC_LOCAL_CONF:-/var/opt/waze-on-cluster/waze-on-cluster.local.conf}
+PROFILE_DIR=${WOC_PROFILE_DIR:-/var/opt/waze-on-cluster/vehicles}
+SOURCE_DIR=${WOC_SOURCE_DIR:-"$HERE/../vehicles"}
+
+now() { date +%Y%m%d-%H%M%S; }
+
+conf_get() {
+    # the value of "fullview_profile = ..." in the local conf, or empty
+    [ -f "$LOCAL_CONF" ] || return 0
+    sed -n 's/^fullview_profile *= *//p' "$LOCAL_CONF" | tail -1
+}
+
+conf_set() {
+    # set (or, with an empty value, remove) fullview_profile in the local conf,
+    # keeping every other line; create the file with a header if absent
+    local value=$1 tmp
+    tmp="$LOCAL_CONF.tmp-fullview"
+    if [ -f "$LOCAL_CONF" ]; then
+        grep -v '^fullview_profile *=' "$LOCAL_CONF" > "$tmp" || true
+    else
+        printf '# waze-on-cluster local configuration\n' > "$tmp"
+    fi
+    [ -n "$value" ] && printf 'fullview_profile = %s\n' "$value" >> "$tmp"
+    mv "$tmp" "$LOCAL_CONF"
+}
+
+backups() {
+    # the profile file's backups, newest first
+    ls -1t "$PROFILE_DIR"/.*.bak-* 2>/dev/null || true
+}
+
+case "${1:-}" in
+    list)
+        echo "source profiles in $SOURCE_DIR:"
+        ls -1 "$SOURCE_DIR"/*.conf 2>/dev/null | grep -v template.conf | xargs -n1 basename 2>/dev/null | sed 's/\.conf$//' | sed 's/^/  /' || true
+        echo "installed in $PROFILE_DIR:"
+        ls -1 "$PROFILE_DIR"/*.conf 2>/dev/null | xargs -n1 basename 2>/dev/null | sed 's/^/  /' || echo "  (none)"
+        ;;
+    status)
+        echo "local conf:      $LOCAL_CONF"
+        echo "profile dir:     $PROFILE_DIR"
+        echo "fullview_profile=$(conf_get)"
+        backups | head -3 | sed 's/^/backup:          /' || true
+        ;;
+    install)
+        name=${2:?usage: fullview-profile.sh install <name>}
+        src="$SOURCE_DIR/$name.conf"
+        [ -f "$src" ] || { echo "error: no profile '$name' in $SOURCE_DIR" >&2; exit 2; }
+        mkdir -p "$PROFILE_DIR"
+        dst="$PROFILE_DIR/$name.conf"
+        if [ -f "$dst" ]; then
+            cp -p "$dst" "$PROFILE_DIR/.$name.conf.bak-$(now)"
+            echo "backup: $PROFILE_DIR/.$name.conf.bak-$(now)"
+        fi
+        cp -p "$src" "$dst"
+        conf_set "$name"
+        echo "installed: $dst"
+        echo "fullview_profile = $name"
+        echo "takes effect at the render's next start (restart the render or the unit)."
+        ;;
+    remove)
+        name=$(conf_get)
+        if [ -z "$name" ]; then
+            echo "fullview_profile is not set; nothing to remove"
+            exit 0
+        fi
+        dst="$PROFILE_DIR/$name.conf"
+        newest=$(backups | head -1 || true)
+        if [ -n "$newest" ]; then
+            mv "$newest" "$dst"
+            echo "restored: $dst (from the newest backup)"
+        else
+            rm -f "$dst"
+            echo "removed: $dst (no backup to restore)"
+        fi
+        conf_set ""
+        echo "fullview_profile cleared; FullView is off at the render's next start."
+        ;;
+    restore)
+        name=$(conf_get)
+        [ -n "$name" ] || name=${2:-}
+        [ -n "$name" ] || { echo "error: no profile installed and none named; usage: fullview-profile.sh restore [name]" >&2; exit 2; }
+        pick=${2:-}
+        [ -n "$pick" ] || pick=$(backups | head -1 || true)
+        [ -n "$pick" ] || { echo "error: no backup of '$name' found in $PROFILE_DIR" >&2; exit 1; }
+        [ -f "$pick" ] || { echo "error: backup '$pick' not found" >&2; exit 2; }
+        cp -p "$PROFILE_DIR/$name.conf" "$PROFILE_DIR/.$name.conf.bak-$(now)" 2>/dev/null || true
+        mv "$pick" "$PROFILE_DIR/$name.conf"
+        echo "restored: $PROFILE_DIR/$name.conf (from $pick)"
+        ;;
+    *)
+        echo "usage: fullview-profile.sh list|status|install <name>|remove|restore [backup]" >&2
+        exit 2
+        ;;
+esac

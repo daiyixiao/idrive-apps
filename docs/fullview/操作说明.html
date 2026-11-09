@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BMW Cluster FullView · 操作说明</title>
+<style>
+  :root {
+    --bmw: #1c69d4;
+    --bmw-dark: #0b3d91;
+    --ink: #1a2332;
+    --muted: #5b6675;
+    --line: #e3e8f0;
+    --bg: #f4f6fa;
+    --card: #ffffff;
+    --ok: #1a7f4b;
+    --warn: #b06a00;
+    --bad: #b3362b;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.75;
+    font-size: 15px;
+  }
+  .hero {
+    background: linear-gradient(135deg, #0b1f3a 0%, #0b3d91 55%, #1c69d4 100%);
+    color: #fff;
+    padding: 56px 24px 44px;
+    text-align: center;
+  }
+  .hero .brand {
+    display: inline-block; font-size: 12px; letter-spacing: 4px;
+    text-transform: uppercase; opacity: .75; border: 1px solid rgba(255,255,255,.35);
+    padding: 4px 14px; border-radius: 999px; margin-bottom: 18px;
+  }
+  .hero h1 { font-size: 32px; font-weight: 700; letter-spacing: 1px; }
+  .hero p { margin-top: 12px; opacity: .85; max-width: 720px; margin-left: auto; margin-right: auto; }
+  .hero .meta { margin-top: 22px; font-size: 13px; opacity: .7; }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 36px 20px 64px; }
+  nav.toc {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 24px; margin-bottom: 32px; box-shadow: 0 1px 3px rgba(16,42,80,.06);
+  }
+  nav.toc b { color: var(--bmw-dark); }
+  nav.toc ol { margin: 8px 0 0 22px; columns: 2; }
+  nav.toc a { color: var(--bmw); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  section {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 28px 32px; margin-bottom: 28px; box-shadow: 0 1px 3px rgba(16,42,80,.06);
+  }
+  h2 {
+    font-size: 21px; color: var(--bmw-dark); margin-bottom: 14px;
+    padding-bottom: 10px; border-bottom: 2px solid var(--line);
+  }
+  h2 .no { color: var(--bmw); margin-right: 8px; }
+  h3 { font-size: 16px; color: var(--ink); margin: 20px 0 8px; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0 8px 24px; }
+  li { margin: 4px 0; }
+  code {
+    font-family: Consolas, "Courier New", monospace; font-size: 13px;
+    background: #eef2f8; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px;
+    color: #0b3d91;
+  }
+  pre {
+    background: #0e1a2e; color: #d8e4f5; border-radius: 8px; padding: 16px 20px;
+    overflow-x: auto; font-size: 13px; line-height: 1.6; margin: 12px 0;
+    font-family: Consolas, "Courier New", monospace;
+  }
+  pre .c { color: #6f87a8; }
+  table { width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 14px; }
+  th {
+    background: var(--bmw-dark); color: #fff; text-align: left;
+    padding: 9px 12px; font-weight: 600; white-space: nowrap;
+  }
+  td { border-bottom: 1px solid var(--line); padding: 8px 12px; vertical-align: top; }
+  tr:nth-child(even) td { background: #f8fafd; }
+  .badge {
+    display: inline-block; font-size: 12px; padding: 2px 10px; border-radius: 999px;
+    font-weight: 600; white-space: nowrap;
+  }
+  .b-ok   { background: #e3f4ea; color: var(--ok); }
+  .b-warn { background: #fbf0da; color: var(--warn); }
+  .b-bad  { background: #fbe4e1; color: var(--bad); }
+  .b-info { background: #e3edfb; color: var(--bmw-dark); }
+  .callout {
+    border-left: 4px solid var(--bmw); background: #eef4fd;
+    padding: 12px 18px; border-radius: 0 8px 8px 0; margin: 14px 0;
+  }
+  .callout.warn { border-color: var(--warn); background: #fdf6e8; }
+  .callout.danger { border-color: var(--bad); background: #fdeeed; }
+  .callout b { display: block; margin-bottom: 2px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 14px 0; }
+  .mini {
+    border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; background: #fbfcfe;
+  }
+  .mini b { color: var(--bmw-dark); display: block; margin-bottom: 4px; }
+  .flow { width: 100%; margin: 16px 0 6px; }
+  footer {
+    text-align: center; color: var(--muted); font-size: 12.5px; padding: 28px 20px 40px;
+  }
+  @media (max-width: 720px) {
+    nav.toc ol { columns: 1; }
+    .grid2 { grid-template-columns: 1fr; }
+    .hero h1 { font-size: 25px; }
+    section { padding: 20px 18px; }
+  }
+  @media print {
+    body { background: #fff; font-size: 12.5px; }
+    .hero { background: #0b3d91 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    section, nav.toc { box-shadow: none; break-inside: avoid; }
+    nav.toc { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <span class="brand">BMW Cluster FullView</span>
+  <h1>宝马仪表全尺寸地图 · 操作说明</h1>
+  <p>基于开源项目 idrive-apps 的仪表地图增强系统：在完整复用原有 CarPlay 视频接收与 H.264 解码的前提下，为宝马仪表提供接近原厂导航效果的全尺寸地图显示。</p>
+  <div class="meta">文档版本 v1.0 · 2026-11-09 · 适用 waze-on-cluster 0.9.5 + FullView Engine · 开源许可 GPL-3.0-or-later / MPL-2.0</div>
+</div>
+
+<div class="wrap">
+
+<nav class="toc">
+  <b>目录</b>
+  <ol>
+    <li><a href="#s1">系统简介与架构</a></li>
+    <li><a href="#s2">安装</a></li>
+    <li><a href="#s3">应用界面：Full view 分区</a></li>
+    <li><a href="#s4">显示模式说明</a></li>
+    <li><a href="#s5">车型配置（Profile）参考</a></li>
+    <li><a href="#s6">设置持久化</a></li>
+    <li><a href="#s7">卸载与恢复</a></li>
+    <li><a href="#s8">常见问题</a></li>
+    <li><a href="#s9">许可与声明</a></li>
+  </ol>
+</nav>
+
+<section id="s1">
+  <h2><span class="no">01</span>系统简介与架构</h2>
+  <p>FullView Engine 是一个<strong>独立模块</strong>：它不改动 CarPlay 视频传输与 H.264 解码核心，只在渲染层（cluster-render 之上、地图图层放置处）接管地图画面的几何计算——显示槽位、矩形区域、缩放、偏移与透明叠加。默认 <code>fullview_mode = off</code>，系统行为与原项目完全一致。</p>
+
+  <svg class="flow" viewBox="0 0 900 250" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Microsoft YaHei, sans-serif">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#1c69d4"/>
+      </marker>
+    </defs>
+    <rect x="10" y="90" width="150" height="64" rx="10" fill="#0b3d91"/>
+    <text x="85" y="116" fill="#fff" font-size="14" text-anchor="middle">iPhone CarPlay</text>
+    <text x="85" y="136" fill="#bcd2f0" font-size="11" text-anchor="middle">导航画面 H.264</text>
+
+    <rect x="200" y="90" width="150" height="64" rx="10" fill="#1c69d4"/>
+    <text x="275" y="116" fill="#fff" font-size="14" text-anchor="middle">视频接收</text>
+    <text x="275" y="136" fill="#d6e5fa" font-size="11" text-anchor="middle">未改动（原项目）</text>
+
+    <rect x="390" y="90" width="150" height="64" rx="10" fill="#1c69d4"/>
+    <text x="465" y="116" fill="#fff" font-size="14" text-anchor="middle">H.264 解码</text>
+    <text x="465" y="136" fill="#d6e5fa" font-size="11" text-anchor="middle">未改动（原项目）</text>
+
+    <rect x="580" y="20" width="300" height="120" rx="12" fill="#eef4fd" stroke="#1c69d4" stroke-width="2"/>
+    <text x="730" y="44" fill="#0b3d91" font-size="14" text-anchor="middle" font-weight="bold">FullView Engine（新增）</text>
+    <text x="730" y="66" fill="#33465f" font-size="11.5" text-anchor="middle">模式解析 · 车型 Profile · 安全区域钳制</text>
+    <text x="730" y="84" fill="#33465f" font-size="11.5" text-anchor="middle">缩放 50–300% · 偏移 ±1000 · 比例保持</text>
+    <text x="730" y="102" fill="#33465f" font-size="11.5" text-anchor="middle">显式 map_rect / src_crop 优先兼容</text>
+    <text x="730" y="122" fill="#b06a00" font-size="11" text-anchor="middle">默认 off：与原项目行为一致</text>
+
+    <rect x="580" y="170" width="140" height="56" rx="10" fill="#fff" stroke="#0b3d91" stroke-width="1.5"/>
+    <text x="650" y="194" fill="#0b3d91" font-size="13" text-anchor="middle">槽位 0x100</text>
+    <text x="650" y="212" fill="#5b6675" font-size="10.5" text-anchor="middle">中央地图 1088×480</text>
+
+    <rect x="740" y="170" width="140" height="56" rx="10" fill="#fff" stroke="#0b3d91" stroke-width="1.5"/>
+    <text x="810" y="194" fill="#0b3d91" font-size="13" text-anchor="middle">槽位 0x203</text>
+    <text x="810" y="212" fill="#5b6675" font-size="10.5" text-anchor="middle">全仪表板 1920×720</text>
+
+    <line x1="160" y1="122" x2="200" y2="122" stroke="#1c69d4" stroke-width="2" marker-end="url(#ar)"/>
+    <line x1="350" y1="122" x2="390" y2="122" stroke="#1c69d4" stroke-width="2" marker-end="url(#ar)"/>
+    <line x1="540" y1="122" x2="580" y2="100" stroke="#1c69d4" stroke-width="2" marker-end="url(#ar)"/>
+    <line x1="680" y1="140" x2="660" y2="170" stroke="#1c69d4" stroke-width="2" marker-end="url(#ar)"/>
+    <line x1="780" y1="140" x2="800" y2="170" stroke="#1c69d4" stroke-width="2" marker-end="url(#ar)"/>
+
+    <rect x="200" y="170" width="340" height="56" rx="10" fill="#fff" stroke="#5b6675" stroke-width="1.2" stroke-dasharray="5 4"/>
+    <text x="370" y="194" fill="#33465f" font-size="13" text-anchor="middle">HUD 槽位 0x323 · 时速 / 转速 / 警告灯</text>
+    <text x="370" y="212" fill="#b06a00" font-size="10.5" text-anchor="middle">FullView 永不覆盖 · 直接 start map|panel 命令自动关闭 FullView</text>
+  </svg>
+
+  <div class="grid2">
+    <div class="mini"><b>不改动的部分</b>CarPlay 视频接收、H.264 解码、cluster-render 协议、HUD 链路——全部沿用原项目，升级时可随上游合并。</div>
+    <div class="mini"><b>新增的部分</b>仅 <code>fullview.h/.cpp</code> 一个独立引擎 + 车型配置库 + 应用界面一个分区，可整体停用。</div>
+  </div>
+</section>
+
+<section id="s2">
+  <h2><span class="no">02</span>安装</h2>
+
+  <h3>2.1 前置条件</h3>
+  <ul>
+    <li>车辆主机（MGU）已可运行原项目 idrive-apps 的 waze-on-cluster（应用内点 <b>Patch</b> 或手动执行 <code>woc-patch.sh apply</code> 完成底层补丁）。FullView 不重复该步骤，也不修改补丁本身。</li>
+    <li>车辆停放、供电稳定；补丁类操作后需主机重启生效。</li>
+  </ul>
+
+  <h3>2.2 安装车型配置（一键）</h3>
+  <p>FullView 的车适配全部来自车型配置文件（Profile）。安装脚本会把指定车型配置复制到主机并指向它，全程带时间戳备份：</p>
+  <pre><span class="c"># 在主机上（patch/fullview-profile.sh 已随包发布）</span>
+sh fullview-profile.sh list           <span class="c"># 查看可用车型：G20 G28 G30 G38 G05 G08</span>
+sh fullview-profile.sh install G20    <span class="c"># 安装 G20 车型配置（自动备份已有文件）</span>
+sh fullview-profile.sh status         <span class="c"># 查看当前指向与备份</span></pre>
+  <p>也可以手工编辑主机上的 <code>/var/opt/waze-on-cluster/waze-on-cluster.local.conf</code>：</p>
+  <pre>fullview_profile = G20
+fullview_dir = /var/opt/waze-on-cluster/vehicles</pre>
+  <div class="callout warn"><b>注意</b><code>fullview_profile</code> 支持裸名（自动补 <code>.conf</code>）或带路径的完整文件名。配置读取失败时 FullView 自动停用并以错误日志告警——<strong>普通地图显示不受影响</strong>。</div>
+
+  <h3>2.3 启用</h3>
+  <p>重启渲染进程或主机后，在车机应用 <b>Waze Cluster</b> 主页的 <b>Full view</b> 分区选择模式即可。所有设置在应用内调节，无需再编辑配置文件。</p>
+</section>
+
+<section id="s3">
+  <h2><span class="no">03</span>应用界面：Full view 分区</h2>
+  <p>应用主页在 <b>HUD</b> 与 <b>CarPlay</b> 分区之间新增 <b>Full view</b> 分区，控件与 HUD 分区行为一致：</p>
+  <table>
+    <tr><th>控件</th><th>作用</th><th>范围 / 步进</th></tr>
+    <tr><td>模式下拉</td><td>选择 FullView 显示模式，发送至渲染端并即时保存</td><td>Off / Original / Central map / Full panel / Full panel (experimental) / Automatic</td></tr>
+    <tr><td>Smaller / Larger</td><td>调整地图缩放</td><td>50–300%，每按 10%</td></tr>
+    <tr><td>Move 左 / 右 / 上 / 下</td><td>调整地图位置</td><td>±200 内每按 20 px（引擎上限 ±1000）</td></tr>
+    <tr><td>Centre</td><td>位置归零（居中）</td><td>—</td></tr>
+    <tr><td>Reset full view</td><td>缩放、位置全部恢复默认</td><td>100% · 居中</td></tr>
+    <tr><td>状态行</td><td>当前「缩放% · 位置」与「车型（兼容性）· 引擎告警 · 应用版本」</td><td>—</td></tr>
+  </table>
+  <div class="callout"><b>按钮置灰规则</b>引擎关闭（Off）或 patchd 未运行时，缩放与位置按钮置灰，与 HUD 分区的尺寸/位置控件一致。设置值在渲染端确认前先行显示，300 ms 或重连后回落为渲染端实际值。</div>
+</section>
+
+<section id="s4">
+  <h2><span class="no">04</span>显示模式说明</h2>
+  <table>
+    <tr><th>模式</th><th>显示槽位</th><th>说明</th><th>风险</th></tr>
+    <tr><td><b>Off</b></td><td>—</td><td>FullView 完全停用，与原项目行为一致</td><td><span class="badge b-ok">无</span></td></tr>
+    <tr><td><b>Original</b>（stock）</td><td>0x100</td><td>原厂中央地图槽，1088×480 居中</td><td><span class="badge b-ok">无</span></td></tr>
+    <tr><td><b>Central map</b>（central）</td><td>0x100</td><td>中央槽位内按 Profile 的 map_rect 拉伸</td><td><span class="badge b-ok">低</span></td></tr>
+    <tr><td><b>Centre fill</b>（center）</td><td>中央地图槽（iDrive 8 为中央内容区）</td><td><strong>参考效果模式</strong>：地图铺满中央画布；未配置裁切时，自动从画面中切出与画布同形的中央切片（依据 Profile 的 <code>map_canvas</code>，iDrive 8 为 874×749），不拉伸变形，仪表弧线自然环绕地图</td><td><span class="badge b-ok">低·依赖 map_canvas 与实车一致</span></td></tr>
+    <tr><td><b>Full panel</b>（panel-safe）</td><td>0x203</td><td>全仪表板槽，地图限制在 Profile 的安全区域内，不覆盖原厂仪表元素</td><td><span class="badge b-warn">中·依赖 safe_rect 准确性</span></td></tr>
+    <tr><td><b>Full panel (experimental)</b>（panel-full）</td><td>0x203</td><td>铺满全仪表板，<strong>明确放弃保留原厂仪表元素</strong></td><td><span class="badge b-bad">高·实验性</span></td></tr>
+    <tr><td><b>Automatic</b>（auto）</td><td>自动</td><td>Profile 标记 <code>verified</code> 时等同 panel-safe，否则回落 stock</td><td><span class="badge b-ok">无</span></td></tr>
+  </table>
+  <div class="callout"><b>兼容性行为</b>直接发送 <code>start map</code> / <code>start panel</code> 命令会关闭 FullView，保留原项目手工切换 target 的能力；显式配置的 <code>map_rect</code> / <code>src_crop</code> 优先级高于 FullView 的计算结果。</div>
+  <div class="callout warn"><b>昼夜模式</b>当前仅支持自动：昼/夜画面由 CarPlay/Waze 手机端决定，系统不做强制转换。</div>
+</section>
+
+<section id="s5">
+  <h2><span class="no">05</span>车型配置（Profile）参考</h2>
+  <p>每个车型一个 <code>.conf</code> 文件，位于 <code>vehicles/</code> 目录（主机上为 <code>/var/opt/waze-on-cluster/vehicles/</code>）。完整键表：</p>
+  <table>
+    <tr><th>键</th><th>含义</th><th>示例</th></tr>
+    <tr><td>car_code</td><td>车型代号</td><td>G20</td></tr>
+    <tr><td>mgu_version</td><td>MGU 版本（实车验证时填写）</td><td>—</td></tr>
+    <tr><td>cluster_hardware / cluster_software</td><td>仪表硬件 / 软件版本</td><td>—</td></tr>
+    <tr><td>map_slot / display_slot</td><td>中央地图槽 / 全仪表板槽</td><td>0x100 / 0x203</td></tr>
+    <tr><td>display_size</td><td>仪表板分辨率</td><td>1920x720</td></tr>
+    <tr><td>map_rect</td><td>中央地图区域（X,Y,W,H）</td><td>416,120,1088,480</td></tr>
+    <tr><td>safe_rect</td><td>panel-safe 模式允许的最大地图区域，<strong>防止覆盖时速/转速/挡位/警告</strong></td><td>416,120,1088,480</td></tr>
+    <tr><td>src_crop</td><td>源画面裁切（SWxSH:X,Y,W,H），仅对指定尺寸帧生效</td><td>空</td></tr>
+    <tr><td>map_canvas</td><td>地图目标画布尺寸 WxH；center 模式按此形状自动切中央切片（iDrive 8 中央内容区 874x749）</td><td>空 / 874x749</td></tr>
+    <tr><td>scale_pct / offset_x / offset_y</td><td>默认缩放 / 偏移</td><td>100 / 0 / 0</td></tr>
+    <tr><td>keep_aspect / transparent</td><td>比例保持 / 透明叠加</td><td>1 / 1</td></tr>
+    <tr><td>daynight</td><td>仅支持 auto（手机端供画面）</td><td>auto</td></tr>
+    <tr><td>compatibility</td><td>兼容性状态，仅允许 unverified / testing / verified / blocked</td><td>unverified</td></tr>
+  </table>
+  <div class="callout danger"><b>红线</b>禁止将未经实车验证的车型标记为 <code>verified</code>。当前 G20 / G28 / G30 / G38 / G05 / G08 全部为 <code>unverified</code>，safe_rect 取原厂中央地图区默认值，实车验证后按实测调整并更新《车型兼容性清单》。</div>
+</section>
+
+<section id="s6">
+  <h2><span class="no">06</span>设置持久化</h2>
+  <p>所有 FullView 设置与地图设置走同一持久化通道，由 patchd 写入 <code>/var/opt/waze-on-cluster/map.state.conf</code>，渲染端下次启动时读取：</p>
+  <pre>cluster = 1
+hud = 0
+hud_width_pct = 60
+hud_offset_x = 0
+hud_offset_y = 0
+fullview_mode = panel-safe
+fullview_scale_pct = 140
+fullview_offset_x = -20
+fullview_offset_y = 60</pre>
+  <ul>
+    <li><b>应用内调节</b>：即时生效并自动保存，无需手动编辑文件。</li>
+    <li><b>驾驶员档案</b>（Driver profiles）：FullView 四键随档案保存与切换，mode 按词处理。</li>
+    <li><b>校验</b>：非法 mode、缩放超出 50–300、偏移超出 ±1000 会被拒绝并回显原因，不写文件。</li>
+  </ul>
+</section>
+
+<section id="s7">
+  <h2><span class="no">07</span>卸载与恢复</h2>
+  <table>
+    <tr><th>操作</th><th>命令</th><th>效果</th></tr>
+    <tr><td>停用 FullView</td><td>应用内模式选 <b>Off</b></td><td>引擎停用，其余功能不变</td></tr>
+    <tr><td>移除车型配置</td><td><code>sh fullview-profile.sh remove</code></td><td>清除指向，自动还原最近备份的原文件</td></tr>
+    <tr><td>还原指定备份</td><td><code>sh fullview-profile.sh restore</code></td><td>恢复某份带时间戳的备份</td></tr>
+    <tr><td>卸载底层补丁</td><td>应用内 <b>Remove patch</b> 或 <code>woc-patch.sh revert</code></td><td>恢复原项目自带的可验证备份，回到原厂状态</td></tr>
+  </table>
+  <div class="callout"><b>备份机制</b>底层补丁由上游的可验证备份恢复（无备份时按出厂内容重建）；FullView 每次覆盖配置文件前保留时间戳备份（<code>.&lt;名&gt;.conf.bak-时间</code>），恢复原厂无需任何 FullView 文件。</div>
+</section>
+
+<section id="s8">
+  <h2><span class="no">08</span>常见问题</h2>
+  <h3>地图没有变大？</h3>
+  <ul>
+    <li>确认模式不是 Off，且状态行显示的模式与预期一致。</li>
+    <li>确认已安装车型配置（<code>fullview-profile.sh status</code>）且渲染端已重启。</li>
+    <li>auto 模式在 <code>unverified</code> 车型上回落 stock——这是设计行为。</li>
+  </ul>
+  <h3>HUD 不显示了？</h3>
+  <ul>
+    <li>FullView 的 cluster target 与 HUD 共用 scene id 时互斥（上游原有约束），FullView 开启时 HUD 自动隐藏，关闭 FullView 后恢复。</li>
+    <li>直接执行 <code>start map</code>/<code>start panel</code> 会关闭 FullView 并恢复 HUD。</li>
+  </ul>
+  <h3>仪表元素被地图盖住？</h3>
+  <ul>
+    <li>立即切回 Off 或 Original。panel-full 为实验模式，明确可能覆盖仪表元素；日常使用请用 panel-safe 并确保 safe_rect 与实车一致。</li>
+  </ul>
+  <h3>设置重启后丢失？</h3>
+  <ul>
+    <li>确认 patchd 在运行（应用内状态正常）；设置经 patchd 落盘，patchd 不在时应用内修改不会保存。</li>
+  </ul>
+</section>
+
+<section id="s9">
+  <h2><span class="no">09</span>许可与声明</h2>
+  <ul>
+    <li>本项目基于 <a href="https://github.com/robertnisipeanu/idrive-apps" style="color:var(--bmw)">robertnisipeanu/idrive-apps</a> 开发，遵守其 <b>GPL-3.0-or-later</b> 与 <b>MPL-2.0</b> 许可及第三方依赖许可；FullView 新增代码同样以 GPL-3.0-or-later 发布。</li>
+    <li>FullView 未修改 CarPlay 视频接收与 H.264 解码核心；底层可逆补丁的机制与备份/恢复能力完全来自上游项目。</li>
+    <li><strong>实车验证声明</strong>：截至本文档版本，全部车型的 FullView 显示效果均未经过实车验证；panel-full 模式为实验性。请在安全环境下按《测试报告》流程逐步验证后再日常使用。</li>
+  </ul>
+</section>
+
+</div>
+
+<footer>
+  BMW Cluster FullView · 操作说明 v1.0 · 基于 idrive-apps（GPL-3.0-or-later / MPL-2.0）<br>
+  本文档可直接在浏览器打开或打印 · 生成日期 2026-11-09
+</footer>
+
+</body>
+</html>

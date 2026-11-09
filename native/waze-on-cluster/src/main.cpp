@@ -254,9 +254,13 @@ int serve(Config cfg)
     FullViewEngine fullview;
     {
         std::string err;
-        if (!fullview.load_profile(cfg.str("fullview_profile"), &err)) {
+        const std::string profile_path = resolve_profile_path(cfg.str("fullview_dir"), cfg.str("fullview_profile"));
+        if (!fullview.load_profile(profile_path, &err)) {
+            /* A bad profile must not take the map down with it: the engine
+             * stays off and the stock map shows. */
             log_error("fullview: %s", err.c_str());
-            return 1;
+            std::string off_err;
+            fullview.set_mode("off", &off_err);
         }
         if (!fullview.set_mode(cfg.str("fullview_mode"), &err)) {
             log_warn("fullview disabled: %s", err.c_str());
@@ -296,6 +300,12 @@ int serve(Config cfg)
         log_warn("src_crop = %s is ignored: %s; the whole picture is the map", cfg.str("src_crop").c_str(), why);
     if (!vc.src_crop.enabled() && fullview.enabled() && fullview.profile().crop.enabled())
         vc.src_crop = fullview.profile().crop;
+    /* centre mode's slice, matching the frame to the map canvas's shape */
+    if (!vc.src_crop.enabled() && fullview.enabled()) {
+        SourceCrop auto_c;
+        if (fullview.auto_crop(vc.tex_width, vc.tex_height, &auto_c))
+            vc.src_crop = auto_c;
+    }
     for (const char *key : kIgnoredKeys)
         if (cfg.has(key))
             log_warn("%s = %s is ignored: the upload budget is the cluster renderer's "
@@ -593,6 +603,7 @@ void define_keys(Config *cfg)
     cfg->define("gpu_copy", "1");
     cfg->define("target", "map");
     cfg->define("fullview_profile", "");
+    cfg->define("fullview_dir", "/var/opt/waze-on-cluster/vehicles");
     cfg->define("fullview_mode", "off");
     cfg->define("fullview_scale_pct", "100");
     cfg->define("fullview_offset_x", "0");
