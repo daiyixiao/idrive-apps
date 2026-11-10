@@ -18,6 +18,7 @@ keeps a copy of the tree at BUILD_DIR; only native/, apps/, release/ and
 tools/ are mirrored (build outputs and node_modules are not).
 """
 import argparse
+import io
 import os
 import posixpath
 import sys
@@ -68,11 +69,31 @@ def run(c, cmd, timeout=1800, quiet=False):
     return rc, out.decode("utf-8", "replace")
 
 
+def add_normalized(tar, full, arcname):
+    """A file as the repository holds it: LF, whatever the checkout did.
+
+    This tree is checked out on Windows, where core.autocrlf turns every text
+    file's LF into CRLF, and the mirror is what the builder compiles and packs
+    from: the shipped .sh, .js, .service and .conf files would carry CRLF onto
+    the car, and the host tests that read a shipped file themselves (not
+    through cluster-render's config parser, which trims it) would see "1\\r".
+    Text is anything without a NUL byte in its first 8 KB; a binary file is
+    added as it is."""
+    with open(full, "rb") as f:
+        data = f.read()
+    if b"\r\n" in data and b"\0" not in data[:8192]:
+        data = data.replace(b"\r\n", b"\n")
+        info = tar.gettarinfo(full, arcname=arcname)
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    else:
+        tar.add(full, arcname=arcname)
+
+
 def mirror_tarball(path):
     """native/, apps/, release/, tools/ without build outputs; one .tgz."""
     if os.path.exists(path):
         os.remove(path)
-    root = os.path.basename(path)
     with tarfile.open(path, "w:gz") as tar:
         for top in MIRROR:
             base = os.path.join(REPO, top)
@@ -84,7 +105,7 @@ def mirror_tarball(path):
                     if name.endswith(SKIP_EXT):
                         continue
                     full = os.path.join(dirpath, name)
-                    tar.add(full, arcname=os.path.relpath(full, REPO))
+                    add_normalized(tar, full, os.path.relpath(full, REPO))
     return path
 
 

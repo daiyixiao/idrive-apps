@@ -84,13 +84,18 @@ Kind fields:
 | | `corner_rx`, `corner_ry` | 0 | the quad's rounded corners, scene px (0: the whole rectangle shows) |
 | | `shape_trx`, `shape_try` | 0 | the cluster silhouette's **top** corners, elliptical radii in scene px |
 | | `shape_brx`, `shape_bry` | 0 | the silhouette's **bottom** corners (usually much tighter than the top) |
-| | `shape_arch` | 0 | how far the flat top and bottom pull in at the centre, scene px (0: straight) |
+| | `shape_arch` | 0 | how far the long edges sit back at the ends, scene px: the quad is full height in the middle and `shape_arch` lower where the end arcs begin (0: a straight capsule) |
 
 The four `shape_*` radii and `shape_arch` are one mask (`kit/shape_mask.h`),
 applied identically to the atlas and the packed-block quad. They describe the
-cluster's visible area — a flat top, broad elliptical shoulders, a flat bottom
-and small bottom corners — rather than a rounded square. All four radii zero:
-the `corner_rx/ry` rounded rectangle. Everything zero: the whole quad.
+cluster's visible area — ends that are circles, and long edges that bow out
+between them — rather than a rounded square. The radii are the end circles':
+with `shape_arch` the mask is the box of half height minus `arch`, whose ends
+are those circles, joined by an arc through the quad's top (bottom) edge
+tangent to them, so the joins are smooth and the ends stay exactly round —
+hence `rx` and `ry` equal (G08: 272x272 with `shape_arch` 40 on a 624-high
+quad). All four radii zero: the `corner_rx/ry` rounded rectangle. Everything
+zero: the whole quad.
 | image | `iw`, `ih` | the rect | the image size, up to 1920x720 |
 | | `fps` | 30 | writes a second at most |
 | | `sampling` | `nearest` | or `bilinear` (a rect of another size than the image) |
