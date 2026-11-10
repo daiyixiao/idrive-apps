@@ -25,9 +25,9 @@ binds and animations.
 
 ## Client to service
 
-Every JSON message has `op`. A client names its layers and assets with its
-own `ref` (a positive number, unique within its connection across both);
-they go when the connection does, the layers before the assets. A field the
+Every JSON message has `op`. A client names its layers, scenes and assets
+with its own `ref` (a positive number, unique within its connection across
+all three); they go when the connection does, the layers before the assets. A field the
 service does not know is ignored, so a client may send one an older service
 lacks.
 
@@ -43,7 +43,9 @@ lacks.
 | `transform` | `ref`, `part`, any of `tx`, `ty`, `tz`, `rx`, `ry`, `rz` (degrees, right-handed), `sx`, `sy`, `sz` |
 | `animate` | `ref`, `part`, `anim`, `property`, `name`, `keys`, `loop`, `interp` ([below](#animations)) |
 | `stop` | `ref`, `anim` |
-| `drop` | `ref`: a layer, or an asset no layer samples (else refused: `asset in use`) |
+| `scene` | `ref`, `target`, `file`, `res`, `sha256`, `contend` ([below](#scene-files)); sent again with its ref, another file in place |
+| `edit` | `ref` (a scene), `lines` ([below](#scene-edits)) |
+| `drop` | `ref`: a layer, a scene, or an asset no layer samples (else refused: `asset in use`) |
 | `repeat` | `ref` (a video layer): a frame whose atlas is the layer's last frame's, byte for byte, in place of that frame; to a service whose hello has `repeat` 1 |
 | `status` | — (answered by a `status` event) |
 
@@ -188,6 +190,87 @@ Values a key takes:
 
 Animations are kept, and start again when a scene is published again.
 
+### Scene files
+
+On a target with `<target>_scene_files` 1 (cluster-render.conf; 0, off, on
+every target as shipped; the RAMSES 19 backend), a client may have the
+service load a RAMSES scene file as the target's whole scene in place of
+the layers: content authored beforehand, saved with its resource files
+(`RamsesClient::saveSceneToFile`), drawn by its own cameras and passes, and
+changed live by edits ([below](#scene-edits)).
+
+| Field | |
+|---|---|
+| `file` | the scene file, an absolute path |
+| `res` | its resource files, absolute paths separated by spaces (at most 16; none: empty) |
+| `sha256` | the SHA-256 of `file`, then of each file of `res` in its order: hex, separated by spaces |
+| `contend` | as a layer's |
+
+The service runs as `hmi_5000` and any client may name a file, and a
+malformed file can take the RAMSES client down with the service, so it takes
+only files that a root install put in place and nobody else can change:
+each file's real path (symlinks and `..` resolved) must be under
+`/var/opt/`, a regular file, and it and every folder below `/var/opt/` on
+the way owned by root and writable by no one else; and each file's SHA-256
+the one given (the files at most 256 MB together: they are hashed then, in
+the render loop). Anything else is refused with an `error` event (`op`
+`scene`). The file is loaded when the target's scene is published; it keeps
+the scene id it was saved with, which must be the target's
+(`<target>_scene_id`), else the scene is in `error` with the reason.
+
+A target has at most one scene (another is refused: `the target has a
+scene file already`). While it is there and has not failed to load, the
+target is wanted, as by a layer that wants it, and every layer on it is
+`waiting` with `reason` `scene <ref>` (the client's own scene) or
+`scene of <app>`, as below an exclusive layer. The scene's `layer` events:
+`waiting` (the target not shown yet: its state and reason, the `target`
+event naming who holds the slot), `shown` once the display shows the target
+with this scene (where the service sees the renderer's subscriptions, once
+the renderer has it), `error` when the file did not load. A client sends
+its values again on `shown`. `drop`, or the client gone, ends the scene:
+with nothing else wanting the target, it stays shown through
+`<target>_linger_ms` and the target is released; a target the layers want
+is published again with them at once. A scene coming to a target, or going
+from one the layers want, takes the target out of its slot and asks for it
+again with its new scene.
+
+`scene` sent again with the scene's ref (its target unchanged) loads the
+new file in place: the scene is unpublished and published again with the
+same id while the target keeps its slot, and its kept edits go. A `layer`
+event follows even when the state is the same.
+
+### Scene edits
+
+`lines`: lines separated by newlines (`\r\n` too; empty ones skipped), each
+a kind, a space and its value. `RE` is a POSIX extended regular expression
+found anywhere in an object's name (as `grep -E`, no back-references), at
+most 256 characters; numbers are separated by commas.
+
+| Line | Sets |
+|---|---|
+| `--hide RE`, `--show RE` | the visibility of each node matching and of every node under it |
+| `--move RE=x,y,z`, `--scale RE=x,y,z` | a node's translation, its scaling |
+| `--rotate RE=x,y,z` | a node's rotation: degrees, in the scene's own convention (nothing converted) |
+| `--viewport RE=x,y,w,h` | a camera's viewport: pixels, from the bottom-left as RAMSES has it |
+| `--pass-off RE`, `--pass-on RE` | a render pass disabled, enabled |
+| `--uniform RE:NAME=v[,v...]` | the uniform `NAME` of each matching mesh's appearance: as many whole elements as given and it has (float, vec2-4, mat2-4; int and ivec2-4 rounded); one bound to a data object is not set (`--set` it) |
+| `--set NAME=v[,v...]` | the data object called `NAME` (the name, not a pattern): float, int, vec2-4 |
+
+A line replaces the kept line with the same key, its kind (`--show` counts
+as `--hide`, `--pass-on` as `--pass-off`) and what comes before its value
+(up to the last `=`), and goes to the end. The kept lines, at most 1024,
+are applied in that order to each scene the file is loaded into, so a
+scene published again shows what the lines so far made of it. New lines
+are applied once a tick, in the target's one flush (not while the target
+is parked; none when they change nothing). A pattern is resolved once per scene and kind of object, and
+cached by its text.
+
+A malformed line is refused at once, the other lines of the message taken:
+an `error` event, `op` `edit`, `line` the line, `reason` naming it and
+why. A line that changes nothing (no object matches, no mesh has the
+uniform, not a regular expression) is reported the same way, once per
+loaded scene.
+
 ## Service to client
 
 Every JSON message has `ev`.
@@ -198,11 +281,12 @@ Every JSON message has `ev`.
 | `layer` | `ref`, `state`, `reason` | the layer's state changed |
 | `target` | `target`, `state`, `holder`, `reason`, `retry_in_ms`, `rendering`, `guide_disabled`, `disabled` | a target's state changed |
 | `budget` | `cap_kb_per_s`, `max_kb_per_s`, `floor_kb_per_s`, `reason` | the upload cap changed |
-| `error` | `op`, `ref`, `reason` | a message was refused |
+| `error` | `op`, `ref`, `reason`; `line` for an edit line | a message was refused, or an edit line changed nothing |
 | `status` | `text` | after a status request; among its lines, one for each slot the KOMBI's latest reports name: `slot 0x203 status 2: 0x1000400 class 0 map 1, ...` (each row's content, class and map status) |
 
-Layer states: `shown`; `waiting` (its target is not shown yet or is taken,
-or an asset it samples is not written yet; `reason` says which);
+Layer states (a scene's too, [above](#scene-files)): `shown`; `waiting`
+(its target is not shown yet or is taken, an asset it samples is not
+written yet, or a scene file is on its target; `reason` says which);
 `suspended` (below an exclusive layer); `stalled` (no content yet: no frame,
 no part with geometry, an asset it samples without pixels; or a video's
 frames stopped); `hidden`; `error` (the renderer refused it). Target states:
