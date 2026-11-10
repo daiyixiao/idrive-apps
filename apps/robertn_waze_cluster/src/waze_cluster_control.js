@@ -104,11 +104,12 @@ const HUD_MIN_PCT = 30, HUD_MAX_PCT = 85, HUD_STEP_PCT = 5, HUD_STANDARD_PCT = 5
 const HUD_SIZE_STEPS = (HUD_MAX_PCT - HUD_MIN_PCT) / HUD_STEP_PCT;
 /* Where the map can show, the choices in their order on the page. */
 const SHOWN_ON = ['cluster', 'hud', 'both'];
-/* The FullView Engine's modes, in the page's order (native/src/fullview.h):
- * the map as it is, the stock central box, that box filled, the whole panel
- * held inside the car's safe area, the whole panel (experimental), and the
- * profile's own choice when the car is verified, the stock one otherwise. */
-const FULLVIEW_MODES = ['off', 'stock', 'central', 'center', 'panel-safe', 'panel-full', 'auto'];
+/* The FullView Engine's modes the page offers: the map as it is, the stock
+ * central box, and the whole panel at the car's measured size. The filled
+ * centre, the experimental panel and the automatic choice are gone -- they
+ * never matched the G08, and a page of near-identical rows only made the
+ * right one harder to pick. */
+const FULLVIEW_MODES = ['off', 'stock', 'panel-safe'];
 /* Off has no plan at all: a size or position change made while off picks
  * this mode too, otherwise the press has nothing visible to change. */
 const FULLVIEW_LIVE_MODE = 'panel-safe';
@@ -116,11 +117,7 @@ const FULLVIEW_LIVE_MODE = 'panel-safe';
 const FULLVIEW_MODE_WORDS = {
     'off': 'Off',
     'stock': 'Original',
-    'central': 'Central map',
-    'center': 'Centre fill',
-    'panel-safe': 'Full panel',
-    'panel-full': 'Full panel (experimental)',
-    'auto': 'Automatic'
+    'panel-safe': 'Full panel'
 };
 /* The full view's size and place: FULLVIEW_SCALE_STEP % a press from 50 to 300,
  * FULLVIEW_MOVE_PX a press within +-FULLVIEW_MOVE_MAX, as the render holds them.

@@ -30,6 +30,38 @@ bool target_size(const std::string &targets, const std::string &name, uint32_t *
     return false;
 }
 
+/* The silhouette overlay: the map's rect painted black wherever the stock
+ * cluster's mask says the bezel is, through the mask's alpha so the edge
+ * fades instead of cutting. u_mask is the profile's r8 mask, bound by
+ * make_mask(). */
+const char *const kMaskFragmentShader = R"(#version 100
+precision mediump float;
+uniform sampler2D u_mask;
+varying vec2 v_uv;
+void main() {
+    float a = texture2D(u_mask, v_uv).r;
+    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - a);
+})";
+
+/* The mask's bytes, or empty with *why set. */
+std::vector<uint8_t> read_mask(const std::string &path, size_t want, std::string *why)
+{
+    std::vector<uint8_t> out;
+    FILE *f = fopen(path.c_str(), "rb");
+    if (!f) {
+        *why = "cannot open " + path;
+        return out;
+    }
+    out.resize(want);
+    const size_t got = fread(out.data(), 1, want, f);
+    fclose(f);
+    if (got != want) {
+        *why = path + " is " + std::to_string(got) + " bytes, expected " + std::to_string(want);
+        out.clear();
+    }
+    return out;
+}
+
 }  // namespace
 
 MapFeed::MapFeed(const FeedConfig &cfg)
@@ -79,6 +111,16 @@ MapFeed::MapFeed(const FeedConfig &cfg)
 
 void MapFeed::make_layer()
 {
+    /* A re-made map gets a re-made overlay: the asset has to go after the
+     * layer that samples it, or the service keeps it. */
+    if (mask_layer_) {
+        client_.drop(mask_layer_);
+        mask_layer_ = 0;
+    }
+    if (mask_asset_) {
+        client_.drop(mask_asset_);
+        mask_asset_ = 0;
+    }
     uint32_t tw = 0, th = 0;
     if (!target_size(client_.targets, cfg_.target, &tw, &th)) {
         refused_ = "the cluster renderer has no target " + cfg_.target;
@@ -98,22 +140,41 @@ void MapFeed::make_layer()
      * renderer and packed motion need), drawn 1:1 centred where the quad
      * was. On the cluster the KOMBI scales a map_rect itself. */
     cr::VideoOptions vo = cfg_.video;
+    const FullViewPlan fv = cfg_.fullview.plan(tw, th, cfg_.video.w, cfg_.video.h);
+    /* The profile's silhouette mask, read before the layer is made: it
+     * decides whether the parametric clip is sent at all. A mask that cannot
+     * be read leaves the tuned parametric shape in place, so a bad path
+     * degrades to today's look instead of a hard rectangle. */
+    bool masked = false;
+    if (cfg_.target != "hud" && fv.enabled && fv.target == "panel" && !fv.shape_mask.empty()) {
+        if (mask_px_.empty()) {
+            std::string why;
+            mask_px_ = read_mask(fv.shape_mask, (size_t)fv.shape_mask_w * (size_t)fv.shape_mask_h, &why);
+            if (mask_px_.empty())
+                log_warn("render: silhouette mask unusable (%s); the map keeps the parametric shape",
+                         why.c_str());
+        }
+        masked = !mask_px_.empty();
+    }
     if (cfg_.target != "hud") {
         /* Panel modes draw inside the cluster's own silhouette: broad top
          * shoulders, tight bottom corners, flat edges (shape_mask.h). A
          * profile without one falls back to a rounded rectangle. */
-        const FullViewPlan fv = cfg_.fullview.plan(tw, th, cfg_.video.w, cfg_.video.h);
         if (fv.enabled && fv.target == "panel") {
             /* Always pass the legacy radii: a profile that configures only
              * one of the two silhouette arcs still gets rounded corners on
              * the other pair instead of a hard square edge. */
             unsigned r = fv.corner_radius;
+            /* A silhouette mask is the outline: the parametric clip would
+             * only cut inside it, so it stands down. */
+            if (masked)
+                r = 0;
             if (r > q.w / 2)
                 r = q.w / 2;
             if (r > q.h / 2)
                 r = q.h / 2;
             vo.corner_rx = vo.corner_ry = r;
-            if (fv.shape.set()) {
+            if (fv.shape.set() && !masked) {
                 vo.shape_trx = fv.shape.top_rx;
                 vo.shape_try = fv.shape.top_ry;
                 vo.shape_brx = fv.shape.bottom_rx;
@@ -161,6 +222,66 @@ void MapFeed::make_layer()
     layer_ = client_.video(lo_, vo);
     log_info("render: map layer on %s (%ux%u), quad %ux%u at %u,%u%s", cfg_.target.c_str(), tw, th, q.w, q.h, q.x, q.y,
              scaling_ ? ", the frame scaled to it on the head unit" : "");
+    /* The stock silhouette, when the profile ships one. */
+    if (layer_ && masked)
+        make_mask(q, fv);
+}
+
+void MapFeed::make_mask(const crk::QuadRect &q, const FullViewPlan &fv)
+{
+    if (mask_px_.empty())
+        return;   /* make_layer() reports why */
+    cr::AssetOptions ao;
+    ao.target = cfg_.target;
+    ao.r8 = true;
+    ao.w = fv.shape_mask_w;
+    ao.h = fv.shape_mask_h;
+    ao.bilinear = true;   /* the mask is smaller than the quad: its feathered
+        edge is meant to be interpolated, never to show its texels */
+    mask_asset_ = client_.asset(ao);
+    if (!mask_asset_) {
+        log_warn("render: the renderer refused a %ux%u r8 silhouette mask", fv.shape_mask_w, fv.shape_mask_h);
+        return;
+    }
+    if (!client_.pixels(mask_asset_, {}, mask_px_.data(), mask_px_.size())) {
+        log_warn("render: the silhouette mask did not fit an upload");
+        client_.drop(mask_asset_);
+        mask_asset_ = 0;
+        return;
+    }
+    mask_lo_ = cr::LayerOptions();
+    mask_lo_.target = cfg_.target;
+    mask_lo_.klass = "content";
+    mask_lo_.z = lo_.z + 1;   /* over the map, under nothing that matters */
+    mask_lo_.x = (int)q.x;
+    mask_lo_.y = (int)q.y;
+    mask_lo_.w = q.w;
+    mask_lo_.h = q.h;
+    mask_lo_.visible = lo_.visible;
+    cr::EffectOptions eo;
+    eo.fs = kMaskFragmentShader;
+    mask_layer_ = client_.effect(mask_lo_, eo);
+    if (!mask_layer_) {
+        log_warn("render: the renderer refused the silhouette overlay");
+        client_.drop(mask_asset_);
+        mask_asset_ = 0;
+        return;
+    }
+    client_.bind(mask_layer_, "u_mask", mask_asset_);
+    log_info("render: silhouette mask %s (%ux%u) clips the panel map",
+             fv.shape_mask.c_str(), fv.shape_mask_w, fv.shape_mask_h);
+}
+
+void MapFeed::sync_mask()
+{
+    if (!mask_layer_)
+        return;
+    mask_lo_.x = lo_.x;
+    mask_lo_.y = lo_.y;
+    mask_lo_.w = lo_.w;
+    mask_lo_.h = lo_.h;
+    mask_lo_.visible = lo_.visible;
+    client_.set(mask_layer_, mask_lo_);
 }
 
 /* Where the map goes on a target of tw x th: the kit's fitted rect, or on
@@ -213,6 +334,7 @@ void MapFeed::set_hud_offset(int dx, int dy)
     lo_.x = (int)q.x;
     lo_.y = (int)q.y;
     client_.set(layer_, lo_);
+    sync_mask();
     log_info("render: HUD map moved to %u,%u (offset %+d,%+d)", q.x, q.y, placed_x_, placed_y_);
 }
 
@@ -257,6 +379,7 @@ void MapFeed::set_guide_hold(bool hold)
     if (layer_ && lo_.guide_hold != hold) {
         lo_.guide_hold = hold;
         client_.set(layer_, lo_);
+        sync_mask();
     }
 }
 
@@ -409,6 +532,7 @@ void MapFeed::show_when_sent()
     show_due_ = false;
     lo_.visible = true;
     client_.set(layer_, lo_);
+    sync_mask();
 }
 
 void MapFeed::set_stream(bool live, bool frozen, Picture picture)
@@ -437,6 +561,7 @@ void MapFeed::set_stream(bool live, bool frozen, Picture picture)
     } else if (lo_.visible) {
         lo_.visible = false;
         client_.set(layer_, lo_);
+        sync_mask();
     }
 }
 

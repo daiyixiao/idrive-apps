@@ -7,22 +7,59 @@
  * outline jump when the renderer switches between them.
  *
  * The cluster's visible area is not a rounded square. On the G08 (MGU,
- * iDrive 7) it is a flat top, two shoulders falling away in broad elliptical
- * arcs, a flat bottom and much tighter bottom corners -- the arch measured
- * on the real-car photo. The uniforms carry the two ellipse radii:
+ * iDrive 7) it is a dome: the long top and bottom edges bow OUTWARDS, highest
+ * in the middle, and the ends are the speedometer's inner scale rings. The
+ * uniforms carry the corner radii:
  *
  *   u_corners = (half w, half h, legacy radius x, legacy radius y), scene px
  *   u_shape   = (top rx, top ry, bottom rx, bottom ry), scene px
  *               0 for a pair: fall back to u_corners.zw (a rounded square)
- *   u_arch    = how far the flat top and bottom pull in at the centre,
- *               scene px (0: straight; positive: a shallow concave arch)
+ *   u_arch    = how far the long edges sit back at the ENDS, scene px
+ *               (0: straight capsule; positive: a dome, full height in the
+ *               middle, `u_arch` lower where the end arcs begin)
  *
  * All four radii are clamped to the quad's half size. Radii of zero in both
  * pairs and in the legacy field draw the whole quad.
  *
- * The macro is a list of plain string literals (not a raw string) so it
- * concatenates with the surrounding shader bodies on every toolchain,
- * including the cross-compiler that mishandles a raw string inside a macro. */
+ * WHERE THE OLD VERSION WENT WRONG. The dome used to be a vertical squash of
+ * the quad: p.y *= hy / (hy - pull(|p.x|)), so the long edge sat at
+ * hy - pull(x) and met the end ring at the ring's apex, where its tangent is
+ * horizontal. pull(x) then had to arrive at the apex flat, and a flat arrival
+ * from above forces the edge to curve the OTHER way just before the apex. Every
+ * easing tried had one of two faults:
+ *
+ *   - arch * x^2 : the edge is still coming down at 2*arch/edge when it hits
+ *     the apex -- a 4~9 deg crease, clearly visible where the ring starts;
+ *   - arch * smoothstep : the tangents agree but the edge flattens to
+ *     horizontal over the last ~50 px and then the ring bends away from it:
+ *     a shelf, then a bend. Worse than the crease it replaced, which is what
+ *     the car showed.
+ *
+ * There is no easing that avoids both, because an edge that is above the
+ * ring's apex can only reach it with an upward (convex) curvature while the
+ * ring leaves it concave. The outline on the car is not a dome landing on an
+ * apex at all: the long edge runs into the ring TANGENTIALLY, a little past
+ * the apex, and the junction is invisible because both sides share a tangent.
+ *
+ * So the outline is built as two pieces that are tangent by construction:
+ *
+ *   1. the box, `u_arch` shorter than the quad, with the end rings as its
+ *      corner circles -- so an end is exactly `rx` round, no ry fudge needed;
+ *   2. the dome, a circular arc through the quad's own top/bottom edge,
+ *      internally tangent to those rings. Its radius follows from the
+ *      tangency: R = (cx^2 + e^2 - rr^2) / 2(e - rr), with cx the ring's
+ *      centre, rr its radius and e = u_arch + rr.
+ *
+ * The arc is only used up to the tangency point xt = cx*R/(R - rr); past it
+ * the ring is the boundary (the arc would bulge over it). At xt the two
+ * tangents are equal to within 0.1 deg and the curvature steps from 1/R to
+ * 1/rr at a tangent point -- the same step a capsule's straight side makes
+ * into its end cap, which reads as one continuous line.
+ *
+ * Both pieces are combined with max() on the mask: the arc's own distance is
+ * measured straight up the column (|p.y| - h), which is what the mask needs
+ * for a near horizontal edge and stays within 4 % of the true distance even
+ * at xt, where the edge is at 8.7 deg. */
 #define CRK_SHAPE_MASK_GLSL \
 "uniform vec4 u_corners;\n" \
 "uniform vec4 u_shape;\n" \
@@ -36,13 +73,23 @@
 "    if (rb.x + rb.y <= 1.0) rb = legacy;\n" \
 "    if (max(rt.x, rb.x) <= 0.5 && max(rt.y, rb.y) <= 0.5)\n" \
 "        return 1.0;\n" \
-"    float nx = clamp(p.x / hs.x, -1.0, 1.0);\n" \
-"    float pull = u_arch * (1.0 - nx * nx);\n" \
-"    p.y *= hs.y / max(hs.y - pull, 1.0);\n" \
-"    rt = clamp(rt, vec2(0.5), hs);\n" \
-"    rb = clamp(rb, vec2(0.5), hs);\n" \
-"    vec2 r = p.y < 0.0 ? rt : rb;\n" \
-"    vec2 q = (abs(p) - (hs - r)) / r;\n" \
+"    float arch = clamp(u_arch, 0.0, hs.y - 2.0);\n" \
+"    vec2 hb = vec2(hs.x, hs.y - arch);\n" \
+"    vec2 r = clamp(p.y < 0.0 ? rt : rb, vec2(0.5), hb);\n" \
+"    vec2 q = (abs(p) - (hb - r)) / r;\n" \
 "    float d = (length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - 1.0) * min(r.x, r.y);\n" \
-"    return clamp(0.5 - d, 0.0, 1.0);\n" \
+"    vec2 ap = abs(p);\n" \
+"    float m = clamp(0.5 - d, 0.0, 1.0);\n" \
+"    /* the dome: an arc through the quad's edge, tangent to the end ring */\n" \
+"    float e = arch + r.y;\n" \
+"    if (e - r.y > 0.5 && r.y > 0.5) {\n" \
+"        float cx = hb.x - r.x;\n" \
+"        float R = (cx * cx + e * e - r.y * r.y) / (2.0 * (e - r.y));\n" \
+"        float xt = min(cx * R / max(R - r.y, 1e-3), hs.x);\n" \
+"        if (ap.x <= xt) {\n" \
+"            float sag = ap.x * ap.x / (R + sqrt(max(R * R - ap.x * ap.x, 0.0)));\n" \
+"            m = max(m, clamp(0.5 - (ap.y - (hs.y - sag)), 0.0, 1.0));\n" \
+"        }\n" \
+"    }\n" \
+"    return m;\n" \
 "}\n"

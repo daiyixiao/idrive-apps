@@ -57,16 +57,6 @@ MapRect centred(const MapRect &box, uint32_t w, uint32_t h)
     return r;
 }
 
-MapRect scaled(const MapRect &r, unsigned pct)
-{
-    MapRect out;
-    out.x = r.x;
-    out.y = r.y;
-    out.w = (uint32_t)(((uint64_t)r.w * pct + 50) / 100);
-    out.h = (uint32_t)(((uint64_t)r.h * pct + 50) / 100);
-    return out;
-}
-
 /* The largest rect of tex_w x tex_h's shape inside box. keep false: box. */
 MapRect fitted(const MapRect &box, uint32_t tex_w, uint32_t tex_h, bool keep)
 {
@@ -185,6 +175,8 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("shape_top", "");
     cfg.define("shape_bottom", "");
     cfg.define("shape_arch", "0");
+    cfg.define("shape_mask", "");
+    cfg.define("shape_mask_size", "");
     cfg.define("scale_pct", "100");
     cfg.define("offset_x", "0");
     cfg.define("offset_y", "0");
@@ -252,6 +244,25 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         return false;
     }
     p.shape.arch = (uint32_t)v;
+    /* The stock silhouette as an alpha mask: an overlay layer paints the
+     * bezel black outside it. Relative paths are resolved beside the profile,
+     * where fullview-profile.sh puts the vehicles/ tree. */
+    p.shape_mask = cfg.str("shape_mask");
+    if (!p.shape_mask.empty()) {
+        if (!cfg.size("shape_mask_size", &p.shape_mask_w, &p.shape_mask_h) || !p.shape_mask_w ||
+            !p.shape_mask_h) {
+            *err = "shape_mask_size must be WxH (e.g. 960x360) when shape_mask is set";
+            return false;
+        }
+        if ((uint64_t)p.shape_mask_w * p.shape_mask_h > 4u * 1024u * 1024u) {
+            *err = "shape_mask is larger than 4 megapixels";
+            return false;
+        }
+        if (p.shape_mask[0] != '/') {
+            const size_t slash = path.find_last_of('/');
+            p.shape_mask = (slash == std::string::npos ? std::string() : path.substr(0, slash + 1)) + p.shape_mask;
+        }
+    }
     if (cfg.has("map_rect")) {
         const char *why = parse_map_rect(cfg.str("map_rect"), &p.map_area);
         if (why) {
@@ -368,8 +379,9 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
          * experimental edge-to-edge stretch. */
         p.target = "panel";
         if (profile_.safe_area.set()) {
-            MapRect want = fitted(profile_.safe_area, tex_w, tex_h, settings_.keep_aspect);
-            want = scaled(want, settings_.scale_pct);
+            /* The panel's own ratio, never a zoomed one: the profile's rect is
+             * measured on the car, so it is used as it is. */
+            const MapRect want = fitted(profile_.safe_area, tex_w, tex_h, settings_.keep_aspect);
             p.rect = constrained(want, profile_.safe_area, MapRect{0, 0, tw, th}, settings_.offset_x,
                                  settings_.offset_y, settings_.keep_aspect, tex_w, tex_h);
         } else {
@@ -380,6 +392,9 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.experimental = true;
         p.corner_radius = profile_.corner_radius;
         p.shape = profile_.shape;
+    p.shape_mask = profile_.shape_mask;
+    p.shape_mask_w = profile_.shape_mask_w;
+    p.shape_mask_h = profile_.shape_mask_h;
         p.warning = profile_.safe_area.set()
             ? "panel-full fills the cluster's visible area inset one ring; the outer gauge ring stays clear"
             : "panel-full is experimental and can cover the gauges, tell-tales and guidance";
@@ -400,7 +415,10 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         (uint64_t)base.x + base.w > (uint64_t)allowed.x + allowed.w ||
         (uint64_t)base.y + base.h > (uint64_t)allowed.y + allowed.h || base.w > allowed.w || base.h > allowed.h)
         base = allowed;
-    MapRect want = scaled(base, settings_.scale_pct);
+    /* The profile's rect is the map's real place and size on this car: no
+     * zoom is applied, so the picture always keeps the measured ratio. The
+     * offset alone moves it, inside the safe area. */
+    MapRect want = base;
     if (settings_.keep_aspect)
         want = fitted(want, tex_w, tex_h, true);
     p.rect = constrained(want, allowed, MapRect{0, 0, tw, th}, settings_.offset_x, settings_.offset_y,
@@ -409,6 +427,9 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.rect = fitted(allowed, tex_w, tex_h, settings_.keep_aspect);
     p.corner_radius = profile_.corner_radius;
     p.shape = profile_.shape;
+    p.shape_mask = profile_.shape_mask;
+    p.shape_mask_w = profile_.shape_mask_w;
+    p.shape_mask_h = profile_.shape_mask_h;
     return p;
 }
 

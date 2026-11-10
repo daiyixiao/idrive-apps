@@ -75,6 +75,13 @@ case "${1:-}" in
             echo "backup: $PROFILE_DIR/.$name.conf.bak-$(now)"
         fi
         cp -p "$src" "$dst"
+        # A profile may ship a silhouette mask beside the conf (shape_mask,
+        # resolved relative to the profile's directory).
+        if [ -d "$SOURCE_DIR/masks" ]; then
+            mkdir -p "$PROFILE_DIR/masks"
+            cp -p "$SOURCE_DIR"/masks/* "$PROFILE_DIR/masks"/ 2>/dev/null || true
+            echo "masks:     $PROFILE_DIR/masks"
+        fi
         conf_set "$name"
         echo "installed: $dst"
         echo "fullview_profile = $name"

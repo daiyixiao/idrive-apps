@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>G08 形状叠加校准 · 标准仪表照</title>
+<style>
+  :root{--bg:#0e1116;--panel:#171c24;--line:#2a3240;--text:#e8edf5;--muted:#93a0b4;
+        --cyan:#57e0d0;--amber:#ffbe5c;--violet:#b79cff;--green:#5bd6a0;--red:#ff6b6b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;line-height:1.6}
+  .wrap{max-width:1520px;margin:0 auto;padding:26px 24px 56px}
+  header{border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:20px}
+  h1{font-size:23px;margin:0 0 4px;font-weight:650}
+  .sub{color:var(--muted);font-size:13px}
+  .grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(330px,1fr);gap:20px}
+  @media(max-width:1080px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .card h2{font-size:14.5px;margin:0 0 10px;font-weight:600}
+  .card h3{font-size:11.5px;margin:16px 0 7px;font-weight:600;letter-spacing:1px;color:var(--muted);text-transform:uppercase}
+  .photo{position:relative;border-radius:10px;overflow:hidden;background:#000;line-height:0}
+  .photo img{width:100%;height:auto;display:block;opacity:.95}
+  .photo svg{position:absolute;inset:0;width:100%;height:100%}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--muted)}
+  .legend i{display:inline-block;width:16px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+  .row{display:flex;align-items:center;gap:9px;margin:8px 0}
+  .row label{width:92px;flex:none;font-size:12px;color:var(--muted)}
+  .row input[type=range]{flex:1;min-width:0;accent-color:var(--violet)}
+  .row .v{width:62px;text-align:right;font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--cyan)}
+  .out{background:#0c1016;border:1px solid var(--line);border-radius:10px;padding:12px;font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.85;white-space:pre;color:#cfe3ff;overflow-x:auto}
+  .btn{border:1px solid var(--line);background:#202836;color:var(--text);border-radius:8px;padding:8px 14px;font-size:12.5px;cursor:pointer;margin:10px 8px 0 0}
+  .btn:hover{border-color:var(--violet)}
+  .btn.primary{background:#2a2140;border-color:#5a4a8a;color:#e6dcff}
+  .note{border-left:3px solid var(--amber);background:#241f16;padding:10px 13px;border-radius:0 8px 8px 0;font-size:12.5px;color:#e4d6bb;margin-top:14px}
+  .note.ok{border-left-color:var(--green);background:#14241c;color:#bfe9d4}
+  footer{margin-top:22px;color:var(--muted);font-size:12px;border-top:1px solid var(--line);padding-top:14px}
+  code{background:#0c1016;border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:11.5px}
+</style>
+</head>
+<body>
+<div style="position:sticky;top:0;z-index:99;padding:8px 14px;background:#3a2a0c;color:#f0d79a;font:13px/1.6 system-ui,sans-serif;border-bottom:1px solid #6b5220">⚠ 本页是早期试算，公式已过期：它按 1−x² 把长边<b>往内收</b>（方向相反），也没有接缝相切。现行轮廓请开 <a href="G08-debug-console.html" style="color:#ffd98a">G08-debug-console.html</a>（与车机 shader 同源，可推送）。</div>
+
+<div class="wrap">
+<header>
+  <div>
+    <h1>G08 形状叠加校准 · 标准仪表照</h1>
+    <div class="sub">标准仪表（刻度可见）作背景 · 对齐 safe_rect 与桶形遮罩 · 公式与 cluster_mask() 一致</div>
+  </div>
+</header>
+
+<div class="grid">
+  <div class="card">
+    <h2>标准仪表照 + 安全区 / 遮罩叠加</h2>
+    <div class="photo">
+      <img src="G08-标准仪表照.jpg" alt="G08 标准仪表">
+      <svg id="ov" viewBox="0 0 1080 720" preserveAspectRatio="none" aria-label="叠加">
+        <!-- 表盘圆心参考（照片像素） -->
+        <circle cx="415" cy="465" r="6" fill="#ff6b6b" opacity=".8"/>
+        <circle cx="670" cy="460" r="6" fill="#ff6b6b" opacity=".8"/>
+        <text x="415" y="490" fill="#ff9b9b" font-size="20" text-anchor="middle" font-family="sans-serif">时速</text>
+        <text x="670" y="485" fill="#ff9b9b" font-size="20" text-anchor="middle" font-family="sans-serif">转速</text>
+        <g id="mapg">
+          <rect id="safe" fill="none" stroke="#ffbe5c" stroke-width="3" stroke-dasharray="12 9" opacity=".9"/>
+          <rect id="mr" fill="none" stroke="#4aa8ff" stroke-width="3" opacity=".85"/>
+          <path id="shape" fill="#57e0d0" fill-opacity=".16" stroke="#57e0d0" stroke-width="4"/>
+          <path id="grid" stroke="#2f7da0" stroke-width="2" opacity=".45" fill="none"/>
+        </g>
+      </svg>
+    </div>
+    <div class="legend">
+      <span><i style="background:#ffbe5c"></i>safe_rect 发光区</span>
+      <span><i style="background:#4aa8ff"></i>map_rect 地图框</span>
+      <span><i style="background:#57e0d0"></i>桶形遮罩</span>
+      <span><i style="background:#ff6b6b"></i>表盘圆心参考</span>
+    </div>
+    <div class="note">把琥珀框（safe_rect）对齐照片发光屏四边（避开左右内收的弧形端），把青框（map_rect）收在左右表盘之间，把青色桶形对到发光区轮廓。顶部是上凸拱形——遮罩只能做圆角+微内收来近似，无法精确复刻上凸，属已知限制。</div>
+  </div>
+
+  <div class="card">
+    <h2>参数（场景像素 / 1920×720）</h2>
+    <h3>safe_rect（发光区）</h3>
+    <div class="row"><label>左右内缩</label><input id="side" type="range" min="40" max="400" step="4" value="180"><span class="v" id="sideV"></span></div>
+    <div class="row"><label>上下内缩</label><input id="top" type="range" min="16" max="240" step="4" value="70"><span class="v" id="topV"></span></div>
+    <h3>map_rect（默认占比）</h3>
+    <div class="row"><label>占比</label><input id="fill" type="range" min="50" max="100" step="1" value="83"><span class="v" id="fillV"></span></div>
+    <h3>桶形遮罩 Shape</h3>
+    <div class="row"><label>顶部 Rx</label><input id="trx" type="range" min="120" max="560" step="5" value="180"><span class="v" id="trxV"></span></div>
+    <div class="row"><label>顶部 Ry</label><input id="try" type="range" min="40" max="260" step="5" value="247"><span class="v" id="tryV"></span></div>
+    <div class="row"><label>底部 Rx</label><input id="brx" type="range" min="120" max="560" step="5" value="240"><span class="v" id="brxV"></span></div>
+    <div class="row"><label>底部 Ry</label><input id="bry" type="range" min="40" max="260" step="5" value="247"><span class="v" id="bryV"></span></div>
+    <div class="row"><label>边缘内收</label><input id="arch" type="range" min="0" max="160" step="2" value="0"><span class="v" id="archV"></span></div>
+
+    <div>
+      <button class="btn primary" id="copy">复制 G08.conf</button>
+      <button class="btn" id="reset">恢复初值</button>
+    </div>
+    <h3>将写入 G08.conf</h3>
+    <div class="out" id="out"></div>
+    <div class="note ok">改完点"复制 G08.conf"，把内容发我或说"写进 G08.conf 并推送"。safe_rect / map_rect / shape_* 即标定结果；corner_radius / src_crop / scale / offset 保持原值。</div>
+  </div>
+</div>
+
+<footer>
+  场景 1920×720 固定映射到照片发光区（约 150,240 → 945,530）。遮罩公式与
+  <code>native/cluster-render/kit/shape_mask.h</code> 的 <code>cluster_mask()</code> 一致：四角椭圆半径（顶 shape_top、底 shape_bottom）+ 中央 1−x² 内收（shape_arch）。
+  Ry≈绘制框半高（247）时上下边平直；Rx 越小两端越尖、越大越圆。照片有轻微透视/广角畸变，±10–15px 误差正常。
+</footer>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  const el=id=>document.getElementById(id);
+  const W=1920,H=720,ASPECT=1080/480; // 1088/480 ≈ phone frame for map fit
+  // 场景 -> 照片发光区映射
+  const SX=0.41406, SY=0.40278, OX=150, OY=240;
+  const ids=['side','top','fill','trx','try','brx','bry','arch'];
+
+  function fit(box){ let w=box.w,h=box.h; if(w/h>ASPECT) w=h*ASPECT; else h=w/ASPECT;
+    return {x:box.x+(box.w-w)/2,y:box.y+(box.h-h)/2,w:w,h:h}; }
+  function scaleR(r,k){ return {x:r.x+r.w*(1-k)/2,y:r.y+r.h*(1-k)/2,w:r.w*k,h:r.h*k}; }
+  function shapePath(rect,rt,rb,arch){
+    const hw=rect.w/2,hh=rect.h/2,cx=rect.x+hw,cy=rect.y+hh;
+    const tx=Math.min(rt[0],hw),ty=Math.min(rt[1],hh),bx=Math.min(rb[0],hw),by=Math.min(rb[1],hh);
+    const xL=cx-hw+tx,xR=cx+hw-tx,xBL=cx+hw-bx,xBR=cx-hw+bx,x0=cx-hw,x1=cx+hw;
+    const yT=cy-hh,yB=cy+hh,yTR=cy-hh+ty,yBR=cy+hh-by,qT=cy-hh+2*arch,qB=cy+hh-2*arch;
+    const top=arch>0?'Q '+cx+' '+qT+' '+xR+' '+yT:'L '+xR+' '+yT;
+    const bot=arch>0?'Q '+cx+' '+qB+' '+xBR+' '+yB:'L '+xBR+' '+yB;
+    return 'M '+xL+' '+yT+' '+top+' A '+tx+' '+ty+' 0 0 1 '+x1+' '+yTR+' L '+x1+' '+yBR+
+      ' A '+bx+' '+by+' 0 0 1 '+xBL+' '+yB+' '+bot+' A '+bx+' '+by+' 0 0 1 '+x0+' '+yBR+
+      ' L '+x0+' '+yTR+' A '+tx+' '+ty+' 0 0 1 '+xL+' '+yT+' Z';
+  }
+  function toPhoto(sx,sy){ return [OX+sx*SX, OY+sy*SY]; }
+
+  function draw(){
+    const side=+el('side').value,top=+el('top').value,fill=+el('fill').value/100;
+    const rt=[+el('trx').value,+el('try').value],rb=[+el('brx').value,+el('bry').value],arch=+el('arch').value;
+    ids.forEach(k=>el(k+'V').textContent=el(k).value);
+    const safe={x:side,y:top,w:W-2*side,h:H-2*top};
+    const full=fit(safe), map=scaleR(full,fill);
+    // safe + map rects -> photo
+    const sp=toPhoto(safe.x,safe.y), sz=[safe.w*SX,safe.h*SY];
+    el('safe').setAttribute('x',sp[0]); el('safe').setAttribute('y',sp[1]);
+    el('safe').setAttribute('width',sz[0]); el('safe').setAttribute('height',sz[1]);
+    const mp=toPhoto(map.x,map.y), mz=[map.w*SX,map.h*SY];
+    el('mr').setAttribute('x',mp[0]); el('mr').setAttribute('y',mp[1]);
+    el('mr').setAttribute('width',mz[0]); el('mr').setAttribute('height',mz[1]);
+    // barrel shape: transform scene->photo via group
+    el('mapg').setAttribute('transform','translate('+OX+','+OY+') scale('+SX+','+SY+')');
+    el('shape').setAttribute('d',shapePath(map,rt,rb,arch));
+    let g=''; for(let gx=map.x;gx<=map.x+map.w;gx+=140) g+='M '+gx+' '+map.y+' L '+gx+' '+(map.y+map.h)+' ';
+    for(let gy=map.y;gy<=map.y+map.h;gy+=140) g+='M '+map.x+' '+gy+' L '+(map.x+map.w)+' '+gy+' ';
+    el('grid').setAttribute('d',g);
+    el('out').textContent =
+      '# 由 G08-校准-overlay.html 生成（场景像素）\n'+
+      'safe_rect   = '+Math.round(safe.x)+','+Math.round(safe.y)+','+Math.round(safe.w)+','+Math.round(safe.h)+'\n'+
+      'map_rect    = '+Math.round(map.x)+','+Math.round(map.y)+','+Math.round(map.w)+','+Math.round(map.h)+'\n'+
+      'shape_top   = '+rt[0]+'x'+rt[1]+'\n'+
+      'shape_bottom= '+rb[0]+'x'+rb[1]+'\n'+
+      'shape_arch  = '+arch+'\n';
+  }
+  function reset(){
+    const v={side:180,top:70,fill:83,trx:180,try:247,brx:240,bry:247,arch:0};
+    Object.keys(v).forEach(k=>el(k).value=v[k]); draw();
+  }
+  function copy(){
+    const t=el('out').textContent;
+    if(navigator.clipboard) navigator.clipboard.writeText(t).catch(()=>{});
+    el('copy').textContent='已复制 ✓'; setTimeout(()=>el('copy').textContent='复制 G08.conf',1400);
+  }
+  ids.forEach(k=>el(k).addEventListener('input',draw));
+  el('reset').addEventListener('click',reset);
+  el('copy').addEventListener('click',copy);
+  draw();
+})();
+</script>
+</body>
+</html>

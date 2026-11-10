@@ -208,6 +208,14 @@ public:
 
 private:
     void make_layer();
+    /* The stock silhouette as an overlay: the profile's r8 mask, an effect
+     * layer over the map's rect that paints the cluster's black outside it
+     * (alpha from the mask, so the edge is feathered where the mask is).
+     * Nothing when the profile has no mask or it cannot be read: the map
+     * keeps the parametric shape the renderer draws. */
+    void make_mask(const crk::QuadRect &q, const FullViewPlan &fv);
+    /* The mask follows the map's place, size and visibility. */
+    void sync_mask();
     /* A layer that scales: the scaled frame to the renderer, and the newest
      * frame to the worker once the frame rate allows (offer and poll). */
     void send_pending(int64_t now_ms);
@@ -228,6 +236,10 @@ private:
     cr::Client client_;
     uint32_t layer_ = 0;
     cr::LayerOptions lo_;   /* the layer's options as last sent */
+    uint32_t mask_layer_ = 0;   /* the silhouette overlay, 0: none */
+    uint32_t mask_asset_ = 0;   /* its r8 mask */
+    cr::LayerOptions mask_lo_;
+    std::vector<uint8_t> mask_px_;   /* the mask, read once from the profile */
     bool show_due_ = false;   /* visible once the frame waiting has gone */
     /* The newest frame, while held_new_; on a layer that scales, once there
      * is one, unless another feed or the worker has it. */

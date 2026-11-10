@@ -87,9 +87,9 @@ int main()
     check(safe.target_name() == "panel", "panel-safe uses the panel target");
     rect_is(safe.plan(1920, 720, 1088, 480).rect, 416, 120, 1088, 480,
             "panel-safe defaults to the stock map area");
-    check(safe.set_scale_pct(150, &err), "panel-safe 150 % parses");
+    check(safe.set_scale_pct(150, &err), "a panel-safe scale still parses");
     rect_is(safe.plan(1920, 720, 1088, 480).rect, 416, 120, 1088, 480,
-            "panel-safe cannot grow past the default safe area");
+            "panel-safe ignores the scale and keeps the measured rect");
     check(safe.set_offset(20, 10, &err), "panel-safe offset parses");
     rect_is(safe.plan(1920, 720, 1088, 480).rect, 436, 130, 1088, 480,
             "panel-safe offset moves inside the safe area");
@@ -113,13 +113,13 @@ int main()
     check(verified.set_mode("auto", &err), "auto parses");
     check(verified.resolved_mode() == FullViewMode::PanelSafe, "auto resolves verified to panel-safe");
     check(verified.target_name() == "panel", "auto verified uses the panel target");
-    check(verified.set_scale_pct(150, &err), "verified profile scale parses");
+    check(verified.set_scale_pct(150, &err), "a verified profile's scale still parses");
     check(verified.set_offset(20, 10, &err), "verified profile offset parses");
-    rect_is(verified.plan(1920, 720, 1088, 480).rect, 164, 0, 1632, 720,
-            "verified panel-safe scales within the full safe rect");
+    rect_is(verified.plan(1920, 720, 1088, 480).rect, 436, 130, 1088, 480,
+            "verified panel-safe keeps the measured rect, the offset only moves it");
     check(verified.set_keep_aspect(false), "aspect stretching is accepted");
-    rect_is(verified.plan(1920, 720, 1088, 480).rect, 164, 0, 1632, 720,
-            "stretched panel-safe keeps the requested shape");
+    rect_is(verified.plan(1920, 720, 1088, 480).rect, 436, 130, 1088, 480,
+            "stretched panel-safe still keeps the measured rect");
 
     FullViewEngine unverified;
     check(unverified.load_profile(source_root() + "vehicles/G20.conf", &err), "loads the G20 profile: " + err);
@@ -207,20 +207,25 @@ int main()
 
     FullViewEngine g08;
     check(g08.load_profile(source_root() + "vehicles/G08.conf", &err), "loads the G08 profile: " + err);
-    check(g08.profile().shape.set() && g08.profile().shape.top_rx == 580,
-          "G08 carries the silhouette measured from the real-car photo");
+    check(g08.profile().shape.set() && g08.profile().shape.top_rx == 272 &&
+              g08.profile().shape.top_ry == 272 && g08.profile().shape.bottom_rx == 272 &&
+              g08.profile().shape.bottom_ry == 272 && g08.profile().shape.arch == 40,
+          "G08 carries the dome: rx = ry = half height - arch");
     check(g08.set_mode("panel-safe", &err), "G08 panel-safe parses");
     const FullViewPlan g08_safe = g08.plan(1920, 720, 1088, 480);
-    rect_is(g08_safe.rect, 400, 113, 1120, 494, "G08 panel-safe starts at its own map area");
+    rect_is(g08_safe.rect, 160, 38, 1588, 624, "G08 panel-safe starts at its own map area");
     check(g08.set_scale_pct(120, &err), "G08 panel-safe 120 % parses");
-    rect_is(g08.plan(1920, 720, 1088, 480).rect, 289, 64, 1342, 592,
-            "G08 scale grows the map inside the safe ring");
+    rect_is(g08.plan(1920, 720, 1088, 480).rect, 160, 38, 1588, 624,
+            "G08 keeps its measured size whatever the scale");
     check(g08.set_scale_pct(100, &err) && g08.set_offset(20, 10, &err), "G08 scale and position reset");
-    rect_is(g08.plan(1920, 720, 1088, 480).rect, 420, 123, 1120, 494,
+    rect_is(g08.plan(1920, 720, 1088, 480).rect, 180, 48, 1588, 624,
             "G08 position moves the map inside the safe ring");
     check(g08.set_mode("panel-full", &err), "G08 panel-full parses");
-    check(g08.plan(1920, 720, 1088, 480).rect.w > g08_safe.rect.w,
-          "G08 panel-full is larger than panel-safe");
+    /* The G08's allowed area IS the panel's quad now, so panel-full and
+     * panel-safe land on the same rect: panel-full can only grow past it on a
+     * profile whose safe_rect is still wider than its map_rect. */
+    check(g08.plan(1920, 720, 1088, 480).rect.w >= g08_safe.rect.w,
+          "G08 panel-full covers at least the panel-safe quad");
 
     /* Profile names: a bare word resolves into fullview_dir, a path is taken
      * as given. */

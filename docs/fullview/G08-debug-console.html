@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>车机面板 · 拖框 + 端头圆度</title>
+<style>
+  :root{--bg:#0b0f14;--card:#141a21;--line:#232c36;--ink:#e6edf3;--dim:#8b98a5;
+        --cyan:#38bdf8;--amber:#f0a13c;--green:#3fb950}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:14px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+  header{display:flex;align-items:center;gap:16px;padding:12px 20px;
+         border-bottom:1px solid var(--line);background:var(--card)}
+  header h1{margin:0;font-size:15px;font-weight:600}
+  header .sub{color:var(--dim);font-size:12px}
+  .pill{margin-left:auto;padding:4px 10px;border-radius:999px;font-size:12px;
+        border:1px solid var(--line);color:var(--dim)}
+  .pill.live{color:var(--green);border-color:#1f4d2c;background:#0d1c12}
+  .pill.off{color:var(--amber);border-color:#4d3b1f;background:#1c1509}
+  main{display:grid;grid-template-columns:1fr 300px;gap:16px;padding:18px 20px 24px;align-items:start}
+  .stage{background:#05070a;border:1px solid var(--line);border-radius:10px;padding:8px}
+  svg{display:block;width:100%;height:auto;border-radius:6px;touch-action:none;user-select:none}
+  aside{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+  h2{margin:0 0 12px;font-size:12px;font-weight:600;letter-spacing:1px;color:var(--dim);text-transform:uppercase}
+  h3{margin:14px 0 4px;font-size:12px;font-weight:600;color:var(--ink)}
+  h3 span{color:var(--dim);font-weight:400}
+  .row{display:grid;grid-template-columns:56px 1fr 56px;gap:8px;align-items:center;margin:8px 0}
+  .row label{font-size:12px;color:var(--dim)}
+  input[type=range]{-webkit-appearance:none;height:3px;border-radius:2px;background:#2a3441;outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:15px;height:15px;border-radius:50%;
+      background:var(--cyan);border:2px solid #06121b;cursor:pointer}
+  input[type=number]{width:100%;background:#0b1117;border:1px solid var(--line);border-radius:5px;
+      color:var(--ink);padding:3px 5px;font:12px/1.3 ui-monospace,Consolas,monospace;text-align:right}
+  .btns{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+  .btns button{flex:1;min-width:62px;background:#1b242e;border:1px solid var(--line);color:var(--ink);
+      padding:6px 8px;border-radius:6px;font-size:12px;cursor:pointer}
+  .btns button:hover{background:#232f3b}
+  .btns button.sel{border-color:var(--cyan);color:var(--cyan)}
+  .diag{margin-top:12px;padding:9px 11px;border-radius:7px;font-size:11px;line-height:1.6;
+        background:#0d1520;border:1px solid #1d2b3a;color:#9fb4c7}
+  .diag b{color:var(--ink)}
+  .diag.ok{background:#0d1c12;border-color:#1f4d2c;color:#8fdc9b}
+  .diag.warn{background:#1c1509;border-color:#4d3b1f;color:#e8bd7c}
+  .size{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);
+        font:600 22px/1.3 ui-monospace,Consolas,monospace;color:var(--cyan)}
+  .size small{display:block;font:400 11px/1.6 "Segoe UI",sans-serif;color:var(--dim);letter-spacing:0}
+  button.go{width:100%;margin-top:14px;background:#1f6feb;border:1px solid #2f81f7;color:#fff;
+      padding:11px;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer}
+  button.go:hover{background:#2f81f7}
+  button.go:disabled{opacity:.6;cursor:default}
+  button.go.alt{background:#1b242e;border-color:var(--line);color:var(--ink);
+      font-size:13px;font-weight:500;padding:9px;margin-top:12px}
+  button.go.alt:hover{background:#232f3b}
+  .meta{margin-top:10px;font:11px/1.7 ui-monospace,Consolas,monospace;color:var(--dim);
+        word-break:break-all}
+  .note{display:none;margin-top:12px;padding:9px 11px;border-radius:7px;font-size:12px;line-height:1.6}
+  .note.ok{display:block;background:#0d1c12;border:1px solid #1f4d2c;color:#7ee787}
+  .note.bad{display:block;background:#1c0f10;border:1px solid #4d1f22;color:#ff9b95}
+  .chk{display:flex;align-items:center;gap:7px;margin:8px 0;font-size:12.5px;color:var(--ink);cursor:pointer}
+  .chk input{accent-color:var(--cyan);width:14px;height:14px;cursor:pointer}
+  .hint{margin:4px 0 0;font-size:11px;line-height:1.6;color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <h1>车机面板</h1>
+  <span class="sub">底图是原车仪表 · 拖边改单边 · 拖角改两边 · 拖中间挪位置</span>
+  <span class="pill" id="bridgePill">推送桥：检测中…</span>
+</header>
+
+<main>
+  <div class="stage">
+    <svg id="view" viewBox="0 0 1920 720" xmlns="http://www.w3.org/2000/svg">
+      <rect x="0" y="0" width="1920" height="720" fill="#05070a"/>
+      <!-- 原车仪表：G08 正面照按四角展开到 1920x720，左右表、底部挡位都在原位 -->
+      <image id="stock" href="G08-仪表底图.jpg" x="0" y="0" width="1920" height="720"/>
+      <rect id="maxBox" fill="none" stroke="#f0a13c" stroke-width="1.5" stroke-dasharray="10 8"/>
+      <text id="maxLbl" fill="#f0a13c" font-size="17" font-family="ui-monospace,Consolas,monospace"></text>
+      <rect id="refBox" fill="none" stroke="#e0575b" stroke-width="2" stroke-dasharray="6 7" opacity=".6"/>
+      <text id="refLbl" fill="#e0575b" font-size="17" font-family="ui-monospace,Consolas,monospace" opacity=".9"></text>
+      <!-- 实车照片里那块纯黑方块的换算位置（右表圆心），只想说明它在原车仪表哪儿 -->
+      <rect id="blk" x="1372" y="312" width="196" height="92" fill="none"
+            stroke="#ffd166" stroke-width="2" stroke-dasharray="5 5" opacity=".85" display="none"/>
+      <text id="blkLbl" x="1372" y="302" fill="#ffd166" font-size="16" display="none"
+            font-family="ui-monospace,Consolas,monospace">车上黑块（估算）</text>
+      <rect id="box" fill="none" stroke="#5c6b7a" stroke-width="1.5" stroke-dasharray="7 6"/>
+      <path id="mask" fill="rgba(56,189,248,.10)" stroke="#38bdf8" stroke-width="3"/>
+      <text id="boxLbl" fill="#38bdf8" font-size="30" font-family="ui-monospace,Consolas,monospace"
+            text-anchor="middle" dominant-baseline="middle"></text>
+      <!-- 角 -->
+      <circle class="hd" data-h="nw" r="15" fill="#38bdf8"/>
+      <circle class="hd" data-h="ne" r="15" fill="#38bdf8"/>
+      <circle class="hd" data-h="sw" r="15" fill="#38bdf8"/>
+      <circle class="hd" data-h="se" r="15" fill="#38bdf8"/>
+      <!-- 边中点 -->
+      <rect class="hd" data-h="n" width="70" height="12" rx="6" fill="#f0a13c"/>
+      <rect class="hd" data-h="s" width="70" height="12" rx="6" fill="#f0a13c"/>
+      <rect class="hd" data-h="w" width="12" height="70" rx="6" fill="#38bdf8" opacity=".65"/>
+      <rect class="hd" data-h="e" width="12" height="70" rx="6" fill="#38bdf8" opacity=".65"/>
+    </svg>
+  </div>
+
+  <aside>
+    <h2>原车仪表底图</h2>
+    <label class="chk"><input type="checkbox" id="stockOn" checked> 叠在原车仪表上对照</label>
+    <div class="row">
+      <label>不透明</label>
+      <input type="range" id="stockA" min="25" max="100" step="1" value="100">
+      <input type="number" id="stockAn" min="25" max="100" value="100">
+    </div>
+    <p class="hint">底图是 G08 正面照按屏四角展开的，左右表和底部挡位都在原位；拖框时对着表盘和红线走就行。关掉底图才显示那条红线虚线。</p>
+    <label class="chk"><input type="checkbox" id="blkOn"> 标出实车那块黑方块的位置</label>
+    <p class="hint">黑块在右表圆心，换算成场景坐标是 (1372, 312) 起的 196×92。勾上就知道它压着原车的哪个部件 —— 明天上车对着看，能确认它是挡位还是别的。</p>
+
+    <h2 style="margin-top:18px">端头圆度</h2>
+
+    <div class="row">
+      <label>圆度</label>
+      <input type="range" id="rnd" min="0" max="100" step="1">
+      <input type="number" id="rndn" min="0" max="100">
+    </div>
+    <p style="margin:2px 0 0;font-size:11px;line-height:1.6;color:var(--dim)">
+      100 % = 半径等于「半高 − 外拱」，左右两端是完整半圆，也就是<b style="color:#e6edf3">速度表内圈</b>那个形状。
+      往下调端头会变方，外拱弧也跟着消失。
+    </p>
+
+    <div class="btns">
+      <button class="preset" data-r="100">内圈 100</button>
+      <button class="preset" data-r="75">75</button>
+      <button class="preset" data-r="50">50</button>
+      <button class="preset" data-r="0">直角</button>
+    </div>
+
+    <h3>上下边外拱 <span>（0 = 直边）</span></h3>
+    <div class="row">
+      <label>外拱</label>
+      <input type="range" id="arc" min="0" max="120" step="1">
+      <input type="number" id="arcn" min="0" max="120">
+    </div>
+    <div class="btns">
+      <button class="apreset" data-a="20">20</button>
+      <button class="apreset" data-a="40">40</button>
+      <button class="apreset" data-a="60">60</button>
+      <button class="apreset" data-a="0">直</button>
+    </div>
+    <p class="hint" style="margin-top:2px">数值 = 两端比中间低多少像素：中间顶满框，两端往里退，上下边就往外拱。原车屏幕的上下边缘是向外鼓的弧（照片上中间明显比两端高），所以这个值要往大调；0 就是直边胶囊。<b style="color:#e6edf3">弧是一条真圆弧</b>，半径由它和端头圆相切解出来，所以往上收的时候是一路顺着圆滑进去的，接缝处不会留折痕。</p>
+
+    <div class="diag" id="diag"></div>
+
+    <div class="size">
+      <span id="now">1572 × 530</span>
+      <small id="pos">位置 168, 85</small>
+    </div>
+
+    <div class="meta" id="carMeta">车机配置：未读取</div>
+
+    <button class="go alt" id="read">读取车机当前配置</button>
+    <button class="go" id="push">推送到车机</button>
+    <div class="note" id="status"></div>
+  </aside>
+</main>
+
+<script>
+(function(){
+  'use strict';
+  const BRIDGE = 'http://127.0.0.1:8765';
+  const W = 1920, H = 720;
+
+  /* 面板最大 = 整个屏幕，宽高各自独立，不锁手机比例 */
+  const MAX = { x: 0, y: 0, w: W, h: H };
+  const MIN_W = 200, MIN_H = 120;
+
+  /* 起始框：端头圆弧落在速度表内圈的红线以内。 */
+  let rect = { x: 160, y: 38, w: 1588, h: 624 };
+
+  /* 红线参考：把照片按显示区四角展开到 1920x720 后，左右两表圆心分别在
+     (433,345) 和 (1475,356)，内圈红装饰线半径约 265~275。端头圆弧的圆心
+     与表盘圆心重合、半径小十来个像素，圆圈就落在红线里侧。
+     虚线就是红线所在，圆圈越过它就已经压线了。实车以肉眼为准。 */
+  const REF = { x: 160, y: 78, w: 1588, h: 544 };
+
+  /* 端头圆度：半径 = 半高 × rnd%。100 % 时左右两端正好是半圆，
+     也就是速度表内圈的轮廓（照片实测 radius/半高 = 0.99 ~ 1.01）。
+     超过 100 只会让车机把它钳成椭圆，所以滑块锁在 100。 */
+  let rnd = 100;
+
+  /* 上下边在中间往回收多少（场景 px）。原车屏幕的上下边是缓弧，不是直线：
+     0 是直线（胶囊），30~60 才贴着仪表罩走。车机端 shape_arch，上下同一值。 */
+  let arch = 40;
+
+  let carCfg = null;
+
+  const svg = document.getElementById('view');
+  const el = id => document.getElementById(id);
+  const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+
+  /* 车机端 cluster_mask 的半径会被钳到「外拱后的框」，这里先自己钳一遍，
+     免得推上去的值和画出来的不一样。
+     轮廓 = 两块拼起来，接缝处相切：
+       1. 一块半高比面板矮 arch 的圆角框，端头就是半径 rx 的正圆
+          （所以 ry 不用再做补偿，rx = ry 即可，G08 上都是 272）；
+       2. 一道圆弧从面板自己的上/下边穿过两端圆心，和端头圆内切。
+     圆弧半径由相切条件解出来：R = (cx² + e² − rr²) / 2(e − rr)，
+     cx 是端头圆心、rr 是端头半径、e = arch + rr。
+     半径最小留 1 px：四个半径全 0 时车机会判成「没配形状」，
+     回退到 legacy 的 corner_radius（G08 是 140），一圈圆角就出来了。 */
+  function corner(){
+    const hy = rect.h/2;
+    const a = clampArch(arch, hy);
+    const hb = Math.max(hy - a, 1);
+    const R = Math.max(1, Math.min(Math.round(hb * rnd/100), Math.floor(hb)));
+    return { trx: R, try: R, brx: R, bry: R };
+  }
+
+  /* 外拱不能到半高：超过就只剩一条线，也算不出半径 */
+  function clampArch(v, hy){ return Math.min(v, Math.max(Math.round(hy) - 2, 0)); }
+
+  /* cluster_mask() 的逐字移植 —— native/cluster-render/kit/shape_mask.h。
+     面板里画的轮廓必须和车机 shader 用同一个函数算，否则拖出来的形状
+     上车就不是这个样子。px/py 是相对面板中心的面板 px。
+
+     要点（车机的做法，别自己发明）：
+       1. p 是「以面板中心为原点」的 px，不是 uv；
+       2. 圆角框的半高是「半高 − 外拱」，端头圆就落在这块框上，
+          所以端头是正圆、高度比中间矮 arch；
+       3. 外拱用的是一道真圆弧（半径 R 由相切解出），不是把 y 拉伸，
+          只在 |x| ≤ xt = cx·R/(R − rr) 内用它，出了切点就归端头圆 ——
+          两边在切点处切线相同，所以没有折痕；
+       4. 两块取 max（并集），掩码 0.5 处就是轮廓线；
+       5. 半径全为 0 时整块都画（early return）。 */
+  function clusterMask(px, py, hx, hy, c, arch){
+    const hsx = Math.max(hx, 1), hsy = Math.max(hy, 1);
+    if (Math.max(c.trx, c.brx) <= 0.5 && Math.max(c.try, c.bry) <= 0.5)
+      return 1;
+    const a = clampArch(arch, hsy);
+    const bx = hsx, by = Math.max(hsy - a, 1);
+    const rx = clamp(py < 0 ? c.trx : c.brx, 0.5, bx);
+    const ry = clamp(py < 0 ? c.try : c.bry, 0.5, by);
+    const qx = (Math.abs(px) - (bx - rx)) / rx;
+    const qy = (Math.abs(py) - (by - ry)) / ry;
+    const d = (Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) +
+               Math.min(Math.max(qx, qy), 0) - 1) * Math.min(rx, ry);
+    let m = clamp(0.5 - d, 0, 1);
+    const e = a + ry;
+    if (e - ry > 0.5 && ry > 0.5) {
+      const cx = bx - rx;
+      const R = (cx*cx + e*e - ry*ry) / (2 * (e - ry));
+      const xt = Math.min(cx * R / Math.max(R - ry, 1e-3), hsx);
+      if (Math.abs(px) <= xt) {
+        const sag = px*px / (R + Math.sqrt(Math.max(R*R - px*px, 0)));
+        m = Math.max(m, clamp(0.5 - (Math.abs(py) - (hsy - sag)), 0, 1));
+      }
+    }
+    return m;
+  }
+
+  /* 某一列上（或下）边界离中心多远：mask 在 0.5 处就是轮廓线。
+     沿 |y| 方向 mask 单调不增，二分找最外那个 mask = 0.5 的点，
+     得到的就是车机同一像素上的边。 */
+  function edgeY(px, hx, hy, c, arch, above){
+    const s = above ? -1 : 1;
+    const f = y => clusterMask(px, s * y, hx, hy, c, arch) - 0.5;
+    if (f(hy) >= 0) return hy;
+    let lo = 0, hi = hy;
+    for (let i = 0; i < 30; i++) {
+      const m = (lo + hi) / 2;
+      if (f(m) >= 0) lo = m; else hi = m;
+    }
+    return (lo + hi) / 2;
+  }
+
+  function toModel(e){
+    const r = svg.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * W,
+             y: (e.clientY - r.top) / r.height * H };
+  }
+
+  /* 轮廓不再是「两个圆角 + 一条贝塞尔」，而是把 cluster_mask 逐列采样出来 ——
+     车机画的就是这个 SDF，所以眼睛看到的就是推上去的那一条线。 */
+  function maskPath(){
+    const c = corner();
+    const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+    const hx = rect.w / 2, hy = rect.h / 2;
+    const a = clampArch(arch, hy);
+    const step = Math.max(1, rect.w / 800);
+    const xs = [];
+    for (let x = 0; x < rect.w; x += step) xs.push(x);
+    xs.push(rect.w);
+    const pt = (x, y) => (cx - hx + x).toFixed(1) + ',' + (cy + y).toFixed(1);
+    const topP = [], botP = [];
+    for (const x of xs) {
+      const px = x - hx;
+      topP.push(pt(x, -edgeY(px, hx, hy, c, a, true)));
+      botP.push(pt(x, edgeY(px, hx, hy, c, a, false)));
+    }
+    /* 上边从左到右、下边从右到左，两端自然接上（胶囊是尖点，圆角矩形是竖边） */
+    return 'M ' + topP.join(' L ') + ' L ' + botP.reverse().join(' L ') + ' Z';
+  }
+
+  /* 采样点和车机 SDF 的吻合度：把描出来的点代回 cluster_mask，
+     残差应该全部 < 0.02 px²。这是给人看「没画错」的自检。 */
+  function shapeResidual(){
+    const c = corner();
+    const hx = rect.w / 2, hy = rect.h / 2;
+    const a = clampArch(arch, hy);
+    let worst = 0;
+    for (let i = 0; i <= 24; i++) {
+      const px = -hx + rect.w * i / 24;
+      for (const above of (i === 0 || i === 24) ? [true] : [true, false]) {
+        const y = edgeY(px, hx, hy, c, a, above);
+        const err = Math.abs(clusterMask(px, above ? -y : y, hx, hy, c, a) - 0.5);
+        if (err > worst) worst = err;
+      }
+    }
+    return worst;
+  }
+
+  function diag(){
+    const c = corner(), r = c.trx;
+    const hx = rect.w/2, hy = rect.h/2;
+    const a = clampArch(arch, hy);
+    const cy = rect.y + hy;
+    /* 两端圆的圆心：横坐标在框内 r 处，纵坐标是框的中线；半径就是 r，
+       所以端头恒为正圆（外拱不再靠 ry 补偿）。 */
+    const lcx = rect.x + r, rcx = rect.x + rect.w - r;
+    const Rx = r, Ry = r;
+    const isCircle = true;
+    const R = r;
+    /* 外拱弧：半径由相切解出，切点 xt 之外归端头圆 */
+    const e = a + r, cxr = hx - r;
+    const dome = a > 0 && r > 0.5;
+    const Rd = dome ? (cxr*cxr + e*e - r*r) / (2 * (e - r)) : 0;
+    const xt = dome ? Math.min(cxr * Rd / Math.max(Rd - r, 1e-3), hx) : hx;
+    /* 红线参考 = 半径 REF.h/2 的胶囊：圆心 y = REF.y + 半径，
+       左右圆心在 REF 两端各退一个半径。四个数对上，圆圈就落在红线里。 */
+    const refR = REF.h/2, refCy = REF.y + refR;
+    const dL = Math.round(lcx - (REF.x + refR));
+    const dR = Math.round(rcx - (REF.x + REF.w - refR));
+    const dY = Math.round(cy - refCy);
+    const dRad = Math.round(R - refR);
+    const worst = Math.max(Math.abs(dL), Math.abs(dR), Math.abs(dY), Math.abs(dRad));
+    /* 8 px 的宽容：红线本身有 7 px 粗（内缘 265 / 外缘 272），落在这一圈里就算对上了 */
+    const fits = worst <= 8;
+
+    const n = el('diag');
+    const head = fits
+      ? '<b style="color:#8fdc9b">两端圆落在红线内</b> —— ' +
+        (isCircle ? '正圆 ' + Math.round(R) : '椭圆 ' + Rx + '×' + Ry) +
+        '（红线 ' + refR + '），圆心 ' + Math.round(lcx) + ',' + Math.round(cy) + '<br>'
+      : '<b style="color:#e8bd7c">圆圈还没对位</b>：左 ' + (dL >= 0 ? '+' : '') + dL +
+        ' · 右 ' + (dR >= 0 ? '+' : '') + dR + ' · 高 ' + (dY >= 0 ? '+' : '') + dY +
+        ' · 半径 ' + (dRad >= 0 ? '+' : '') + dRad + ' px<br>' +
+        '<span style="color:#7f8f9f">半径差 ' + (dRad >= 0 ? '大' : '小') + ' ' + Math.abs(dRad) +
+        '，框高' + (dRad >= 0 ? '收 ' : '放 ') + Math.abs(dRad) * 2 +
+        ' px 能补回来；左右差就把框横移过去。</span><br>';
+
+    n.className = 'diag ' + (fits ? 'ok' : 'warn');
+    const res = shapeResidual();
+    n.innerHTML = head +
+      '端头 <b>正圆 ' + Math.round(R) + '</b>（rx = ry = 半高 − 外拱）' +
+      '<br>上下边外拱 <b>' + a + '</b> px' +
+      (a === 0 ? '（直边胶囊）' : '：一道 R' + Math.round(Rd) + ' 的弧，和端头圆在 x=±' +
+        Math.round(xt) + ' 相切，出切点归端头圆 —— 接缝处切线一致，没有折痕') +
+      (a !== arch ? ' <span style="color:#e8bd7c">（填的 ' + arch + ' 超过半高，按 ' + a + ' 算）</span>' : '') +
+      '<br><span style="color:#7f8f9f">轮廓自检：描出的线与车机 SDF 最大偏差 ' +
+      res.toFixed(4) + (res < 0.01 ? ' ✓ 与 shader 同源' : ' ✗ 采样不准') + '</span>' +
+      '<br><span style="color:#7f8f9f">推送口径：safe_rect 一起写成这块、offset 0、' +
+      'keep_aspect 0 → 车机画出的位置尺寸与这里逐像素相同（画面拉伸填满，不缩放）</span>';
+  }
+
+  function render(){
+    /* 底图开着的时候，红线虚线就是多余的（照片上的红线自己看得见） */
+    const stockOn = el('stockOn').checked;
+    el('stock').setAttribute('display', stockOn ? 'inline' : 'none');
+    el('stock').setAttribute('opacity', String(clamp(+el('stockA').value, 25, 100) / 100));
+    el('refBox').setAttribute('display', stockOn ? 'none' : 'inline');
+    el('refLbl').setAttribute('display', stockOn ? 'none' : 'inline');
+    const blkOn = el('blkOn').checked;
+    el('blk').setAttribute('display', blkOn ? 'inline' : 'none');
+    el('blkLbl').setAttribute('display', blkOn ? 'inline' : 'none');
+
+    el('maxBox').setAttribute('x', MAX.x); el('maxBox').setAttribute('y', MAX.y);
+    el('maxBox').setAttribute('width', MAX.w); el('maxBox').setAttribute('height', MAX.h);
+    el('maxLbl').setAttribute('x', MAX.x + 6); el('maxLbl').setAttribute('y', MAX.y + 26);
+    el('maxLbl').textContent = '车机最大 ' + MAX.w + '×' + MAX.h;
+
+    el('refBox').setAttribute('x', REF.x); el('refBox').setAttribute('y', REF.y);
+    el('refBox').setAttribute('width', REF.w); el('refBox').setAttribute('height', REF.h);
+    el('refLbl').setAttribute('x', REF.x + 8); el('refLbl').setAttribute('y', REF.y + 26);
+    el('refLbl').textContent = '红线内缘（圆圈别出去）';
+
+    el('box').setAttribute('x', rect.x); el('box').setAttribute('y', rect.y);
+    el('box').setAttribute('width', rect.w); el('box').setAttribute('height', rect.h);
+    el('mask').setAttribute('d', maskPath());
+
+    el('boxLbl').setAttribute('x', rect.x + rect.w/2);
+    el('boxLbl').setAttribute('y', rect.y + rect.h/2);
+    el('boxLbl').textContent = Math.round(rect.w) + '×' + Math.round(rect.h);
+
+    const pos = {
+      nw: [rect.x, rect.y],                  ne: [rect.x+rect.w, rect.y],
+      sw: [rect.x, rect.y+rect.h],           se: [rect.x+rect.w, rect.y+rect.h],
+      n:  [rect.x+rect.w/2, rect.y],         s:  [rect.x+rect.w/2, rect.y+rect.h],
+      w:  [rect.x, rect.y+rect.h/2],         e:  [rect.x+rect.w, rect.y+rect.h/2]
+    };
+    document.querySelectorAll('.hd').forEach(h => {
+      const key = h.dataset.h, p = pos[key];
+      if (h.tagName === 'rect') {
+        h.setAttribute('x', p[0] - (h.getAttribute('width')/2));
+        h.setAttribute('y', p[1] - (h.getAttribute('height')/2));
+      } else {
+        h.setAttribute('cx', p[0]); h.setAttribute('cy', p[1]);
+      }
+    });
+
+    el('rnd').value = rnd; el('rndn').value = rnd;
+    el('arc').value = arch; el('arcn').value = arch;
+    document.querySelectorAll('.preset').forEach(b => {
+      b.classList.toggle('sel', +b.dataset.r === rnd);
+    });
+    document.querySelectorAll('.apreset').forEach(b => {
+      b.classList.toggle('sel', +b.dataset.a === arch);
+    });
+    el('stockA').value = el('stockAn').value = clamp(+el('stockA').value, 25, 100);
+
+    el('now').textContent = Math.round(rect.w) + ' × ' + Math.round(rect.h);
+    el('pos').textContent = '位置 ' + Math.round(rect.x) + ', ' + Math.round(rect.y);
+    diag();
+  }
+
+  let drag = null;
+
+  svg.addEventListener('pointerdown', e => {
+    const key = e.target.dataset && e.target.dataset.h;
+    if (key) {
+      drag = { mode: 'handle', key, r0: {...rect} };
+    } else {
+      drag = { mode: 'move', p0: toModel(e), r0: {...rect} };
+    }
+    svg.setPointerCapture(e.pointerId);
+  });
+
+  svg.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const p = toModel(e);
+    const r0 = drag.r0;
+
+    if (drag.mode === 'move') {
+      rect.x = clamp(r0.x + (p.x - drag.p0.x), MAX.x, MAX.x + MAX.w - r0.w);
+      rect.y = clamp(r0.y + (p.y - drag.p0.y), MAX.y, MAX.y + MAX.h - r0.h);
+      render();
+      return;
+    }
+
+    /* 单边：只动被拖的那条边，另一条边和另一个方向完全不动 */
+    const k = drag.key;
+    let x0 = r0.x, x1 = r0.x + r0.w, y0 = r0.y, y1 = r0.y + r0.h;
+
+    if (k === 'n') y0 = clamp(p.y, MAX.y, y1 - MIN_H);
+    if (k === 's') y1 = clamp(p.y, y0 + MIN_H, MAX.y + MAX.h);
+    if (k === 'w') x0 = clamp(p.x, MAX.x, x1 - MIN_W);
+    if (k === 'e') x1 = clamp(p.x, x0 + MIN_W, MAX.x + MAX.w);
+
+    if (k === 'nw') { x0 = clamp(p.x, MAX.x, x1 - MIN_W); y0 = clamp(p.y, MAX.y, y1 - MIN_H); }
+    if (k === 'ne') { x1 = clamp(p.x, x0 + MIN_W, MAX.x + MAX.w); y0 = clamp(p.y, MAX.y, y1 - MIN_H); }
+    if (k === 'sw') { x0 = clamp(p.x, MAX.x, x1 - MIN_W); y1 = clamp(p.y, y0 + MIN_H, MAX.y + MAX.h); }
+    if (k === 'se') { x1 = clamp(p.x, x0 + MIN_W, MAX.x + MAX.w); y1 = clamp(p.y, y0 + MIN_H, MAX.y + MAX.h); }
+
+    rect.x = Math.round(x0); rect.y = Math.round(y0);
+    rect.w = Math.round(x1 - x0); rect.h = Math.round(y1 - y0);
+    render();
+  });
+
+  const end = e => { if (drag) { drag = null; try{ svg.releasePointerCapture(e.pointerId); }catch(_){} } };
+  svg.addEventListener('pointerup', end);
+  svg.addEventListener('pointercancel', end);
+
+  function setRnd(v){ rnd = clamp(Math.round(v), 0, 100); render(); }
+  el('rnd').addEventListener('input', () => setRnd(+el('rnd').value));
+  el('rndn').addEventListener('input', () => setRnd(+el('rndn').value || 0));
+
+  el('stockOn').addEventListener('change', render);
+  el('blkOn').addEventListener('change', render);
+  function setArch(v){ arch = clamp(Math.round(v), 0, 120); render(); }
+  el('arc').addEventListener('input', () => setArch(+el('arc').value));
+  el('arcn').addEventListener('input', () => setArch(+el('arcn').value || 0));
+  document.querySelectorAll('.apreset').forEach(b => {
+    b.addEventListener('click', () => setArch(+b.dataset.a));
+  });
+  const setStock = v => {
+    const n = clamp(Math.round(v), 25, 100);
+    el('stockA').value = n; el('stockAn').value = n; render();
+  };
+  el('stockA').addEventListener('input', () => setStock(+el('stockA').value));
+  el('stockAn').addEventListener('input', () => setStock(+el('stockAn').value || 25));
+
+  document.querySelectorAll('.preset').forEach(b => {
+    b.addEventListener('click', () => setRnd(+b.dataset.r));
+  });
+
+  function status(msg, ok){
+    const n = el('status'); n.textContent = msg; n.className = 'note ' + (ok ? 'ok' : 'bad');
+  }
+
+  /* 车机上真正生效的那块：panel-safe 会先要求 map_rect 整个落在 safe_rect
+     里，装不下就整块换成 safe_rect（fullview.cpp 的 base = allowed）。 */
+  function carEffective(j){
+    const m = j.map_rect || [0, 0, 0, 0], a = j.safe_rect || [0, 0, 0, 0];
+    if (!(a[2] > 0 && a[3] > 0)) return m;
+    if (m[2] > a[2] || m[3] > a[3] ||
+        m[0] + m[2] > a[0] + a[2] || m[1] + m[3] > a[1] + a[3]) return a;
+    return m;
+  }
+
+  function meta(){
+    if (!carCfg) { el('carMeta').textContent = '车机配置：未读取'; return; }
+    const j = carCfg, mr = j.map_rect || [0,0,0,0];
+    const eff = carEffective(j);
+    const reset = eff !== mr;
+    const bits = [
+      '车机 ' + (j.car && j.car !== 'unknown' ? j.car : '—'),
+      j.mode || '—',
+      'conf ' + mr[2] + 'x' + mr[3] + ' at ' + mr[0] + ',' + mr[1],
+      (reset ? '⚠ 实际 ' : '实际 ') + eff[2] + 'x' + eff[3] + ' at ' + eff[0] + ',' + eff[1],
+      '形状 ' + j.shape_top[0] + 'x' + j.shape_top[1] + ' / ' + j.shape_bottom[0] + 'x' + j.shape_bottom[1],
+      'arch ' + j.shape_arch,
+      'aspect ' + (j.keep_aspect ? '保持(会缩)' : '拉伸')
+    ];
+    if (reset) bits.push('⚠ 面板比 safe_rect 大，车机把整块换成了 safe_rect');
+    el('carMeta').textContent = '车机配置：' + bits.join(' · ');
+  }
+
+  /* 车机配置灌进界面：矩形照搬（装不下就用实际生效的那块）；
+     端头半径按“占半高多少”折回圆度，这样之后拖框，形状仍按半高自动跟随。 */
+  function applyCar(j){
+    const m = carEffective(j);
+    if (m && m[2] > 0 && m[3] > 0) {
+      rect = { x: clamp(m[0], MAX.x, MAX.x + MAX.w - m[2]),
+               y: clamp(m[1], MAX.y, MAX.y + MAX.h - m[3]),
+               w: clamp(m[2], MIN_W, MAX.w), h: clamp(m[3], MIN_H, MAX.h) };
+    }
+    /* 先读外拱，圆度是「相对半高 − 外拱」的比例，顺序反了读回来就会缩一圈 */
+    if (typeof j.shape_arch === 'number') arch = clamp(Math.round(j.shape_arch), 0, 120);
+    const hy = rect.h/2;
+    const hb = Math.max(hy - clampArch(arch, hy), 1);
+    const tp = j.shape_top || [0,0];
+    if (tp[0] > 0) rnd = clamp(Math.round(tp[0]/hb*100), 0, 100);
+    carCfg = j;
+    meta();
+    render();
+  }
+
+  async function readConfig(quiet){
+    const b = el('read');
+    if (!quiet) { b.disabled = true; b.textContent = '读取中…'; }
+    el('carMeta').textContent = '车机配置：读取中…';
+    try{
+      const r = await fetch(BRIDGE + '/api/read?t=' + Date.now(), {cache:'no-store'});
+      const j = await r.json().catch(()=>({}));
+      if (j.ok){
+        applyCar(j);
+        if (!quiet) status('✅ ' + j.msg, true);
+      } else {
+        el('carMeta').textContent = '车机配置：读取失败';
+        if (!quiet) status('⚠️ ' + (j.msg || ('HTTP ' + r.status)), false);
+      }
+    }catch(err){
+      el('carMeta').textContent = '车机配置：未连接';
+      if (!quiet) status('没连上推送桥（debug_bridge 没在跑）。', false);
+    }finally{
+      if (!quiet) { b.disabled = false; b.textContent = '读取车机当前配置'; }
+    }
+  }
+
+  async function push(){
+    const b = el('push'); b.disabled = true; b.textContent = '推送中…';
+    status('正在上传 → 重启服务，约 15 秒…', true);
+    const w = Math.round(rect.w), h = Math.round(rect.h), c = corner();
+    /* 车机 fullview.cpp 里 panel-safe 的最终位置不是 map_rect 的 x/y：
+         rect = allowed 居中 + offset   （map_rect 只贡献 w/h）
+       所以把 safe_rect 也写成 map_rect 本身、offset 写 0：
+       allowed 居中就是它自己，车机画出来的位置和尺寸跟预览逐像素一致。
+       沿用车上那份 safe_rect 的话，只要面板比它大，车机会把整块重置成
+       安全区 —— 那就是「推上去和预览不一样」的来源。 */
+    const mr = [Math.round(rect.x), Math.round(rect.y), w, h].join(',');
+    const body = {
+      safe_rect: mr,
+      map_rect: mr,
+      offset_x: 0, offset_y: 0,
+      keep_aspect: 0,
+      shape_top_rx: c.trx, shape_top_ry: c.try,
+      shape_bottom_rx: c.brx, shape_bottom_ry: c.bry,
+      shape_arch: arch, mode: 'panel-safe'
+    };
+    try{
+      const r = await fetch(BRIDGE + '/api/push', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)
+      });
+      const j = await r.json().catch(()=>({}));
+      status(j.ok ? '✅ ' + j.msg : '⚠️ ' + (j.msg || ('HTTP ' + r.status)), !!j.ok);
+      if (j.ok) readConfig(true);   /* 让右侧“车机配置”跟着刷新 */
+    }catch(err){
+      status('没连上推送桥（debug_bridge 没在跑）。', false);
+    }finally{
+      b.disabled = false; b.textContent = '推送到车机';
+    }
+  }
+
+  el('push').addEventListener('click', push);
+  el('read').addEventListener('click', () => readConfig(false));
+  render();
+
+  (async () => {
+    const pill = el('bridgePill');
+    try{
+      const r = await fetch(BRIDGE + '/api/ping', {method:'POST'});
+      if (r.ok) {
+        pill.textContent = '推送桥：已连接 ✓'; pill.className = 'pill live';
+        readConfig(true);   /* 打开页面就显示车机正在跑的配置 */
+        return;
+      }
+    }catch(e){}
+    pill.textContent = '推送桥：未连接'; pill.className = 'pill off';
+    el('carMeta').textContent = '车机配置：未连接（debug_bridge 未运行）';
+  })();
+})();
+</script>
+</body>
+</html>

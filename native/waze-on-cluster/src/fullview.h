@@ -43,7 +43,10 @@ enum class FullViewMode { Off, Stock, Central, Center, PanelSafe, PanelFull, Aut
 
 struct FullViewSettings {
     FullViewMode mode = FullViewMode::Off;
-    unsigned scale_pct = 100;   /* 50-300, around the profile's map area */
+    /* Parsed for compatibility and reported in the status, but no longer
+     * applied to a plan: the panel takes the profile's measured rectangle at
+     * its real ratio, never a zoomed one. */
+    unsigned scale_pct = 100;
     int offset_x = 0, offset_y = 0;   /* scene pixels, -1000..1000 */
     bool keep_aspect = true;
     bool transparent = true;   /* the rest of a panel scene stays clear */
@@ -77,6 +80,12 @@ struct FullViewProfile {
     uint32_t corner_radius = 0;   /* the panel layer's rounded corners, scene px:
         the map follows the cluster's shape, inset a ring. 0: square. */
     ClusterShape shape;     /* the measured silhouette; takes precedence */
+    /* The stock silhouette as an 8-bit alpha mask beside the profile: an
+     * overlay layer paints the cluster's black outside it, so the map is
+     * clipped to the real outline with a soft edge instead of the
+     * parametric rounded rectangle. Empty: no overlay. */
+    std::string shape_mask;
+    uint32_t shape_mask_w = 0, shape_mask_h = 0;
     std::string daynight_mode = "auto";   /* the phone's own day/night picture */
     std::string compatibility = "unverified";   /* unverified/testing/verified/blocked */
 };
@@ -92,6 +101,8 @@ struct FullViewPlan {
     bool experimental = false;
     uint32_t corner_radius = 0;     /* the layer quad's rounded corners, scene px */
     ClusterShape shape;             /* measured cluster silhouette (panel modes) */
+    std::string shape_mask;         /* r8 silhouette mask, absolute path; empty: none */
+    uint32_t shape_mask_w = 0, shape_mask_h = 0;
     std::string daynight = "auto";
     std::string warning;
 };

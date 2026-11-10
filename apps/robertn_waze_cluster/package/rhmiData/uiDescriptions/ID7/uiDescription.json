@@ -463,25 +463,7 @@
             },
             {
               "ItemText": {
-                "value": "Central map",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
                 "value": "Full panel",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Full panel (experimental)",
-                "type": "Text"
-              }
-            },
-            {
-              "ItemText": {
-                "value": "Automatic",
                 "type": "Text"
               }
             }
@@ -503,7 +485,7 @@
           "rows": [
             {
               "Text": {
-                "value": "Size: — · Position: —",
+                "value": "Position: —",
                 "type": "Text"
               }
             }
@@ -526,50 +508,6 @@
             {
               "Text": {
                 "value": "Car: —",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "43": {
-          "type": "button",
-          "name": "wocFullviewSmaller",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Smaller",
-                "type": "Text"
-              }
-            }
-          ]
-        },
-        "44": {
-          "type": "button",
-          "name": "wocFullviewLarger",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "Larger",
                 "type": "Text"
               }
             }
