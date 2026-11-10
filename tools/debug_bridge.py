@@ -272,12 +272,28 @@ def read_to_console(args):
         m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", line)
         if m:
             state[m.group(1)] = m.group(2).strip()
+    # The engine does not take keep_aspect from the profile it loads: serve()
+    # overwrites it with the global key (main.cpp, cfg.num("fullview_keep_aspect"),
+    # default 1). So a profile saying keep_aspect = 0 still drew at the phone's
+    # ratio, 87 px narrower each side, and the console blamed the geometry.
+    lc = ssh_run(["cat /var/opt/waze-on-cluster/waze-on-cluster.local.conf 2>/dev/null"],
+                 car, timeout=20)
+    local_conf = {}
+    for line in lc.stdout.splitlines():
+        line = line.split("#", 1)[0].strip()
+        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", line)
+        if m:
+            local_conf[m.group(1)] = m.group(2).strip()
 
     def num(key, default=0):
         try:
             return int(float(kv.get(key, default)))
         except (TypeError, ValueError):
             return default
+
+    profile_keep = num("keep_aspect", 1)
+    glob_keep = local_conf.get("fullview_keep_aspect", "")
+    keep_eff = int(glob_keep) if glob_keep in ("0", "1") else profile_keep
 
     out = {
         "ok": True,
@@ -289,18 +305,26 @@ def read_to_console(args):
         "shape_arch": num("shape_arch"),
         "offset_x": num("offset_x"),
         "offset_y": num("offset_y"),
-        "keep_aspect": num("keep_aspect", 1),
+        "keep_aspect": keep_eff,
+        "keep_aspect_profile": profile_keep,
+        "keep_aspect_global": glob_keep,
         "scale_pct": num("scale_pct", 100),
         "src_crop": kv.get("src_crop", ""),
         "mode": state.get("fullview_mode", "") or "panel-safe",
         "state_scale_pct": state.get("fullview_scale_pct", ""),
     }
     mr, sr = out["map_rect"], out["safe_rect"]
+    real = resolve_map_rect(tuple(mr), tuple(sr), bool(keep_eff))
+    out["real_rect"] = list(real)
     out["msg"] = (f"已读取车机：{out['mode']} · {mr[2]}x{mr[3]} at {mr[0]},{mr[1]}"
                   f" · 上 {out['shape_top'][0]}x{out['shape_top'][1]}"
                   f" / 下 {out['shape_bottom'][0]}x{out['shape_bottom'][1]}"
                   f" · arch {out['shape_arch']}"
-                  f"（安全区 {sr[2]}x{sr[3]}）")
+                  f"（安全区 {sr[2]}x{sr[3]}）"
+                  f" · {'保持比例' if keep_eff else '拉伸填满'}"
+                  f"，实际出图 {real[2]}x{real[3]} at {real[0]},{real[1]}"
+                  + ("" if keep_eff == profile_keep else
+                     f"（conf 里写的是 {profile_keep}，被全局 fullview_keep_aspect = {glob_keep} 盖住）"))
     return out
 
 
@@ -353,6 +377,17 @@ def push_to_car(p, args):
         key = line.split(" = ")[0]
         sed = 'sed -i "s|^%s *=.*|%s|" %s' % (key, line, state)
         ssh_run([sed], car, timeout=20)
+    # keep_aspect does not come from the profile as far as the engine is
+    # concerned: serve() overwrites it with the global key and falls back to 1
+    # (main.cpp). So the console's choice goes into the local config, where the
+    # engine really reads it -- otherwise every push drew at the phone's ratio.
+    if "keep_aspect" in p:
+        kp = 1 if int(p["keep_aspect"]) else 0
+        lc_path = "/var/opt/waze-on-cluster/waze-on-cluster.local.conf"
+        script = ("f=%s; grep -q '^fullview_keep_aspect' $f && "
+                  "sed -i 's|^fullview_keep_aspect *=.*|fullview_keep_aspect = %d|' $f "
+                  "|| printf 'fullview_keep_aspect = %d\\n' >> $f" % (lc_path, kp, kp))
+        ssh_run(["sh", "-c", '"%s"' % script], car, timeout=20)
     # 6. restart so the profile is read again
     rs = ssh_run(["systemctl", "restart", "waze-on-cluster.service",
                   "cluster-render.service"], car, timeout=90)

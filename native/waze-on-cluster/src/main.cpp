@@ -275,8 +275,17 @@ int serve(Config cfg)
             const long y = whole_number(cfg.str("fullview_offset_y"), -1000, 1000, &v) ? v : 0;
             if (!fullview.set_offset((int)x, (int)y, &err))
                 log_warn("fullview: %s", err.c_str());
-            fullview.set_keep_aspect(cfg.num("fullview_keep_aspect") == 1);
-            fullview.set_transparent(cfg.num("fullview_transparent") == 1);
+            /* keep_aspect and transparent before this line came from the
+             * global keys unconditionally, with defaults of 1: the profile's
+             * own keep_aspect was read and then immediately overwritten, so a
+             * car whose profile says keep_aspect = 0 still drew the map at the
+             * phone's 1088:480, 87 px narrower each side, and the panel's
+             * geometry looked wrong on the cluster. The profile decides; the
+             * global key only when it is actually set. */
+            if (!cfg.str("fullview_keep_aspect").empty())
+                fullview.set_keep_aspect(cfg.num("fullview_keep_aspect") == 1);
+            if (!cfg.str("fullview_transparent").empty())
+                fullview.set_transparent(cfg.num("fullview_transparent") == 1);
         }
         if (fullview.enabled())
             log_info("fullview: %s", fullview.status_text().c_str());
@@ -608,8 +617,8 @@ void define_keys(Config *cfg)
     cfg->define("fullview_scale_pct", "100");
     cfg->define("fullview_offset_x", "0");
     cfg->define("fullview_offset_y", "0");
-    cfg->define("fullview_keep_aspect", "1");
-    cfg->define("fullview_transparent", "1");
+    cfg->define("fullview_keep_aspect", "");  /* empty: the profile decides, see serve() */
+    cfg->define("fullview_transparent", "");  /* empty: the profile decides, see serve() */
     cfg->define("hide_bmw_guidance", "1");
     cfg->define("state_file", "/var/opt/waze-on-cluster/state/waze-on-cluster.state.conf");
     cfg->define("map_state_file", "/var/opt/waze-on-cluster/map.state.conf");

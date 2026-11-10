@@ -369,7 +369,28 @@
       '<br><span style="color:#7f8f9f">轮廓自检：描出的线与车机 SDF 最大偏差 ' +
       res.toFixed(4) + (res < 0.01 ? ' ✓ 与 shader 同源' : ' ✗ 采样不准') + '</span>' +
       '<br><span style="color:#7f8f9f">推送口径：safe_rect 一起写成这块、offset 0、' +
-      'keep_aspect 0 → 车机画出的位置尺寸与这里逐像素相同（画面拉伸填满，不缩放）</span>';
+      'keep_aspect 0 → 车机画出的位置尺寸与这里逐像素相同（画面拉伸填满，不缩放）</span>' +
+      carLine();
+  }
+
+  /* 车机现在真正画在哪儿。它不是 map_rect 那个数：keep_aspect 开着
+     （车机默认就是 1，而且会盖掉 conf 里的 keep_aspect）时，画面按手机
+     流的 1088:480 等比缩进框里，两边各留黑边 —— 看着就像"车上跟这里不一样"。
+     所以把生效值摊开写成一行，别再靠猜。 */
+  function carLine(){
+    const j = carCfg;
+    if (!j || !j.real_rect || !j.real_rect.length) return '';
+    const r = j.real_rect, m = j.map_rect || [0, 0, 0, 0];
+    const same = Math.abs(r[0] - rect.x) <= 1 && Math.abs(r[1] - rect.y) <= 1 &&
+                 Math.abs(r[2] - rect.w) <= 1 && Math.abs(r[3] - rect.h) <= 1;
+    const kept = j.keep_aspect ? true : false;
+    const why = kept
+      ? '保持手机比例 1088:480，左右被收窄'
+      : '拉伸填满，不缩放';
+    return '<br><span style="color:' + (same ? '#8fdc9b' : '#e8bd7c') + '">车机实际出图 <b>' +
+      r[2] + '×' + r[3] + ' at ' + r[0] + ',' + r[1] + '</b>（' + why + '）' +
+      (same ? ' — 与这里的框一致 ✓' :
+        ' — 与这里的框 ' + m[2] + '×' + m[3] + ' 不一致，推送后才会改成这里') + '</span>';
   }
 
   function render(){
@@ -509,6 +530,11 @@
   /* 车机上真正生效的那块：panel-safe 会先要求 map_rect 整个落在 safe_rect
      里，装不下就整块换成 safe_rect（fullview.cpp 的 base = allowed）。 */
   function carEffective(j){
+    /* real_rect 是车机真正下发的 quad：推送桥按生效的 keep_aspect 算过一遍，
+       比配置文件里的数字可靠（车机会把超出安全区或比例的框再缩一次）。
+       没有这个字段就退回 map_rect / safe_rect。 */
+    const r = j.real_rect || [];
+    if (r.length === 4 && r[2] > 0 && r[3] > 0) return r;
     const m = j.map_rect || [0, 0, 0, 0], a = j.safe_rect || [0, 0, 0, 0];
     if (!(a[2] > 0 && a[3] > 0)) return m;
     if (m[2] > a[2] || m[3] > a[3] ||
