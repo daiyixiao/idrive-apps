@@ -73,8 +73,11 @@
   <div class="stage">
     <svg id="view" viewBox="0 0 1920 720" xmlns="http://www.w3.org/2000/svg">
       <rect x="0" y="0" width="1920" height="720" fill="#05070a"/>
-      <!-- 原车仪表：G08 正面照按四角展开到 1920x720，左右表、底部挡位都在原位 -->
-      <image id="stock" href="G08-仪表底图.jpg" x="0" y="0" width="1920" height="720"/>
+      <!-- 原车仪表：G08 正面照按四角展开到 1920x720，左右表、底部挡位都在原位。
+           文件名保持 ASCII：浏览器会把中文名转成 %E4%BB%AA…，静态服务不解码就 404，
+           底图空白、看上去像“背景图丢了”。同名中文文件仍留着，两个都在。 -->
+      <image id="stock" href="G08-stock.jpg" x="0" y="0" width="1920" height="720"
+             onerror="this.setAttribute('data-failed','1')"/>
       <rect id="maxBox" fill="none" stroke="#f0a13c" stroke-width="1.5" stroke-dasharray="10 8"/>
       <text id="maxLbl" fill="#f0a13c" font-size="17" font-family="ui-monospace,Consolas,monospace"></text>
       <rect id="refBox" fill="none" stroke="#e0575b" stroke-width="2" stroke-dasharray="6 7" opacity=".6"/>

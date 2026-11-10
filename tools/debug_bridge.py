@@ -23,6 +23,7 @@ import sys
 import tempfile
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import unquote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SRC = os.path.normpath(os.path.join(
@@ -33,6 +34,19 @@ KEY_DEFAULT = r"D:\BMWAPPS\【非常重要】自己车的文件\LBV41DU08RSC0513
 
 W, H, ASPECT = 1920, 720, 1088 / 480.0
 W_ASPECT = ASPECT
+
+
+def request_path(raw):
+    """A request path as text. http.server reads the request line as latin-1,
+    so a file named in Chinese arrives either percent-escaped (decode it) or
+    as raw UTF-8 bytes read as latin-1 (put them back). Both end up naming the
+    same file on disk. Without this the console's stock image 404s and the
+    stage looks empty, as if the background had been lost."""
+    p = unquote(raw)
+    try:
+        return p.encode("latin-1").decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return p
 
 
 def fit(box):
@@ -380,7 +394,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         # 控制台用的图片（仪表底图、实车照片）：只服务它自己所在目录里的图片，
         # 免得把整棵目录树暴露出去。
-        image = self.path.split("?")[0]
+        image = request_path(self.path.split("?")[0])
         if image.lower().endswith((".png", ".jpg", ".jpeg")):
             full = os.path.join(os.path.dirname(DEFAULT_HTML), os.path.basename(image))
             if os.path.isfile(full):
