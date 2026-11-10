@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>G08 仪表轮廓 · 手动调节台</title>
+<style>
+  :root {
+    --bg: #0d0d10;
+    --panel: #16161b;
+    --panel2: #1d1d24;
+    --line: #2c2c34;
+    --ink: #e7e9ef;
+    --dim: #8b8f9a;
+    --accent: #35d3ff;
+    --warn: #ffbe3c;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 13px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header {
+    padding: 10px 16px 9px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+  header .hint { color: var(--dim); font-size: 12px; }
+  main { flex: 1; display: flex; min-height: 0; }
+  .stagewrap { flex: 1 1 auto; padding: 12px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .stage {
+    flex: 1; background: #000; border: 1px solid var(--line); border-radius: 7px;
+    overflow: hidden; display: flex; align-items: center; justify-content: center;
+  }
+  .stage svg { display: block; width: 100%; height: 100%; }
+  .stage.dragging { cursor: grabbing; }
+  aside {
+    flex: 0 0 332px; border-left: 1px solid var(--line); background: var(--panel);
+    padding: 12px 14px 18px; overflow-y: auto;
+  }
+  aside h2 {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .1em;
+    color: var(--dim); margin: 16px 0 8px; font-weight: 600;
+  }
+  aside h2:first-child { margin-top: 0; }
+  .row { display: grid; grid-template-columns: 88px 1fr 54px; gap: 8px; align-items: center; margin-bottom: 9px; }
+  .row label { font-size: 12px; color: #b9bdc7; }
+  .row input[type=range] { width: 100%; accent-color: var(--accent); }
+  .row input[type=number] {
+    width: 100%; background: #0f0f13; color: var(--ink); border: 1px solid var(--line);
+    border-radius: 5px; padding: 3px 4px; font: inherit; font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .chk { display: flex; gap: 7px; align-items: center; font-size: 12px; color: var(--dim); margin: 7px 0; }
+  .btns { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 4px; }
+  button {
+    flex: 1 1 auto; background: var(--panel2); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 9px; font: inherit; font-size: 12px; cursor: pointer;
+  }
+  button:hover { background: #262630; border-color: #3a3a46; }
+  button.primary { background: #123543; border-color: #1d5570; color: #a9e8ff; }
+  button.primary:hover { background: #164154; }
+  pre {
+    background: #0f0f13; border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px 9px; font-size: 11px; line-height: 1.55; color: #b7c6d6;
+    overflow-x: auto; margin: 0; white-space: pre-wrap; word-break: break-all;
+  }
+  .num { font-variant-numeric: tabular-nums; color: #d7e6f5; }
+  .toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(10px);
+    background: #1d2b33; border: 1px solid #2c4a58; color: #b9ecff;
+    padding: 7px 14px; border-radius: 20px; font-size: 12px; opacity: 0;
+    transition: opacity .18s, transform .18s; pointer-events: none;
+  }
+  .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .feet { font-size: 11.5px; color: var(--dim); line-height: 1.6; }
+  .pill {
+    display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11.5px;
+    border: 1px solid var(--line); color: var(--dim); background: #0f0f13;
+  }
+  .pill.live { color: #7de3a8; border-color: #2a5b40; background: #10231a; }
+  .pill.off { color: #ff9a8b; border-color: #5b2a28; background: #231312; }
+  .msg {
+    margin-top: 8px; font-size: 11.5px; line-height: 1.55; color: var(--dim);
+    background: #0f0f13; border: 1px solid var(--line); border-radius: 6px;
+    padding: 7px 9px; min-height: 32px; word-break: break-all;
+    white-space: pre-wrap; max-height: 230px; overflow-y: auto;
+  }
+  .msg.ok { color: #9ce7bd; border-color: #2a5b40; }
+  .msg.err { color: #ffb0a4; border-color: #5b2a28; }
+  .msg.busy { color: #b9ecff; border-color: #2c4a58; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>G08 仪表轮廓 · 手动调节台</h1>
+  <span class="hint">拖动画布可移动位置，滚轮缩放宽度；右侧滑块改曲线形状。1 像素 = 1 面板像素。</span>
+</header>
+
+<main>
+  <div class="stagewrap">
+    <div class="stage" id="stage">
+      <svg id="svg" viewBox="0 0 1920 720" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <filter id="soft" x="-8%" y="-8%" width="116%" height="116%">
+            <feGaussianBlur id="softBlur" stdDeviation="50"/>
+          </filter>
+          <!-- 底边正好压在 quad 最后一行，轮廓外没有可渐变的像素；车机在
+               遮罩内侧做了底部淡出带，预览用同一位置的线性渐变复现。 -->
+          <linearGradient id="bottomFadeGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop id="bfStop0" offset="0.9462" stop-color="#ffffff"/>
+            <stop id="bfStop1" offset="1" stop-color="#000000"/>
+          </linearGradient>
+          <mask id="bottomFadeMask" maskUnits="userSpaceOnUse" x="0" y="0" width="3100" height="1000">
+            <rect x="0" y="0" width="3100" height="1000" fill="url(#bottomFadeGrad)"/>
+          </mask>
+          <mask id="alphaMask" maskUnits="userSpaceOnUse" x="0" y="0" width="3100" height="1000">
+            <g mask="url(#bottomFadeMask)">
+              <path id="maskPath" d="" fill="#ffffff" filter="url(#soft)"/>
+            </g>
+          </mask>
+          <!-- 内容适配示意：cover 时网格在面板空间保持正方形（含圆点），
+               stretch 时横向被拉长，一眼能看出地图有没有变形。 -->
+          <pattern id="contentGrid" x="0" y="0" width="100" height="100"
+                   patternUnits="userSpaceOnUse" patternTransform="scale(1,1)">
+            <rect width="100" height="100" fill="#1b2c36"/>
+            <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#3d6a80" stroke-width="2"/>
+            <circle cx="50" cy="50" r="15" fill="none" stroke="#568da5" stroke-width="2"/>
+          </pattern>
+        </defs>
+        <image id="bg" href="G08-panel-1920x720.jpg" x="0" y="0" width="1920" height="720"/>
+        <g id="carLookLayer" style="display:none">
+          <rect x="0" y="0" width="3100" height="1000" fill="url(#contentGrid)" mask="url(#alphaMask)"/>
+        </g>
+        <g id="shape">
+          <path id="sil" d="" fill="#35d3ff" fill-opacity="0.26"
+                stroke="#35d3ff" stroke-width="2" vector-effect="non-scaling-stroke"/>
+        </g>
+        <rect id="quadbox" x="0" y="0" width="0" height="0" fill="none"
+              stroke="#ffbe3c" stroke-width="1" stroke-dasharray="6 5" stroke-opacity="0.75"/>
+        <line id="cl" x1="960" y1="0" x2="960" y2="720" stroke="#ff5b5b" stroke-width="1" stroke-opacity="0.45"/>
+      </svg>
+    </div>
+  </div>
+
+  <aside>
+    <h2>曲线形状</h2>
+    <div class="row">
+      <label>顶弧弧度</label>
+      <input type="range" id="kTop" min="0.25" max="0.95" step="0.01" value="0.63">
+      <input type="number" id="kTopN" min="0.25" max="0.95" step="0.01" value="0.63">
+    </div>
+    <div class="row">
+      <label>侧翼饱满</label>
+      <input type="range" id="kFlank" min="0.25" max="0.90" step="0.01" value="0.33">
+      <input type="number" id="kFlankN" min="0.25" max="0.90" step="0.01" value="0.33">
+    </div>
+    <div class="row">
+      <label>下角收势</label>
+      <input type="range" id="kCorner" min="0.20" max="0.80" step="0.01" value="0.43">
+      <input type="number" id="kCornerN" min="0.20" max="0.80" step="0.01" value="0.43">
+    </div>
+    <div class="row">
+      <label>最宽点高度</label>
+      <input type="range" id="widest" min="0.28" max="0.62" step="0.005" value="0.565">
+      <input type="number" id="widestN" min="0.28" max="0.62" step="0.005" value="0.565">
+    </div>
+    <div class="row">
+      <label>底部内收</label>
+      <input type="range" id="bottomOut" min="0.04" max="0.32" step="0.005" value="0.20">
+      <input type="number" id="bottomOutN" min="0.04" max="0.32" step="0.005" value="0.20">
+    </div>
+    <div class="row">
+      <label>边缘羽化 px</label>
+      <input type="range" id="feather" min="0" max="120" step="2" value="40">
+      <input type="number" id="featherN" min="0" max="120" step="2" value="40">
+    </div>
+    <div class="row">
+      <label>底部淡出 px</label>
+      <input type="range" id="bottomFeather" min="0" max="160" step="2" value="28">
+      <input type="number" id="bottomFeatherN" min="0" max="160" step="2" value="28">
+    </div>
+    <div class="row">
+      <label>内容适配</label>
+      <select id="fitMode" style="grid-column:2/4;background:#0f0f13;color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:3px 4px;font:inherit;font-size:11.5px">
+        <option value="cover" selected>居中裁切 cover（不拉伸）</option>
+        <option value="stretch">拉伸铺满 stretch</option>
+      </select>
+    </div>
+
+    <h2>落位</h2>
+    <div class="row">
+      <label>宽度</label>
+      <input type="range" id="qw" min="600" max="1920" step="4" value="1504">
+      <input type="number" id="qwN" min="600" max="1920" step="4" value="1504">
+    </div>
+    <div class="row">
+      <label>高度</label>
+      <input type="range" id="qh" min="240" max="720" step="4" value="520">
+      <input type="number" id="qhN" min="240" max="720" step="4" value="520">
+    </div>
+    <div class="row">
+      <label>X 左</label>
+      <input type="range" id="qx" min="0" max="1920" step="1" value="217">
+      <input type="number" id="qxN" min="0" max="1920" step="1" value="217">
+    </div>
+    <div class="row">
+      <label>Y 上</label>
+      <input type="range" id="qy" min="0" max="720" step="1" value="87">
+      <input type="number" id="qyN" min="0" max="720" step="1" value="87">
+    </div>
+
+    <label class="chk"><input type="checkbox" id="lockAspect"> 锁定 3.1 : 1（高度 = 宽度 ÷ 3.1）</label>
+    <label class="chk"><input type="checkbox" id="showBg" checked> 显示仪表底图</label>
+    <label class="chk"><input type="checkbox" id="showQuad" checked> 显示 quad 框</label>
+    <label class="chk"><input type="checkbox" id="carLook"> 按车机 alpha 遮罩预览（形状外透出仪表，含羽化）</label>
+
+    <h2>当前数值</h2>
+    <pre id="readout"></pre>
+
+    <h2>输出</h2>
+    <div class="btns">
+      <button class="primary" id="copyD">复制 SVG 路径</button>
+      <button id="copyPy">复制 Python 参数</button>
+    </div>
+    <div class="btns" style="margin-top:7px">
+      <button id="download">下载 SVG</button>
+      <button id="reset">恢复车上现值</button>
+    </div>
+    <pre id="pathOut" style="margin-top:9px"></pre>
+    <pre id="cmdOut" style="margin-top:7px"></pre>
+
+    <h2>推送（热更新）</h2>
+    <div><span class="pill" id="bridgePill">推送桥：检测中…</span></div>
+    <div class="btns" style="margin-top:9px">
+      <button class="primary" id="pushBtn">推送到车机</button>
+      <button id="readBtn">读取车机</button>
+    </div>
+    <div class="btns" style="margin-top:7px">
+      <button id="verifyBtn">一致性自检（不连车机也能跑）</button>
+    </div>
+    <div class="msg" id="pushMsg">推送会按当前 quad 现场生成 r8 遮罩、上传、改 G08.conf 并重启服务，约 15 秒。推送前桥会先做一次所见即所得自检，不通过就拒绝上车。</div>
+
+    <h2>怎么用</h2>
+    <div class="feet">
+      「顶弧弧度」越小，顶部越圆、两侧下坠越早；越大则顶部越平、肩部转折越急。<br>
+      这组数值（kTop 0.63 / kFlank 0.33 / kCorner 0.43 / widest 0.565 / bottomOut 0.20，羽化 40 / 底部淡出 28，quad 217,87,1504,520）是定稿参数。<br>
+      改完把「Python 参数」贴回 <code>tools/panel_silhouette.py</code> 重新生成遮罩，或直接按下面那行命令重跑。<br>
+      「推送到车机」会现场按 quad 生成遮罩并热更新，需先跑 <code>python tools/debug_bridge.py</code>；
+      用 <code>http://127.0.0.1:8765/G08-shape-tuner.html</code> 打开时接口是同源，最省事。<br>
+      宽高按 4 px 对齐（车机内部会 <code>q.w &amp; ~3</code>）。推送前桥会自动跑一次
+      <code>tools/verify_wysiwyg.py</code> 自检，不通过就拒绝上车；也可点「一致性自检」手动跑。
+    </div>
+  </aside>
+</main>
+
+<div class="toast" id="toast">已复制</div>
+
+<script>
+const AW = 3100, AH = 1000, ASPECT = AW / AH;
+
+const P = {
+  kTop: 0.63, kFlank: 0.33, kCorner: 0.43, widest: 0.565, bottomOut: 0.20,
+  feather: 40, bottomFeather: 28, fit: "cover",
+  w: 1504, h: 520, x: 217, y: 87
+};
+/* 手机实际送进车机的帧尺寸（SPS: 1088x480）。cover 的等比放大倍率与
+   居中裁掉的行数都按它算，预览与渲染器 VideoLayer::set_crop() 同源。 */
+const FRAME_W = 1088, FRAME_H = 480;
+
+const el = id => document.getElementById(id);
+const f2 = v => v.toFixed(2);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+/* 车机把 quad 宽高向下取整到 4 的倍数（map_feed.cpp: q.w & ~3u），
+   不预先对齐的话遮罩会被拉伸 0~3 px，预览和实车就差那么一点。 */
+const snap4 = v => Math.round(v / 4) * 4;
+
+function buildPath(p) {
+  const cx = AW / 2, yTop = 0, yWid = p.widest * AH, yFloor = AH;
+  const xWide = AW, xCorner = AW - p.bottomOut * AW;
+  const ct1 = [cx + (xWide - cx) * p.kTop, yTop];
+  const ct2 = [xWide, yWid - yWid * p.kTop];
+  const cf1 = [xWide, yWid + (yFloor - yWid) * p.kFlank];
+  const cf2 = [xCorner + (xWide - xCorner) * p.kCorner, yFloor];
+  const m = pt => [AW - pt[0], pt[1]];
+  const pt = q => `${f2(q[0])},${f2(q[1])}`;
+  return [
+    `M ${pt([cx, yTop])}`,
+    `C ${pt(ct1)} ${pt(ct2)} ${pt([xWide, yWid])}`,
+    `C ${pt(cf1)} ${pt(cf2)} ${pt([xCorner, yFloor])}`,
+    `L ${pt([AW - xCorner, yFloor])}`,
+    `C ${pt(m(cf2))} ${pt(m(cf1))} ${pt(m([xWide, yWid]))}`,
+    `C ${pt(m(ct2))} ${pt(m(ct1))} ${pt([cx, yTop])}`,
+    "Z"
+  ].join(" ");
+}
+
+function render() {
+  P.fit = el("fitMode").value;
+  if (el("lockAspect").checked) {
+    P.h = snap4(P.w / ASPECT);
+    el("qh").value = P.h; el("qhN").value = P.h;
+  }
+  P.w = clamp(snap4(P.w), 600, 1920);
+  P.h = clamp(snap4(P.h), 240, 720);
+  P.x = clamp(P.x, 0, 1920 - P.w);
+  P.y = clamp(P.y, 0, 720 - P.h);
+
+  const d = buildPath(P);
+  const sx = P.w / AW, sy = P.h / AH;
+  // cover 与渲染器 VideoLayer::set_crop() 同源：等比放大到填满 quad，
+  // 多出来的部分从两端各裁一半。stretch 则把源帧直接拉到 quad 的比例。
+  const zoom = Math.max(P.w / FRAME_W, P.h / FRAME_H);
+  const cutX = (FRAME_W - P.w / zoom) / 2, cutY = (FRAME_H - P.h / zoom) / 2;
+  const stretchX = (P.w / FRAME_W) / (P.h / FRAME_H);
+  el("contentGrid").setAttribute("patternTransform",
+    `scale(${(P.fit === "cover" ? 1 : stretchX) / sx},${1 / sy})`);
+  el("shape").setAttribute("transform", `translate(${P.x} ${P.y}) scale(${sx} ${sy})`);
+  el("sil").setAttribute("d", d);
+  // 车机把 r8 遮罩当作地图层自己的 alpha：轮廓内不透明、轮廓外完全透明
+  // （露出原厂仪表），边界的灰度斜坡就是羽化。这里用同一条路径做 SVG mask，
+  // 加高斯模糊复现那条斜坡；stdDeviation 把 quad 像素换算成路径单位。
+  el("carLookLayer").setAttribute("transform", `translate(${P.x} ${P.y}) scale(${sx} ${sy})`);
+  el("maskPath").setAttribute("d", d);
+  el("softBlur").setAttribute("stdDeviation", Math.max(0.01, P.feather * (AW / P.w) / 2.56));
+  el("bfStop0").setAttribute("offset", Math.max(0, 1 - P.bottomFeather / P.h).toFixed(4));
+  el("bfStop1").setAttribute("stop-color", P.bottomFeather > 0 ? "#000000" : "#ffffff");
+  el("carLookLayer").style.display = el("carLook").checked ? "" : "none";
+
+  el("quadbox").setAttribute("x", P.x);
+  el("quadbox").setAttribute("y", P.y);
+  el("quadbox").setAttribute("width", P.w);
+  el("quadbox").setAttribute("height", P.h);
+  el("quadbox").style.display = el("showQuad").checked ? "" : "none";
+  el("bg").style.display = el("showBg").checked ? "" : "none";
+
+  const ratio = P.w / P.h;
+  el("readout").innerHTML =
+    `quad        ${P.x},${P.y},${P.w},${P.h}\n` +
+    `3.1:1 高    ${(P.w / ASPECT).toFixed(1)}  （实际 ${P.h}，纵向拉伸 x${(P.h / (P.w / ASPECT)).toFixed(3)}）\n` +
+    `宽高比      ${ratio.toFixed(3)} : 1\n` +
+    `底边长度    ${((1 - 2 * P.bottomOut) * P.w).toFixed(0)} px（占宽 ${((1 - 2 * P.bottomOut) * 100).toFixed(1)}%）\n` +
+    `最宽点 y    ${(P.y + P.h * P.widest).toFixed(0)} px\n` +
+    `顶弧顶点 y  ${P.y} px\n` +
+    `边缘羽化    ${P.feather} px（形状外 alpha=0，透出原厂仪表）\n` +
+    `底部淡出    ${P.bottomFeather} px（底边压在 quad 边界，向内渐隐）\n` +
+    `内容适配    ` + (P.fit === "cover"
+      ? `cover 等比 ×${zoom.toFixed(3)}，上下各裁 ${cutY.toFixed(0)} 源行`
+      : `stretch 横向多拉 ${((stretchX - 1) * 100).toFixed(0)}%`) + `\n` +
+    `4 px 对齐   ${P.w % 4 === 0 && P.h % 4 === 0 ? '✓ 车机不会缩边' : '✗ 会被车机缩边'}`;
+
+  el("pathOut").textContent = d;
+  el("cmdOut").textContent =
+    `python tools/panel_silhouette.py \\\n  --k-top ${P.kTop} --k-flank ${P.kFlank} \\\n  --k-corner ${P.kCorner} --widest ${P.widest} \\\n  --bottom-out ${P.bottomOut} --feather ${P.feather} \
+  --bottom-feather ${P.bottomFeather} --mask ${P.w}x${P.h}`;
+  return d;
+}
+
+// sliders <-> number boxes
+const pairs = [
+  ["kTop", "kTopN", "kTop"], ["kFlank", "kFlankN", "kFlank"], ["kCorner", "kCornerN", "kCorner"],
+  ["widest", "widestN", "widest"], ["bottomOut", "bottomOutN", "bottomOut"],
+  ["feather", "featherN", "feather"], ["bottomFeather", "bottomFeatherN", "bottomFeather"],
+  ["qw", "qwN", "w"], ["qh", "qhN", "h"], ["qx", "qxN", "x"], ["qy", "qyN", "y"]
+];
+pairs.forEach(([a, b, key]) => {
+  el(a).addEventListener("input", () => {
+    P[key] = parseFloat(el(a).value);
+    el(b).value = el(a).value;
+    if (key === "w" && el("lockAspect").checked) P.h = snap4(P.w / ASPECT);
+    render();
+  });
+  // number boxes commit on change, not on every keystroke, so snapping the
+  // quad to 4 px does not fight the user while they are typing a value.
+  el(b).addEventListener("change", () => {
+    const v = parseFloat(el(b).value);
+    if (isFinite(v)) {
+      P[key] = (key === "w" || key === "h") ? snap4(v) : v;
+      el(a).value = P[key]; el(b).value = P[key];
+      if (key === "w" && el("lockAspect").checked) P.h = snap4(P.w / ASPECT);
+      render();
+    }
+  });
+});
+["lockAspect", "showBg", "showQuad", "carLook"].forEach(id => el(id).addEventListener("change", render));
+
+// drag to move, wheel to resize
+let drag = null;
+const stage = el("stage"), svg = el("svg");
+function toPanel(ev) {
+  const r = svg.getBoundingClientRect();
+  const s = Math.min(r.width / 1920, r.height / 720);
+  const ox = (r.width - 1920 * s) / 2, oy = (r.height - 720 * s) / 2;
+  return { x: (ev.clientX - r.left - ox) / s, y: (ev.clientY - r.top - oy) / s };
+}
+svg.addEventListener("mousedown", ev => {
+  const p = toPanel(ev);
+  if (p.x < P.x - 20 || p.x > P.x + P.w + 20 || p.y < P.y - 20 || p.y > P.y + P.h + 20) return;
+  drag = { dx: p.x - P.x, dy: p.y - P.y };
+  stage.classList.add("dragging");
+  ev.preventDefault();
+});
+window.addEventListener("mousemove", ev => {
+  if (!drag) return;
+  const p = toPanel(ev);
+  P.x = Math.round(p.x - drag.dx);
+  P.y = Math.round(p.y - drag.dy);
+  P.x = clamp(P.x, 0, 1920 - P.w);
+  P.y = clamp(P.y, 0, 720 - P.h);
+  el("qx").value = el("qxN").value = P.x;
+  el("qy").value = el("qyN").value = P.y;
+  render();
+});
+window.addEventListener("mouseup", () => { drag = null; stage.classList.remove("dragging"); });
+stage.addEventListener("wheel", ev => {
+  ev.preventDefault();
+  const step = ev.deltaY < 0 ? 40 : -40;
+  P.w = clamp(P.w + step, 600, 1920);
+  if (el("lockAspect").checked) P.h = snap4(P.w / ASPECT);
+  el("qw").value = el("qwN").value = P.w;
+  el("qh").value = el("qhN").value = P.h;
+  render();
+}, { passive: false });
+
+function toast(msg) {
+  const t = el("toast");
+  t.textContent = msg; t.classList.add("on");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 1200);
+}
+function copy(text, msg) {
+  navigator.clipboard.writeText(text).then(() => toast(msg || "已复制"), () => {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); ta.remove(); toast(msg || "已复制");
+  });
+}
+el("copyD").addEventListener("click", () => copy(buildPath(P), "SVG 路径已复制"));
+el("copyPy").addEventListener("click", () => copy(
+  `W = 3100.0\nASPECT = 3.1\nY_WIDEST = ${P.widest}\nX_BOTTOM_OUT = ${P.bottomOut}\n` +
+  `K_TOP = ${P.kTop}\nK_FLANK = ${P.kFlank}\nK_CORNER = ${P.kCorner}\n` +
+  `# quad ${P.x},${P.y},${P.w},${P.h}`, "Python 参数已复制"));
+el("download").addEventListener("click", () => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${P.w}" height="${P.h}" ` +
+    `viewBox="0 0 ${AW} ${AH}" preserveAspectRatio="none">` +
+    `<path d="${buildPath(P)}" fill="#ffffff"/></svg>`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  a.download = `G08-silhouette-${P.w}x${P.h}.svg`;
+  a.click(); URL.revokeObjectURL(a.href);
+  toast("SVG 已下载");
+});
+el("reset").addEventListener("click", () => {
+  Object.assign(P, { kTop: 0.63, kFlank: 0.33, kCorner: 0.43, widest: 0.565, bottomOut: 0.20,
+                     feather: 40, bottomFeather: 28, fit: "cover",
+                     w: 1504, h: 520, x: 217, y: 87 });
+  pairs.forEach(([a, b, key]) => { el(a).value = P[key]; el(b).value = P[key]; });
+  el("lockAspect").checked = false;
+  el("fitMode").value = "cover";
+  render(); toast("已恢复定稿参数");
+});
+
+/* ---------- 推送桥：推到车机 + 热更新 ---------- */
+const BRIDGE = 'http://127.0.0.1:8765';
+
+function setMsg(text, kind) {
+  const m = el("pushMsg");
+  m.textContent = text;
+  m.className = "msg" + (kind ? " " + kind : "");
+}
+function setPill(on) {
+  const p = el("bridgePill");
+  p.textContent = on ? '推送桥：已连接 ✓' : '推送桥：未连接';
+  p.className = 'pill ' + (on ? 'live' : 'off');
+}
+
+/* 车机 panel-safe 的最终位置不是 map_rect 的 x/y（它只贡献 w/h，位置来自
+   安全区居中 + offset），所以 safe_rect 也写成 quad 本身、offset 归零，
+   车机画出来的位置和尺寸才和这里逐像素一致。keep_aspect 关掉，形状才是
+   这个 3.1:1 的轮廓，而不是被手机比例 letterbox。 */
+function pushPayload() {
+  const q = `${Math.round(P.x)},${Math.round(P.y)},${Math.round(P.w)},${Math.round(P.h)}`;
+  return {
+    safe_rect: q, map_rect: q,
+    offset_x: 0, offset_y: 0, keep_aspect: 0,
+    mode: 'panel-safe', fit: P.fit,
+    shape: {
+      k_top: P.kTop, k_flank: P.kFlank, k_corner: P.kCorner,
+      widest: P.widest, bottom_out: P.bottomOut, feather: P.feather,
+      bottom_feather: P.bottomFeather
+    }
+  };
+}
+
+el("fitMode").addEventListener("change", render);
+
+async function pushNow() {
+  const b = el("pushBtn");
+  b.disabled = true; b.textContent = '推送中…';
+  setMsg('正在生成 ' + Math.round(P.w) + 'x' + Math.round(P.h) +
+         ' 遮罩 → 上传 → 重启服务，约 15 秒…', 'busy');
+  try {
+    const r = await fetch(BRIDGE + '/api/push', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pushPayload())
+    });
+    const j = await r.json().catch(() => ({}));
+    if (j.ok) { setPill(true); setMsg('✅ ' + j.msg, 'ok'); readCarState(true); }
+    else setMsg('⚠️ ' + (j.msg || ('HTTP ' + r.status)), 'err');
+  } catch (e) {
+    setPill(false);
+    setMsg('没连上推送桥：先启动 tools/debug_bridge.py（127.0.0.1:8765）。', 'err');
+  } finally {
+    b.disabled = false; b.textContent = '推送到车机';
+  }
+}
+
+function applyRect(mr) {
+  if (!Array.isArray(mr) || mr.length !== 4 || !(mr[2] > 0)) return false;
+  P.x = mr[0]; P.y = mr[1]; P.w = mr[2]; P.h = mr[3];
+  pairs.forEach(([a, b, key]) => { el(a).value = P[key]; el(b).value = P[key]; });
+  render();
+  return true;
+}
+
+async function verifyNow() {
+  const b = el("verifyBtn");
+  b.disabled = true; b.textContent = '自检中…';
+  setMsg('正在逐段核对：预览路径 → 遮罩像素 → 车机矩形 → 全局覆盖项…', 'busy');
+  try {
+    const r = await fetch(BRIDGE + '/api/verify', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pushPayload())
+    });
+    const j = await r.json().catch(() => ({}));
+    if (j.checks) {
+      const lines = j.checks.map(c => (c.ok ? '✓ ' : '✗ ') + c.name + ' — ' + c.detail);
+      setMsg(lines.join('\n') + '\n' + j.summary, j.ok ? 'ok' : 'err');
+    } else {
+      setMsg('⚠️ ' + (j.msg || ('HTTP ' + r.status)), 'err');
+    }
+  } catch (e) {
+    setPill(false);
+    setMsg('没连上推送桥：先启动 tools/debug_bridge.py。', 'err');
+  } finally {
+    b.disabled = false; b.textContent = '一致性自检（不连车机也能跑）';
+  }
+}
+
+async function readCarState(quiet) {
+  const b = el("readBtn");
+  if (!quiet) { b.disabled = true; b.textContent = '读取中…'; }
+  try {
+    const r = await fetch(BRIDGE + '/api/read?t=' + Date.now(), { cache: 'no-store' });
+    const j = await r.json().catch(() => ({}));
+    if (j.ok) {
+      setPill(true);
+      applyRect(j.map_rect);
+      if (!quiet) setMsg('✅ ' + j.msg, 'ok');
+    } else {
+      setMsg('⚠️ ' + (j.msg || ('HTTP ' + r.status)), 'err');
+    }
+  } catch (e) {
+    setPill(false);
+    if (!quiet) setMsg('没连上推送桥：先启动 tools/debug_bridge.py。', 'err');
+  } finally {
+    if (!quiet) { b.disabled = false; b.textContent = '读取车机'; }
+  }
+}
+
+el("pushBtn").addEventListener("click", pushNow);
+el("readBtn").addEventListener("click", () => readCarState(false));
+el("verifyBtn").addEventListener("click", verifyNow);
+
+(async () => {
+  try {
+    const r = await fetch(BRIDGE + '/api/ping', { method: 'POST' });
+    if (r.ok) { setPill(true); readCarState(true); return; }
+  } catch (e) { /* 桥没跑 */ }
+  setPill(false);
+  setMsg('推送桥未启动：在仓库根目录跑 python tools/debug_bridge.py，'
+         + '接上车机（169.254.45.7）后即可一键推送热更新。', '');
+})();
+
+render();
+</script>
+</body>
+</html>

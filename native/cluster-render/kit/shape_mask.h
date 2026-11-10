@@ -64,7 +64,16 @@
 "uniform vec4 u_corners;\n" \
 "uniform vec4 u_shape;\n" \
 "uniform float u_arch;\n" \
+"uniform sampler2D u_mask;\n" \
+"uniform float u_mask_on;\n" \
 "float cluster_mask() {\n" \
+"    /* A profile's r8 silhouette, bound on the video layer itself, becomes\n" \
+"       the picture's alpha: outside the outline the map is transparent and\n" \
+"       the stock KOMBI scene shows through. u_mask_on keeps every other\n" \
+"       video layer on the parametric path without sampling an unbound\n" \
+"       texture. Both quads of a video layer must agree. */\n" \
+"    float tex = 1.0;\n" \
+"    if (u_mask_on > 0.5) tex = texture2D(u_mask, v_uv).r;\n" \
 "    vec2 hs = max(u_corners.xy, vec2(1.0));\n" \
 "    vec2 p = (v_uv - 0.5) * (2.0 * hs);\n" \
 "    vec2 legacy = max(u_corners.zw, vec2(0.0));\n" \
@@ -72,7 +81,7 @@
 "    if (rt.x + rt.y <= 1.0) rt = legacy;\n" \
 "    if (rb.x + rb.y <= 1.0) rb = legacy;\n" \
 "    if (max(rt.x, rb.x) <= 0.5 && max(rt.y, rb.y) <= 0.5)\n" \
-"        return 1.0;\n" \
+"        return tex;\n" \
 "    float arch = clamp(u_arch, 0.0, hs.y - 2.0);\n" \
 "    vec2 hb = vec2(hs.x, hs.y - arch);\n" \
 "    vec2 r = clamp(p.y < 0.0 ? rt : rb, vec2(0.5), hb);\n" \
@@ -91,5 +100,5 @@
 "            m = max(m, clamp(0.5 - (ap.y - (hs.y - sag)), 0.0, 1.0));\n" \
 "        }\n" \
 "    }\n" \
-"    return m;\n" \
+"    return m * tex;\n" \
 "}\n"

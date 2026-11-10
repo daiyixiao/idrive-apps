@@ -30,18 +30,12 @@ bool target_size(const std::string &targets, const std::string &name, uint32_t *
     return false;
 }
 
-/* The silhouette overlay: the map's rect painted black wherever the stock
- * cluster's mask says the bezel is, through the mask's alpha so the edge
- * fades instead of cutting. u_mask is the profile's r8 mask, bound by
- * make_mask(). */
-const char *const kMaskFragmentShader = R"(#version 100
-precision mediump float;
-uniform sampler2D u_mask;
-varying vec2 v_uv;
-void main() {
-    float a = texture2D(u_mask, v_uv).r;
-    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0 - a);
-})";
+/* The profile's r8 silhouette is bound as u_mask on the video layer itself.
+ * The renderer's shared cluster_mask() uses it as the picture's alpha, so the
+ * map is transparent outside the outline and the stock KOMBI scene shows
+ * through. Painting that area black with an overlay used to leave a visible
+ * rectangle the size of the quad, and could never show anything underneath.
+ * A grey ramp in the mask is a real feathered edge here. */
 
 /* The mask's bytes, or empty with *why set. */
 std::vector<uint8_t> read_mask(const std::string &path, size_t want, std::string *why)
@@ -141,6 +135,11 @@ void MapFeed::make_layer()
      * was. On the cluster the KOMBI scales a map_rect itself. */
     cr::VideoOptions vo = cfg_.video;
     const FullViewPlan fv = cfg_.fullview.plan(tw, th, cfg_.video.w, cfg_.video.h);
+    /* The profile decides how the frame covers the quad. cover keeps the
+     * frame's own aspect and centre-crops the overflow in the renderer's
+     * shader; stretch (the default for every other profile) is the old
+     * edge-to-edge fit. Neither changes the quad or the silhouette mask. */
+    vo.fit = fv.fit;
     /* The profile's silhouette mask, read before the layer is made: it
      * decides whether the parametric clip is sent at all. A mask that cannot
      * be read leaves the tuned parametric shape in place, so a bad path
@@ -220,7 +219,8 @@ void MapFeed::make_layer()
     target_state_.clear();
     holder_.clear();
     layer_ = client_.video(lo_, vo);
-    log_info("render: map layer on %s (%ux%u), quad %ux%u at %u,%u%s", cfg_.target.c_str(), tw, th, q.w, q.h, q.x, q.y,
+    log_info("render: map layer on %s (%ux%u), quad %ux%u at %u,%u, fit %s%s", cfg_.target.c_str(), tw, th,
+             q.w, q.h, q.x, q.y, vo.fit == 1 ? "cover" : "stretch",
              scaling_ ? ", the frame scaled to it on the head unit" : "");
     /* The stock silhouette, when the profile ships one. */
     if (layer_ && masked)
@@ -249,26 +249,11 @@ void MapFeed::make_mask(const crk::QuadRect &q, const FullViewPlan &fv)
         mask_asset_ = 0;
         return;
     }
-    mask_lo_ = cr::LayerOptions();
-    mask_lo_.target = cfg_.target;
-    mask_lo_.klass = "content";
-    mask_lo_.z = lo_.z + 1;   /* over the map, under nothing that matters */
-    mask_lo_.x = (int)q.x;
-    mask_lo_.y = (int)q.y;
-    mask_lo_.w = q.w;
-    mask_lo_.h = q.h;
-    mask_lo_.visible = lo_.visible;
-    cr::EffectOptions eo;
-    eo.fs = kMaskFragmentShader;
-    mask_layer_ = client_.effect(mask_lo_, eo);
-    if (!mask_layer_) {
-        log_warn("render: the renderer refused the silhouette overlay");
-        client_.drop(mask_asset_);
-        mask_asset_ = 0;
-        return;
-    }
-    client_.bind(mask_layer_, "u_mask", mask_asset_);
-    log_info("render: silhouette mask %s (%ux%u) clips the panel map",
+    /* The video layer's atlas and packed-block quads both sample u_mask, so
+     * the outline survives the renderer's fast-motion path unchanged. */
+    client_.bind(layer_, "u_mask", mask_asset_);
+    (void)q;
+    log_info("render: silhouette mask %s (%ux%u) is the map layer's alpha",
              fv.shape_mask.c_str(), fv.shape_mask_w, fv.shape_mask_h);
 }
 

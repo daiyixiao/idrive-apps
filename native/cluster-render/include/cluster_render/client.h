@@ -79,6 +79,9 @@ struct VideoOptions {
     unsigned shape_brx = 0, shape_bry = 0;
     unsigned shape_arch = 0;                 /* flat top/bottom pulled in at the
         centre, scene px; 0: straight */
+    unsigned fit = 0;                       /* how the frame covers the quad:
+        0 stretch (default); 1 centre crop (cover) -- keep the frame's own
+        aspect, scale to fill, cut the overflow equally at both ends */
 };
 
 /* RGBA, straight alpha, w x h (0: the layer's w and h, which must then be

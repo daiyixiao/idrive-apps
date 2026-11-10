@@ -517,7 +517,7 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
             {"corner_rx", 0, 1000, (double)vp.corner_rx},   {"corner_ry", 0, 1000, (double)vp.corner_ry},
             {"shape_trx", 0, 1000, (double)vp.shape_trx},   {"shape_try", 0, 1000, (double)vp.shape_try},
             {"shape_brx", 0, 1000, (double)vp.shape_brx},   {"shape_bry", 0, 1000, (double)vp.shape_bry},
-            {"shape_arch", 0, 400, (double)vp.shape_arch}};
+            {"shape_arch", 0, 400, (double)vp.shape_arch}, {"fit", 0, 1, 0.0}};
         for (auto &e : k)
             if (!num(j, e.key, e.lo, e.hi, &e.cur, &err)) {
                 error(c, "layer", ref, err);
@@ -538,6 +538,7 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
         vp.shape_brx = (uint32_t)k[12].cur;
         vp.shape_bry = (uint32_t)k[13].cur;
         vp.shape_arch = (uint32_t)k[14].cur;
+        vp.fit = (uint32_t)k[15].cur;
         id = comp_->add_video(c.id, target, lp, vp, now_ms, &err);
     } else if (kind == "image") {
         double iw = lp.rect.w, ih = lp.rect.h, fps = 30;

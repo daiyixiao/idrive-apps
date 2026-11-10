@@ -25,8 +25,11 @@ precision highp float;
 uniform sampler2D u_image;
 uniform vec2 u_size;
 uniform float u_opacity;
+uniform vec4 u_crop;
 varying vec2 v_uv;
 )" CRK_SHAPE_MASK_GLSL R"(
+/* The exact atlas and this packed fast-motion quad must sample the SAME
+   centre crop, or the picture would jump when the renderer switches. */
 float byte_of(float s) { return floor(s * 255.0 + 0.5); }
 vec3 rgb565(float lo, float hi) {
     float v = hi * 256.0 + lo;
@@ -36,7 +39,8 @@ vec3 rgb565(float lo, float hi) {
     return vec3(r / 31.0, g / 63.0, b / 31.0);
 }
 void main() {
-    vec2 p = clamp(floor(v_uv * u_size), vec2(0.0), u_size - 1.0);
+    vec2 uv = v_uv * u_crop.xy + u_crop.zw;
+    vec2 p = clamp(floor(uv * u_size), vec2(0.0), u_size - 1.0);
     vec2 blk = floor(p / 4.0);
     vec2 q = p - blk * 4.0;
     vec2 tex = vec2(u_size.x * 0.5, u_size.y * 0.25);

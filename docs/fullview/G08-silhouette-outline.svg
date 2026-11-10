@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="3100.0" height="1000.0" viewBox="0 0 3100.0 1000.0" preserveAspectRatio="none">
+  <title>G08 cluster silhouette (3.10:1, closed cubic Bezier)</title>
+  <path d="M 1550.00,0.00 C 2526.50,0.00 3100.00,209.05 3100.00,565.00 C 3100.00,708.55 2746.60,1000.00 2480.00,1000.00 L 620.00,1000.00 C 353.40,1000.00 0.00,708.55 0.00,565.00 C 0.00,209.05 573.50,0.00 1550.00,0.00 Z"
+        fill="none" stroke="#4da3ff" stroke-width="4.0"/>
+</svg>

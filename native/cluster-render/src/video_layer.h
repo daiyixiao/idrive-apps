@@ -48,6 +48,8 @@ struct VideoParams {
     uint32_t shape_brx = 0, shape_bry = 0;
     uint32_t shape_arch = 0;                /* flat top/bottom pulled in at the
         centre by this many scene px (0: straight edges) */
+    uint32_t fit = 0;                       /* 0: stretch the frame to the quad;
+        1: centre crop (cover), keeping the frame's own aspect */
 };
 
 class VideoLayer : public Layer {
@@ -74,6 +76,11 @@ public:
 
     bool ready(int64_t now_ms) const override;
     bool attach(Graph *g, int64_t now_ms, std::string *err) override;
+    /* An r8 silhouette bound as the picture's alpha. Both the exact atlas
+     * quad and the packed fast-motion quad must sample it, or the outline
+     * would flicker whenever the renderer switches between them. */
+    bool bind_sampler(Graph *g, const char *sampler, int buf, std::string *err);
+    int drawable(uint32_t part) const override { return part ? 0 : atlas_quad_; }
     void detach(bool drop) override;
     void arrange(bool drawn, int32_t order) override;
     void place() override;
@@ -114,6 +121,7 @@ private:
     void show_blocks(bool on);
     void set_opacity();
     void set_corners();
+    void set_crop();
     void drop_objects();
 
     VideoParams p_;

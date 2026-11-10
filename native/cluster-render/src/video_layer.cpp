@@ -97,10 +97,12 @@ bool VideoLayer::attach(Graph *g, int64_t now_ms, std::string *err)
     drawn_ = false;
 
     const float size[2] = {(float)p_.w, (float)p_.h}, zero = 0.0f;
+    const float ident[4] = {1.0f, 1.0f, 0.0f, 0.0f};   /* stretch, until set_crop() */
     atlas_buf_ = g->buffer(TexFormat::R8, p_.w, atlas_h_, Sampling::Bilinear);
     atlas_quad_ = atlas_buf_ ? g->quad(atlas_effect_, params.rect) : 0;
     bool good = atlas_quad_ && g->turn(atlas_quad_, params.turn()) && g->texture(atlas_quad_, "u_image", atlas_buf_) &&
                 g->uniform(atlas_quad_, "u_size", size, 2) && g->uniform(atlas_quad_, "u_opacity", &zero, 1) &&
+                g->uniform(atlas_quad_, "u_mask_on", &zero, 1) && g->uniform(atlas_quad_, "u_crop", ident, 4) &&
                 g->show(atlas_quad_, false) && g->order(atlas_quad_, order_);
     if (good && p_.pan_blocks) {
         const uint32_t bw = crk::block_texels_w(p_.w), bh = crk::block_texels_h(p_.h);
@@ -109,11 +111,14 @@ bool VideoLayer::attach(Graph *g, int64_t now_ms, std::string *err)
         block_quad_ = good ? g->quad(block_effect_, params.rect) : 0;
         good = block_quad_ && g->turn(block_quad_, params.turn()) && g->texture(block_quad_, "u_image", block_buf_[0]) &&
                g->uniform(block_quad_, "u_size", size, 2) && g->uniform(block_quad_, "u_opacity", &zero, 1) &&
+               g->uniform(block_quad_, "u_mask_on", &zero, 1) && g->uniform(block_quad_, "u_crop", ident, 4) &&
                g->show(block_quad_, false) && g->order(block_quad_, order_ + 1);
         block_bank_ = 0;
     }
-    if (good)
+    if (good) {
         set_corners();
+        set_crop();
+    }
     if (!good) {
         *err = p_.pan_blocks ? "video buffers, samplers or quads refused" : "video buffer, sampler or quad refused";
         detach(true);
@@ -173,6 +178,20 @@ void VideoLayer::set_opacity()
  * u_corners holds the half size and the legacy radii, u_shape the top and
  * bottom elliptical radii, u_arch the flat edges' central pull-in. The atlas
  * and packed-block quads both get the same values (shape_mask.h). */
+bool VideoLayer::bind_sampler(Graph *g, const char *sampler, int buf, std::string *err)
+{
+    const float one = 1.0f;
+    if (!g->texture(atlas_quad_, sampler, buf) || !g->uniform(atlas_quad_, "u_mask_on", &one, 1)) {
+        *err = std::string("the video shader has no sampler ") + sampler;
+        return false;
+    }
+    if (block_quad_) {
+        g->texture(block_quad_, sampler, buf);
+        g->uniform(block_quad_, "u_mask_on", &one, 1);
+    }
+    return true;
+}
+
 void VideoLayer::set_corners()
 {
     const float c[4] = {(float)params.rect.w / 2.0f, (float)params.rect.h / 2.0f, (float)p_.corner_rx,
@@ -187,6 +206,31 @@ void VideoLayer::set_corners()
         g_->uniform(block_quad_, "u_shape", s, 4);
         g_->uniform(block_quad_, "u_arch", &a, 1);
     }
+}
+
+void VideoLayer::set_crop()
+{
+    /* Centre crop ("cover"): the frame keeps its own aspect, scaled up until
+     * it fills the quad, with the overflow cut equally at both ends. u_crop
+     * maps the quad's v_uv into that frame-space sub-rect. The silhouette
+     * mask keeps sampling v_uv, so the outline and its feather never move.
+     * Both quads get the same numbers: switching to the packed fast-motion
+     * path must not jump the picture. */
+    float c[4] = {1.0f, 1.0f, 0.0f, 0.0f};
+    if (p_.fit == 1 && p_.w && p_.h && params.rect.w > 0 && params.rect.h > 0) {
+        const double fa = (double)p_.w / (double)p_.h;
+        const double qa = (double)params.rect.w / (double)params.rect.h;
+        if (fa > qa) {          /* frame wider: cut its left and right */
+            c[0] = (float)(qa / fa);
+            c[2] = (1.0f - c[0]) * 0.5f;
+        } else {                /* frame taller: cut its top and bottom */
+            c[1] = (float)(fa / qa);
+            c[3] = (1.0f - c[1]) * 0.5f;
+        }
+    }
+    g_->uniform(atlas_quad_, "u_crop", c, 4);
+    if (block_quad_)
+        g_->uniform(block_quad_, "u_crop", c, 4);
 }
 
 void VideoLayer::arrange(bool drawn, int32_t order)
@@ -212,6 +256,7 @@ void VideoLayer::place()
         g_->turn(block_quad_, params.turn());
     }
     set_corners();
+    set_crop();   /* the quad's ratio may have changed */
     set_opacity();
 }
 

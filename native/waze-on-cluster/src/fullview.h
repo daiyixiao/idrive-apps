@@ -87,6 +87,10 @@ struct FullViewProfile {
     std::string shape_mask;
     uint32_t shape_mask_w = 0, shape_mask_h = 0;
     std::string daynight_mode = "auto";   /* the phone's own day/night picture */
+    uint32_t fit = 0;          /* how the frame covers the quad: 0 stretch,
+        1 centre crop (cover). The renderer samples a centred sub-rect of the
+        frame, so the picture keeps its own aspect without moving the quad,
+        the silhouette mask or its feather. */
     std::string compatibility = "unverified";   /* unverified/testing/verified/blocked */
 };
 
@@ -104,6 +108,7 @@ struct FullViewPlan {
     std::string shape_mask;         /* r8 silhouette mask, absolute path; empty: none */
     uint32_t shape_mask_w = 0, shape_mask_h = 0;
     std::string daynight = "auto";
+    uint32_t fit = 0;                   /* 0 stretch, 1 centre crop (cover) */
     std::string warning;
 };
 

@@ -73,10 +73,15 @@
   <div class="stage">
     <svg id="view" viewBox="0 0 1920 720" xmlns="http://www.w3.org/2000/svg">
       <rect x="0" y="0" width="1920" height="720" fill="#05070a"/>
-      <!-- 原车仪表：G08 正面照按四角展开到 1920x720，左右表、底部挡位都在原位。
-           文件名保持 ASCII：浏览器会把中文名转成 %E4%BB%AA…，静态服务不解码就 404，
-           底图空白、看上去像“背景图丢了”。同名中文文件仍留着，两个都在。 -->
-      <image id="stock" href="G08-stock.jpg" x="0" y="0" width="1920" height="720"
+      <!-- 底图 = 本车实拍，已校正到 1920x720 面板坐标（不是别台车的标准照）。
+           标定方法：把 06:13 那张实车照片里地图胶囊的左右端与下边
+           （面板 160 / 1748 / 662）当基准点反解出「照片 -> 面板」的等比变换，
+           校验用 LCD 长宽比：反解出的屏幕在照片里是 1772x665，比值 2.665，
+           面板 1920/720 = 2.667，吻合到 0.1%。
+           为什么换掉 G08-stock.jpg：那张是另一版 UI（速度表刻度 140/260 起点、
+           位置都不同），在它上面拖准了、上车就偏一截 —— 之前"位置大小不对"
+           一半来自这里。文件名保持 ASCII：浏览器会把中文名转义，静态服务不解码就 404。 -->
+      <image id="stock" href="G08-car-panel.png" x="0" y="0" width="1920" height="720"
              onerror="this.setAttribute('data-failed','1')"/>
       <rect id="maxBox" fill="none" stroke="#f0a13c" stroke-width="1.5" stroke-dasharray="10 8"/>
       <text id="maxLbl" fill="#f0a13c" font-size="17" font-family="ui-monospace,Consolas,monospace"></text>
@@ -105,14 +110,14 @@
   </div>
 
   <aside>
-    <h2>原车仪表底图</h2>
-    <label class="chk"><input type="checkbox" id="stockOn" checked> 叠在原车仪表上对照</label>
+    <h2>本车实拍底图</h2>
+    <label class="chk"><input type="checkbox" id="stockOn" checked> 叠在实车画面上对照</label>
     <div class="row">
       <label>不透明</label>
       <input type="range" id="stockA" min="25" max="100" step="1" value="100">
       <input type="number" id="stockAn" min="25" max="100" value="100">
     </div>
-    <p class="hint">底图是 G08 正面照按屏四角展开的，左右表和底部挡位都在原位；拖框时对着表盘和红线走就行。关掉底图才显示那条红线虚线。</p>
+    <p class="hint">底图是<b>你这台车</b>的照片校正到 1920×720 的（不是别台车的标准照），所以页面上拖到哪、车上就落在哪。画面里那块地图是上一版留下的，可以当参照。</p>
     <label class="chk"><input type="checkbox" id="blkOn"> 标出实车那块黑方块的位置</label>
     <p class="hint">黑块在右表圆心，换算成场景坐标是 (1372, 312) 起的 196×92。勾上就知道它压着原车的哪个部件 —— 明天上车对着看，能确认它是挡位还是别的。</p>
 

@@ -108,13 +108,18 @@ precision highp float;
 uniform sampler2D u_image;
 uniform vec2 u_size;
 uniform float u_opacity;
+uniform vec4 u_crop;
 varying vec2 v_uv;
 )" CRK_SHAPE_MASK_GLSL R"(
 void main() {
-    vec2 l = v_uv * u_size;
+    /* u_crop = (scale.x, scale.y, bias.x, bias.y): the frame-space centre
+       crop. The silhouette mask keeps sampling v_uv, so cropping the picture
+       never moves the outline or its feathered edge. */
+    vec2 uv = v_uv * u_crop.xy + u_crop.zw;
+    vec2 l = uv * u_size;
     float th = u_size.y * 1.5;
     vec2 c = clamp(vec2(l.x * 0.5 + 0.25, l.y * 0.5), vec2(0.5), u_size * 0.5 - 0.5);
-    float y = texture2D(u_image, vec2(v_uv.x, clamp(l.y, 0.5, u_size.y - 0.5) / th)).r;
+    float y = texture2D(u_image, vec2(uv.x, clamp(l.y, 0.5, u_size.y - 0.5) / th)).r;
     float u = texture2D(u_image, vec2(c.x / u_size.x, (u_size.y + c.y) / th)).r - 128.0 / 255.0;
     float v = texture2D(u_image, vec2((u_size.x * 0.5 + c.x) / u_size.x, (u_size.y + c.y) / th)).r - 128.0 / 255.0;
     vec3 rgb = vec3(y + 1.402 * v, y - 0.344136 * u - 0.714136 * v, y + 1.772 * u);

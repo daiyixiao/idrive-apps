@@ -176,12 +176,23 @@ void Compositor::apply_binds(Entry &e)
     Target &t = targets_[e.layer->target()];
     if (!t.graph || !e.layer->attached())
         return;
+    const std::string kind = e.layer->kind();
     for (const auto &kv : e.binds) {
         const int d = e.layer->drawable(kv.first.first);
         auto a = assets_.find(kv.second);
         const int buf = a == assets_.end() ? 0 : a->second.asset->buffer();
-        if (!d || !buf || !t.graph->texture(d, kv.first.second.c_str(), buf))
-            log_warn("layer %u: %s not bound to asset %u", e.layer->id(), kv.first.second.c_str(), kv.second);
+        bool bound = false;
+        std::string why;
+        if (d && buf) {
+            if (kind == "video")
+                bound = static_cast<VideoLayer *>(e.layer.get())->bind_sampler(
+                    t.graph.get(), kv.first.second.c_str(), buf, &why);
+            else
+                bound = t.graph->texture(d, kv.first.second.c_str(), buf);
+        }
+        if (!bound)
+            log_warn("layer %u: %s not bound to asset %u (%s)", e.layer->id(),
+                     kv.first.second.c_str(), kv.second, why.c_str());
     }
     t.dirty = true;
 }
@@ -433,8 +444,8 @@ bool Compositor::bind(uint64_t owner, uint32_t layer, uint32_t part, const std::
         *err = "no such part";
         return false;
     }
-    if (kind != "effect" && kind != "mesh") {
-        *err = "binds are for effect layers and mesh parts";
+    if (kind != "effect" && kind != "mesh" && kind != "video") {
+        *err = "binds are for effect layers, video layers and mesh parts";
         return false;
     }
     if (a->second.asset->target() != e.layer->target()) {
@@ -450,10 +461,17 @@ bool Compositor::bind(uint64_t owner, uint32_t layer, uint32_t part, const std::
     const int d = e.layer->drawable(part);
     const int buf = a->second.asset->buffer();
     if (t.graph && d && buf) {
-        if (!t.graph->texture(d, sampler.c_str(), buf)) {
-            *err = "the shader has no sampler " + sampler;
-            return false;
+        bool bound;
+        if (kind == "video") {
+            bound = static_cast<VideoLayer *>(e.layer.get())->bind_sampler(
+                t.graph.get(), sampler.c_str(), buf, err);
+        } else {
+            bound = t.graph->texture(d, sampler.c_str(), buf);
+            if (!bound)
+                *err = "the shader has no sampler " + sampler;
         }
+        if (!bound)
+            return false;
         t.dirty = true;
     }
     e.binds[key] = asset;

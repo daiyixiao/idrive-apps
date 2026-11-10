@@ -177,6 +177,7 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("shape_arch", "0");
     cfg.define("shape_mask", "");
     cfg.define("shape_mask_size", "");
+    cfg.define("fit", "stretch");
     cfg.define("scale_pct", "100");
     cfg.define("offset_x", "0");
     cfg.define("offset_y", "0");
@@ -284,6 +285,13 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             return false;
         }
     }
+    const std::string fit = lower(cfg.str("fit"));
+    if (fit == "cover")
+        p.fit = 1;
+    else if (fit != "stretch") {
+        *err = "fit must be stretch or cover";
+        return false;
+    }
     if (!whole(cfg.str("scale_pct"), 50, 300, &v)) {
         *err = "scale_pct must be a whole number from 50 to 300";
         return false;
@@ -346,6 +354,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
     p.keep_aspect = settings_.keep_aspect;
     p.transparent = settings_.transparent;
     p.daynight = profile_.daynight_mode;
+    p.fit = profile_.fit;
 
     if (mode == FullViewMode::Stock) {
         p.target = "map";

@@ -207,19 +207,29 @@ int main()
 
     FullViewEngine g08;
     check(g08.load_profile(source_root() + "vehicles/G08.conf", &err), "loads the G08 profile: " + err);
-    check(g08.profile().shape.set() && g08.profile().shape.top_rx == 272 &&
-              g08.profile().shape.top_ry == 272 && g08.profile().shape.bottom_rx == 272 &&
-              g08.profile().shape.bottom_ry == 272 && g08.profile().shape.arch == 40,
-          "G08 carries the dome: rx = ry = half height - arch");
+    check(g08.profile().shape.set() && g08.profile().shape.top_rx == 220 &&
+              g08.profile().shape.top_ry == 220 && g08.profile().shape.bottom_rx == 220 &&
+              g08.profile().shape.bottom_ry == 220 && g08.profile().shape.arch == 40,
+          "G08 carries the fallback dome: rx = ry = half height - arch");
     check(g08.set_mode("panel-safe", &err), "G08 panel-safe parses");
     const FullViewPlan g08_safe = g08.plan(1920, 720, 1088, 480);
-    rect_is(g08_safe.rect, 160, 38, 1588, 624, "G08 panel-safe starts at its own map area");
+    rect_is(g08_safe.rect, 217, 87, 1504, 520, "G08 panel-safe starts at its own map area");
+    check(g08.profile().fit == 1, "G08 asks for a centre crop, not a stretched frame");
+    check(g08_safe.fit == 1, "the G08 plan carries fit=cover to the map layer");
     check(g08.set_scale_pct(120, &err), "G08 panel-safe 120 % parses");
-    rect_is(g08.plan(1920, 720, 1088, 480).rect, 160, 38, 1588, 624,
+    rect_is(g08.plan(1920, 720, 1088, 480).rect, 217, 87, 1504, 520,
             "G08 keeps its measured size whatever the scale");
     check(g08.set_scale_pct(100, &err) && g08.set_offset(20, 10, &err), "G08 scale and position reset");
-    rect_is(g08.plan(1920, 720, 1088, 480).rect, 180, 48, 1588, 624,
+    rect_is(g08.plan(1920, 720, 1088, 480).rect, 237, 97, 1504, 520,
             "G08 position moves the map inside the safe ring");
+    /* The bitmap silhouette: relative to the profile's own directory, and its
+     * pixel size has to travel with it -- map_feed.cpp stretches the mask over
+     * the quad, so a size that does not match the rect feathered the edge onto
+     * the wrong pixels on 2026-11-10. */
+    check(g08.profile().shape_mask == source_root() + "vehicles/masks/G08-mask-1504x520.r8",
+          "G08 resolves shape_mask beside the profile: " + g08.profile().shape_mask);
+    check(g08.profile().shape_mask_w == 1504 && g08.profile().shape_mask_h == 520,
+          "G08 carries the mask's own 1504x520 size");
     check(g08.set_mode("panel-full", &err), "G08 panel-full parses");
     /* The G08's allowed area IS the panel's quad now, so panel-full and
      * panel-safe land on the same rect: panel-full can only grow past it on a
