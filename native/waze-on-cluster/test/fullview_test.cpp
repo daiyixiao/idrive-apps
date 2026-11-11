@@ -121,11 +121,31 @@ int main()
     rect_is(verified.plan(1920, 720, 1088, 480).rect, 436, 130, 1088, 480,
             "stretched panel-safe still keeps the measured rect");
 
-    FullViewEngine unverified;
-    check(unverified.load_profile(source_root() + "vehicles/G20.conf", &err), "loads the G20 profile: " + err);
-    check(unverified.set_mode("auto", &err), "auto parses for G20");
-    check(unverified.resolved_mode() == FullViewMode::Stock && unverified.target_name() == "map",
-          "auto keeps a non-verified profile on the stock target");
+    /* Auto gate: testing and verified use the panel; unverified and blocked
+     * still fall back to the stock map target. */
+    FullViewEngine testing_car;
+    check(testing_car.load_profile(source_root() + "vehicles/G20.conf", &err), "loads the G20 profile: " + err);
+    check(testing_car.profile().compatibility == "testing", "G20 is a testing profile");
+    check(testing_car.set_mode("auto", &err), "auto parses for G20");
+    check(testing_car.resolved_mode() == FullViewMode::PanelSafe && testing_car.target_name() == "panel",
+          "auto enables the panel for a testing profile");
+    rect_is(testing_car.plan(1920, 720, 1088, 480).rect, 217, 87, 1504, 520,
+            "G20 auto uses the shared G08 panel quad");
+
+    FullViewEngine unverified_car;
+    check(unverified_car.load_profile(source_root() + "vehicles/i20.conf", &err), "loads the i20 profile: " + err);
+    check(unverified_car.set_mode("auto", &err), "auto parses for i20");
+    check(unverified_car.resolved_mode() == FullViewMode::Stock && unverified_car.target_name() == "map",
+          "auto keeps an unverified profile on the stock target");
+
+    const std::string blocked_path = source_root() + "build/host/fullview-blocked-vehicle.conf";
+    std::ofstream blocked_conf(blocked_path);
+    blocked_conf << "car_code = BLOCKED\ncompatibility = blocked\n";
+    blocked_conf.close();
+    FullViewEngine blocked_car;
+    check(blocked_car.load_profile(blocked_path, &err), "loads a blocked profile: " + err);
+    check(blocked_car.set_mode("auto", &err) && blocked_car.resolved_mode() == FullViewMode::Stock,
+          "auto keeps a blocked profile on the stock target too");
 
     FullViewEngine invalid;
     check(!invalid.set_mode("giant", &err), "unknown mode is refused");

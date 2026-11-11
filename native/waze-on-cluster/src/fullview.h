@@ -22,7 +22,8 @@
  *              corners rounded to follow it. Without a safe_rect in the
  *              profile it falls back to the old experimental edge-to-edge
  *              stretch, which covers the gauges.
- *   auto       panel-safe only for a profile marked verified; stock otherwise.
+ *   auto       panel-safe for a profile marked verified or testing (in-car
+ *              trial); stock for unverified and blocked profiles.
  *
  * A vehicle profile is a key = value file (see vehicles/ profiles). Its crop is
  * handed to the existing src_crop machinery; its map and safe rectangles,

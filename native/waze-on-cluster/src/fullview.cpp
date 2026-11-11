@@ -330,7 +330,14 @@ FullViewMode FullViewEngine::resolved_mode() const
 {
     if (settings_.mode != FullViewMode::Auto)
         return settings_.mode;
-    return profile_.compatibility == "verified" ? FullViewMode::PanelSafe : FullViewMode::Stock;
+    /* Auto enables the full panel only for profiles the fleet has accepted
+     * for use: "verified" (real-car sign-off) and "testing" (in-car trial,
+     * the state the calibrated G08 profile ships in). A profile that is
+     * still "unverified" or explicitly "blocked" keeps the stock map target,
+     * so dropping a new vehicle config onto a car cannot turn the panel on
+     * by accident. An explicitly chosen mode bypasses this gate entirely. */
+    const std::string &c = profile_.compatibility;
+    return (c == "verified" || c == "testing") ? FullViewMode::PanelSafe : FullViewMode::Stock;
 }
 
 std::string FullViewEngine::mode_name() const { return fullview_mode_name(settings_.mode); }
@@ -410,7 +417,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         return p;
     }
 
-    /* panel-safe, also auto's answer for a verified profile. */
+    /* panel-safe, also auto's answer for a verified or testing profile. */
     p.target = "panel";
     MapRect allowed = profile_.safe_area;
     if (!allowed.set()) {

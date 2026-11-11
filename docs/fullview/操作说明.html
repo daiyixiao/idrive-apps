@@ -247,7 +247,7 @@ fullview_dir = /var/opt/waze-on-cluster/vehicles</pre>
     <tr><td><b>Centre fill</b>（center）</td><td>中央地图槽（iDrive 8 为中央内容区）</td><td><strong>参考效果模式</strong>：地图铺满中央画布；未配置裁切时，自动从画面中切出与画布同形的中央切片（依据 Profile 的 <code>map_canvas</code>，iDrive 8 为 874×749），不拉伸变形，仪表弧线自然环绕地图</td><td><span class="badge b-ok">低·依赖 map_canvas 与实车一致</span></td></tr>
     <tr><td><b>Full panel</b>（panel-safe）</td><td>0x203</td><td>全仪表板槽，地图按 Profile 的 <code>map_rect</code> 显示并受 <code>safe_rect</code> 约束；图层按 <code>shape_top</code> / <code>shape_bottom</code> 的椭圆弧裁成仪表造型（中央鼓、两端收），外圈留给刻度</td><td><span class="badge b-warn">中·依赖 safe_rect 准确性</span></td></tr>
     <tr><td><b>Full panel (experimental)</b>（panel-full）</td><td>0x203</td><td>放大到 <code>safe_rect</code> 允许的最大同形区域（保持画面比例），使用同一套轮廓遮罩；<strong>未配置 safe_rect 的 Profile 才退回旧的整屏拉伸</strong>（会盖住仪表）</td><td><span class="badge b-bad">高·实验性</span></td></tr>
-    <tr><td><b>Automatic</b>（auto）</td><td>自动</td><td>Profile 标记 <code>verified</code> 时等同 panel-safe，否则回落 stock</td><td><span class="badge b-ok">无</span></td></tr>
+    <tr><td><b>Automatic</b>（auto）</td><td>自动</td><td>Profile 标记 <code>verified</code> 或 <code>testing</code> 时等同 panel-safe；<code>unverified</code> / <code>blocked</code> 回落 stock。显式选择的模式不受此限制</td><td><span class="badge b-warn">中·testing 车型未经实车签字</span></td></tr>
   </table>
   <div class="callout"><b>兼容性行为</b>直接发送 <code>start map</code> / <code>start panel</code> 命令会关闭 FullView，保留原项目手工切换 target 的能力；显式配置的 <code>map_rect</code> / <code>src_crop</code> 优先级高于 FullView 的计算结果。</div>
   <div class="callout warn"><b>昼夜模式</b>当前仅支持自动：昼/夜画面由 CarPlay/Waze 手机端决定，系统不做强制转换。</div>
@@ -316,7 +316,7 @@ fullview_offset_y = 60</pre>
   <ul>
     <li>确认模式不是 Off，且状态行显示的模式与预期一致。</li>
     <li>确认已安装车型配置（<code>fullview-profile.sh status</code>）且渲染端已重启。</li>
-    <li>auto 模式在 <code>unverified</code> 车型上回落 stock——这是设计行为。</li>
+    <li>auto 模式在 <code>unverified</code> / <code>blocked</code> 车型上回落 stock；<code>testing</code> 与 <code>verified</code> 会启用 panel-safe——这是设计行为。</li>
   </ul>
   <h3>HUD 不显示了？</h3>
   <ul>
