@@ -896,11 +896,12 @@ static void limits()
 }
 
 /* The default video budget: a panel map, the same map on the HUD, and the
- * road band the panel map draws on the black bezel below its own quad are
- * three video layers at once on a car that shows the map on both displays
- * (the rectangles below are the shipped G08 ones). A fourth is refused on
- * the count while the service's byte budget still has room, so the refusal
- * names the video layers and not the memory. */
+ * three road bands a FullView profile can draw on the black bezel around its
+ * quad are five video layers at once on a car that shows the map on both
+ * displays (the rectangles are the shipped G08 ones and the two a profile
+ * adds beside them). A sixth is refused on the count while the service's
+ * byte budget still has room, so the refusal names the video layers and not
+ * the memory. */
 static void video_budget()
 {
     Rig r;
@@ -908,14 +909,22 @@ static void video_budget()
     VideoParams strip;
     strip.h = 80;               /* the band's own atlas: a sixth of a map's */
     strip.pan_blocks = false;
+    VideoParams top_strip = strip, side_strip = strip;
+    top_strip.h = 52;
+    side_strip.h = 40;
     const uint32_t panel = r.comp->add_video(1, r.panel, params(Klass::Content, R(217, 87, 1504, 520)),
                                              VideoParams(), r.now, &err);
     const uint32_t hud = r.comp->add_video(2, r.hud, params(Klass::Content, R(0, 0, 800, 480)), VideoParams(),
                                            r.now, &err);
-    const uint32_t band = r.comp->add_video(1, r.panel, params(Klass::Overlay, R(400, 615, 1120, 82)), strip,
-                                            r.now, &err);
-    ok("a panel map, the same map on the HUD and the road band are taken", panel && hud && band);
-    ok("a fourth video layer is refused: too many video layers",
+    const uint32_t below = r.comp->add_video(1, r.panel, params(Klass::Overlay, R(400, 615, 1120, 82)), strip,
+                                             r.now, &err);
+    const uint32_t above = r.comp->add_video(1, r.panel, params(Klass::Overlay, R(400, 20, 1120, 52)), top_strip,
+                                             r.now, &err);
+    const uint32_t aside = r.comp->add_video(1, r.panel, params(Klass::Overlay, R(60, 660, 300, 40)), side_strip,
+                                             r.now, &err);
+    ok("a panel map, the same map on the HUD and the three road bands are taken",
+       panel && hud && below && above && aside);
+    ok("a sixth video layer is refused: too many video layers",
        !r.comp->add_video(4, r.map, params(Klass::Content, R(0, 0, W, H)), VideoParams(), r.now, &err) &&
            err == "too many video layers");
     r.comp->remove(2, hud);

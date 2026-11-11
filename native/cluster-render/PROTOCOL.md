@@ -53,13 +53,14 @@ A client has at most 64 layers and all clients together 96 (past either, a
 layer is refused with `too many layers`); a client has at most 16 assets,
 all clients together 32 (past either: `too many assets`).
 
-Video layers are capped of their own accord: all clients together at most 3,
+Video layers are capped of their own accord: all clients together at most 5,
 past that refused with `too many video layers`. Each holds its own atlases at
-its frame's size, so the count binds before the byte budget does. The three
-are the panel map, the same map on the HUD, and the road band the panel map
-draws on its bezel — what [waze-on-cluster](../waze-on-cluster) asks for on a
-car that shows the map on both displays, so a fourth claimant waits for one of
-them to go away rather than taking the place.
+its frame's size, so the count binds before the byte budget does. The five are
+the panel map, the same map on the HUD, and up to three road bands — the
+strips of the phone's frame [waze-on-cluster](../waze-on-cluster) draws on the
+black bezel around the panel quad, each at most 160 rows of the frame, so
+together they cost a third of what the two maps do. A sixth claimant waits for
+one of them to go away rather than taking the place.
 
 Layer fields (all optional):
 

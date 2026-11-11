@@ -96,13 +96,15 @@ struct CompositorLimits {
      * reported to restart the KOMBI. */
     uint32_t layers = 96;               /* across all clients */
     uint32_t per_client = 64;
-    /* Three, not two: a full screen map on the panel, the same map on the
-     * HUD, and the road band the panel map draws on the black bezel below
-     * its own quad are three video layers at once on a car that shows the
-     * map on both displays. The band's atlas is the frame's bottom rows
-     * (1088x120 against a map's 1088x720), a sixth of a full map's, and the
-     * three together stay well inside the byte budget. */
-    uint32_t videos = 3;                /* video layers: four atlases each, plus packing */
+    /* Five: the panel's map, the same map on the HUD, and up to three road
+     * bands -- the strips of the phone's frame a FullView profile draws on
+     * the black bezel beside the quad (waze-on-cluster's kMaxRoadBands, which
+     * is why this is not a rounder number). A band is at most 160 rows of an
+     * 1088x480 frame, so its four atlases cost 1.0 MB against a map's 3.0:
+     * two maps and three bands are 9.4 MB, inside the byte budget below with
+     * room for the masks and the rest of the clients. A sixth claimant waits
+     * for a place rather than pushing the budget to a run-time refusal. */
+    uint32_t videos = 5;                /* video layers: four atlases each, plus packing */
     uint64_t pixel_bytes = 16u << 20;   /* CPU copies of all images, videos, assets and meshes */
     uint32_t assets = 32;               /* across all clients */
     uint32_t assets_per_client = 16;

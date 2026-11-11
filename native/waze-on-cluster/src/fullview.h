@@ -64,17 +64,48 @@ struct ClusterShape {
     bool set() const { return top_rx || top_ry || bottom_rx || bottom_ry; }
 };
 
-/* A strip of the phone's frame, drawn on the panel's black bezel below the
- * map quad. `fit = cover` centre-crops the frame's bottom rows away; this
- * puts the road / ETA information they carry back on the screen. src_* are
- * source-frame rows (both even), x/y/w/h panel pixels, fps caps its refresh.
- * It is a second video layer on the same target, fed a cut-down atlas. */
+/* How many strips the frame's information rows can be cut into, each with
+ * its own rows, its own place on the panel and its own refresh cap: the
+ * bottom rows are Waze's remaining time and distance, the top ones its status
+ * bar -- the road the car is on, with the speed limit beside it. What is
+ * where is the phone's layout, read off the shipped pictures, and a car's
+ * photo is what settles it. Every strip is a video layer of its own, so this
+ * is where the renderer's video budget is decided -- see kMaxBandRows. */
+const unsigned kMaxRoadBands = 3;
+
+/* A band at most this many source rows tall. The renderer copies four
+ * atlases per video layer: with the two maps (1088x480 -> 783360 B each) and
+ * three bands of 160 rows (1088x160 -> 261120 B each) that is 9.4 MB of the
+ * 16 MB the CPU copies are budgeted, so five video layers always fit. A
+ * taller band would make the arithmetic a run-time refusal instead. */
+const unsigned kMaxBandRows = 160;
+
+/* A strip of the phone's frame, drawn on the panel's black bezel beside the
+ * map quad. `fit = cover` centre-crops the frame's top and bottom rows away;
+ * this puts the road / ETA / position information they carry back on the
+ * screen. src_* are source-frame rows (both even), x/y/w/h panel pixels,
+ * fps caps its refresh. It is a video layer of its own on the same target,
+ * fed a cut-down atlas: no second decode, no second full-frame upload. */
 struct RoadBand {
     bool enabled = false;
     uint32_t src_y = 0, src_h = 0;
     int x = 0, y = 0;
     uint32_t w = 0, h = 0;
     unsigned fps = 5;
+};
+
+/* The bands, in fixed slots: v[0] is a profile's `band`, v[1] its `band2`,
+ * v[2] its `band3`. An off slot keeps its neighbours' numbers, so a log line
+ * about band 2 is about the profile's band2_ keys. */
+struct RoadBands {
+    RoadBand v[kMaxRoadBands];
+    unsigned on() const
+    {
+        unsigned n = 0;
+        for (unsigned i = 0; i < kMaxRoadBands; i++)
+            n += v[i].enabled;
+        return n;
+    }
 };
 
 struct FullViewProfile {
@@ -106,7 +137,7 @@ struct FullViewProfile {
         frame, so the picture keeps its own aspect without moving the quad,
         the silhouette mask or its feather. */
     std::string compatibility = "unverified";   /* unverified/testing/verified/blocked */
-    RoadBand band;              /* the phone frame's info strip on the bezel */
+    RoadBands bands;            /* the phone frame's info strips on the bezel */
 };
 
 struct FullViewPlan {
@@ -124,7 +155,7 @@ struct FullViewPlan {
     uint32_t shape_mask_w = 0, shape_mask_h = 0;
     std::string daynight = "auto";
     uint32_t fit = 0;                   /* 0 stretch, 1 centre crop (cover) */
-    RoadBand band;                       /* the phone frame's info strip on the bezel */
+    RoadBands bands;                   /* the phone frame's info strips on the bezel */
     std::string warning;
 };
 

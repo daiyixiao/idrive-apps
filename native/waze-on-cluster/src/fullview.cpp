@@ -47,6 +47,13 @@ bool boolean(const std::string &text, bool *out)
     return false;
 }
 
+/* A band slot's key: slot 0 is the bare `band`, the rest are band2_ and
+ * band3_, so a profile's numbers and the log's stay the same thing. */
+std::string band_key(unsigned slot, const char *suffix = "")
+{
+    return "band" + (slot ? std::to_string(slot + 1) : std::string()) + suffix;
+}
+
 MapRect centred(const MapRect &box, uint32_t w, uint32_t h)
 {
     MapRect r;
@@ -185,11 +192,13 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("transparent", "1");
     cfg.define("daynight", "auto");
     cfg.define("compatibility", "unverified");
-    cfg.define("band", "0");
-    cfg.define("band_src_y", "0");
-    cfg.define("band_src_h", "0");
-    cfg.define("band_rect", "");
-    cfg.define("band_fps", "5");
+    for (unsigned i = 0; i < kMaxRoadBands; i++) {
+        cfg.define(band_key(i).c_str(), "0");
+        cfg.define(band_key(i, "_src_y").c_str(), "0");
+        cfg.define(band_key(i, "_src_h").c_str(), "0");
+        cfg.define(band_key(i, "_rect").c_str(), "");
+        cfg.define(band_key(i, "_fps").c_str(), "5");
+    }
     if (!cfg.load(path, err))
         return false;
 
@@ -323,55 +332,62 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         return false;
     }
     settings_.transparent = b;
-    /* The road band: a strip of the phone's frame drawn on the black bezel
-     * below the panel quad. Off by default, so every other profile keeps its
+    /* The road bands: strips of the phone's frame drawn on the black bezel
+     * beside the panel quad. Off by default, so every other profile keeps its
      * old behaviour. Both row numbers must be even: the atlas keeps U and V
-     * in half-height planes. */
-    if (!boolean(cfg.str("band"), &b)) {
-        *err = "band must be 0 or 1";
-        return false;
-    }
-    p.band.enabled = b;
-    if (p.band.enabled) {
-        if (!whole(cfg.str("band_src_y"), 0, 4000, &v)) {
-            *err = "band_src_y must be a whole number from 0 to 4000";
+     * in half-height planes. A slot that stays off costs nothing, so a
+     * profile can use band3 without band2. */
+    for (unsigned i = 0; i < kMaxRoadBands; i++) {
+        RoadBand &band = p.bands.v[i];
+        const std::string name = band_key(i);
+        if (!boolean(cfg.str(name.c_str()), &b)) {
+            *err = name + " must be 0 or 1";
             return false;
         }
-        p.band.src_y = (uint32_t)v;
-        if (!whole(cfg.str("band_src_h"), 2, 720, &v)) {
-            *err = "band_src_h must be a whole number from 2 to 720";
+        band.enabled = b;
+        if (!b)
+            continue;
+        long y = 0, h = 0, fps = 0;
+        if (!whole(cfg.str(band_key(i, "_src_y").c_str()), 0, 4000, &y)) {
+            *err = name + "_src_y must be a whole number from 0 to 4000";
             return false;
         }
-        p.band.src_h = (uint32_t)v;
-        if (((p.band.src_y | p.band.src_h) & 1) != 0) {
-            *err = "band_src_y and band_src_h must both be even";
+        if (!whole(cfg.str(band_key(i, "_src_h").c_str()), 2, (long)kMaxBandRows, &h)) {
+            *err = name + "_src_h must be a whole number from 2 to " + std::to_string(kMaxBandRows);
+            return false;
+        }
+        band.src_y = (uint32_t)y;
+        band.src_h = (uint32_t)h;
+        if (((band.src_y | band.src_h) & 1) != 0) {
+            *err = name + "_src_y and " + name + "_src_h must both be even";
             return false;
         }
         MapRect br;
-        const char *why = parse_map_rect(cfg.str("band_rect"), &br);
+        const std::string rect_key = band_key(i, "_rect");
+        const char *why = parse_map_rect(cfg.str(rect_key.c_str()), &br);
         if (why) {
-            *err = std::string("band_rect: ") + why;
+            *err = rect_key + ": " + why;
             return false;
         }
         if (!br.w || !br.h) {
-            *err = "band_rect must be X,Y,W,H when band is on";
+            *err = rect_key + " must be X,Y,W,H when " + name + " is on";
             return false;
         }
         /* parse_map_rect holds W and H; a place this far outside any target
          * is a typo, and the band would be refused at run time. */
         if (br.x > 4096 || br.y > 4096) {
-            *err = "band_rect must start within 0..4096";
+            *err = rect_key + " must start within 0..4096";
             return false;
         }
-        p.band.x = (int)br.x;
-        p.band.y = (int)br.y;
-        p.band.w = br.w;
-        p.band.h = br.h;
-        if (!whole(cfg.str("band_fps"), 1, 30, &v)) {
-            *err = "band_fps must be a whole number from 1 to 30";
+        band.x = (int)br.x;
+        band.y = (int)br.y;
+        band.w = br.w;
+        band.h = br.h;
+        if (!whole(cfg.str(band_key(i, "_fps").c_str()), 1, 30, &fps)) {
+            *err = name + "_fps must be a whole number from 1 to 30";
             return false;
         }
-        p.band.fps = (unsigned)v;
+        band.fps = (unsigned)fps;
     }
     profile_ = p;
     return true;
@@ -413,13 +429,16 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
     p.transparent = settings_.transparent;
     p.daynight = profile_.daynight_mode;
     p.fit = profile_.fit;
-    p.band = profile_.band;
-    /* The band's rows are the phone frame's. A profile whose rows run past
-     * the frame it gets draws nothing there, and the cut would read past the
-     * atlas: turn it off here, where MapFeed's own line says the band was
+    p.bands = profile_.bands;
+    /* A band's rows are the phone frame's. A profile whose rows run past the
+     * frame it gets draws nothing there, and the cut would read past the
+     * atlas: turn that band off here, where MapFeed's own line says it was
      * left out and why, instead of failing every frame at run time. */
-    if (p.band.enabled && tex_h && (uint64_t)p.band.src_y + p.band.src_h > tex_h)
-        p.band.enabled = false;
+    for (unsigned i = 0; i < kMaxRoadBands; i++) {
+        RoadBand &band = p.bands.v[i];
+        if (band.enabled && tex_h && (uint64_t)band.src_y + band.src_h > tex_h)
+            band.enabled = false;
+    }
 
     if (mode == FullViewMode::Stock) {
         p.target = "map";

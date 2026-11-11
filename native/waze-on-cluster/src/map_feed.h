@@ -233,16 +233,21 @@ private:
     void make_mask(const crk::QuadRect &q, const FullViewPlan &fv);
     /* The mask follows the map's place, size and visibility. */
     void sync_mask();
-    /* The band layer visible only when it is wanted and has a picture: a
-     * layer made visible before its first frame is a black strip on the
-     * bezel, which reads as the band being broken. */
-    void show_band(bool want);
-    /* The band's video layer, asked for with the map's and again on poll()
-     * while it is missing: the renderer takes three video layers in all (the
-     * panel map, the same map on the HUD, this), so a fourth claimant refuses
-     * it until a place frees. The service answers asynchronously, so a
-     * refusal clears band_layer_ in on_error rather than here. */
-    void make_band();
+    /* The band's video layer. The renderer takes five video layers in all --
+     * the panel map, the same map on the HUD and kMaxRoadBands strips -- so a
+     * sixth claimant, or a map layer not yet released, refuses it until a
+     * place frees. The service answers asynchronously, so a refusal clears the
+     * slot's layer in on_error rather than here. */
+    void make_band(unsigned i);
+    /* The strip visible only when it is wanted and has a picture: a layer
+     * made visible before its first frame is a black strip on the bezel,
+     * which reads as the band being broken. */
+    void show_band(unsigned i, bool want);
+    /* Every strip whose layer is missing and has asks left: a place frees
+     * when another video layer goes, so poll() asks again -- a few times,
+     * this far apart. A car that never has a place free should say so five
+     * times, not every three seconds for the rest of the drive. */
+    void ask_bands(int64_t now_ms);
     /* A layer that scales: the scaled frame to the renderer, and the newest
      * frame to the worker once the frame rate allows (offer and poll). */
     void send_pending(int64_t now_ms);
@@ -268,20 +273,32 @@ private:
     cr::LayerOptions mask_lo_;
     std::vector<uint8_t> mask_px_;   /* the mask, read once from the profile */
     std::string mask_key_;           /* the path and size mask_px_ was read for */
-    /* The road band on the bezel: a second video layer on this same
-     * connection, fed only the source rows cut out of the newest atlas.
-     * 0: none. It never holds a guide slot or contends for the target. */
-    uint32_t band_layer_ = 0;
-    cr::LayerOptions band_lo_;
-    RoadBand band_;
-    std::vector<uint8_t> band_atlas_;
-    int64_t band_last_ms_ = 0;
-    size_t band_want_ = 0;        /* the band layer's frame size, 0: unknown */
-    bool band_has_frame_ = false; /* the layer has had a picture on this connection */
-    bool band_refused_ = false;   /* a band frame was refused; said once, not 5 times a second */
-    int64_t band_try_ms_ = 0;     /* when the band's layer was last asked for */
-    unsigned band_tries_ = 0;     /* asks since the layer was last made, kBandTries at most */
-    uint32_t band_dropped_ = 0;   /* a refused band's ref, dropped: its echo is not an error */
+    /* One strip of the phone's frame on the bezel: its video layer on this
+     * same connection, fed only the source rows cut out of the newest atlas.
+     * A layer of 0 means it was never made, or the renderer refused it; it
+     * never holds a guide slot and never contends for the target. */
+    struct BandSlot {
+        RoadBand band;              /* the profile's geometry, or off */
+        uint32_t layer = 0;
+        cr::LayerOptions lo;
+        std::vector<uint8_t> atlas; /* the cut strip, sent whole */
+        size_t want = 0;            /* the layer's frame size, 0: unknown */
+        int64_t last_ms = 0;        /* when its last picture went */
+        bool has_frame = false;     /* it has had a picture on this connection */
+        bool refused = false;       /* a frame of its size was refused; said once */
+        int64_t try_ms = 0;         /* when its layer was last asked for */
+        unsigned tries = 0;         /* asks since it was last made, kBandTries at most */
+        uint32_t dropped = 0;       /* a refused layer's ref, dropped: its echo is not an error */
+        /* Back to nothing, but a refusal's ref stays: its echo can arrive
+         * after the map layer was rebuilt around it. */
+        void reset()
+        {
+            const uint32_t d = dropped;
+            *this = BandSlot();
+            dropped = d;
+        }
+    };
+    BandSlot bands_[kMaxRoadBands];
     /* The test picture (set_test_pattern): its own atlas, rebuilt each step,
      * and the id that makes the renderer take each one for a new picture. */
     bool test_on_ = false;

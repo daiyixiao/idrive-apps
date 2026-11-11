@@ -451,10 +451,15 @@ static void only_what_is_needed()
     ok("another target: repeats alone bring the picture", r.st().state == "showing" && r.st().target == "panel" && drawn);
 }
 
-/* The road band: the panel map's strip of the phone's bottom rows, drawn on
- * the black bezel below the map's own quad. It is a third video layer of
- * the renderer's three, so whether it is there depends on who else holds a
- * place -- and its refusal must never be read as the map's. */
+/* The road bands: strips of the phone's frame, each with its own rows, place
+ * and frame rate, drawn on the black bezel beside the panel map's quad. The
+ * map's cover crop cuts rows off both ends of the frame -- the road name and
+ * the arrival time at the bottom, the street the car is on at the top -- and a
+ * strip is how those rows come back. A strip shares the map's decode and costs
+ * only its own cut-down atlas, so the renderer takes five video places in all:
+ * the panel map, the same map on the HUD and three strips. Which of them are
+ * there depends on who else holds a place -- and a strip's refusal must never
+ * be read as the map's. */
 static void road_band()
 {
     Rig b(false, 6000, false, true, true);
@@ -465,12 +470,32 @@ static void road_band()
     FeedConfig bfc;
     bfc.socket = b.path;
     bfc.video.level_bits = 0;
-    /* A profile of the band's own: the shipped ones differ only in the
-     * silhouette around the map, and that would need their mask files. */
+    /* The three strips, each a place of its own: the frame's bottom rows on
+     * the bezel below the quad, its top rows above, and a narrow readout of
+     * the middle at the side. A profile of the bands' own: the shipped ones
+     * differ only in the silhouette around the map, and that would need their
+     * mask files. */
+    struct Strip {
+        int x, y;
+        uint32_t w, h, src_y, src_h;
+    };
+    const Strip strip[kMaxRoadBands] = {
+        {400, 615, 1120, 82, 400, 80},
+        {400, 20, 1120, 52, 0, 52},
+        {60, 660, 300, 40, 200, 40},
+    };
     const std::string conf = "/tmp/woc-band-" + std::to_string(getpid()) + ".conf";
     std::ofstream out(conf);
-    out << "car_code = BANDTEST\ncompatibility = verified\nband = 1\nband_src_y = 400\n"
-           "band_src_h = 80\nband_rect = 400,615,1120,82\nband_fps = 5\n";
+    out << "car_code = BANDTEST\ncompatibility = verified\n";
+    for (unsigned i = 0; i < kMaxRoadBands; i++) {
+        /* The profile's keys are band, band2, band3: the slot numbers the log
+         * lines use, so a strip's own rows can be read back from its own key. */
+        const std::string key = "band" + (i ? std::to_string(i + 1) : std::string());
+        const Strip &s = strip[i];
+        out << key << " = 1\n" << key << "_src_y = " << s.src_y << "\n" << key << "_src_h = " << s.src_h << "\n"
+            << key << "_rect = " << s.x << "," << s.y << "," << s.w << "," << s.h << "\n"
+            << key << "_fps = " << (5 - 2 * i) << "\n";
+    }
     out.close();
     std::string err;
     FullViewEngine fv;
@@ -487,9 +512,9 @@ static void road_band()
                 /* A moving map: each frame differs from the last, so a feed
                  * made by a mode switch gets a whole one and not a repeat of
                  * a picture it has never seen. The row it differs in is one
-                 * the band does not copy, so its picture stays the frame's
-                 * rows 400..479. */
-                bspare[(size_t)((b.now / 65) % 400) * 1088] ^= 0x80;
+                 * no strip copies (0..51, 200..239, 400..479 are theirs), so
+                 * every strip's picture stays the frame's own rows. */
+                bspare[(size_t)((b.now / 65) % 130 + 60) * 1088] ^= 0x80;
                 feeds.offer(&bspare, (uint64_t)b.now, b.now);
             }
             for (int round = 0; round < 400; round++) {
@@ -519,32 +544,35 @@ static void road_band()
             n += std::string(x->kind()) == "video";
         return n;
     };
-    const auto band_layer = [&]() -> const crs::Layer * {
+    const auto band_layer = [&](const Strip &s) -> const crs::Layer * {
         for (const crs::Layer *x : b.svc->compositor().layers())
-            if (std::string(x->kind()) == "video" && x->params.rect.x == 400 && x->params.rect.y == 615 &&
-                x->params.rect.w == 1120 && x->params.rect.h == 82)
+            if (std::string(x->kind()) == "video" && x->params.rect.x == s.x && x->params.rect.y == s.y &&
+                x->params.rect.w == s.w && x->params.rect.h == s.h)
                 return x;
         return nullptr;
     };
-    /* The band's quad, as the panel's scene shows it: hidden until its first
+    /* The strip's quad, as the panel's scene shows it: hidden until its first
      * picture, so a layer with no strip on it is a black band. */
-    auto band_shown = [&]() {
+    const auto band_shown = [&](const Strip &s) {
         crs::FakeGraph *g = b.gpu.graph("panel");
         if (!g)
             return false;
         for (const auto &kv : g->shown.quads)
-            if (kv.second.visible && kv.second.r.x == 400 && kv.second.r.y == 615 && kv.second.r.w == 1120 &&
-                kv.second.r.h == 82)
+            if (kv.second.visible && kv.second.r.x == s.x && kv.second.r.y == s.y && kv.second.r.w == s.w &&
+                kv.second.r.h == s.h)
                 return true;
         return false;
     };
     const std::vector<uint8_t> f1 = atlas(1);
-    /* The frame's rows 400..479 and their half-height chroma, as band_cut
-     * hands them over (map_feed.cpp): 1088x120 against the map's 1088x720. */
-    auto band_picture = [&]() {
+    /* The frame's rows and their half-height chroma, as band_cut hands them
+     * over (map_feed.cpp): 1088x120 for 80 rows against the map's 1088x720,
+     * with the chroma plane starting at the frame's height. */
+    const auto band_picture = [&](const Strip &s) {
         std::vector<uint8_t> want;
-        want.insert(want.end(), f1.begin() + (size_t)400 * 1088, f1.begin() + (size_t)480 * 1088);
-        want.insert(want.end(), f1.begin() + (size_t)680 * 1088, f1.begin() + (size_t)720 * 1088);
+        want.insert(want.end(), f1.begin() + (size_t)s.src_y * 1088,
+                    f1.begin() + (size_t)(s.src_y + s.src_h) * 1088);
+        const size_t chroma = 480 + s.src_y / 2;
+        want.insert(want.end(), f1.begin() + chroma * 1088, f1.begin() + (chroma + s.src_h / 2) * 1088);
         crs::FakeGraph *g = b.gpu.graph("panel");
         if (!g)
             return false;
@@ -553,57 +581,66 @@ static void road_band()
                 return true;
         return false;
     };
+    /* A strip that is there: its layer, its quad, and its own rows on it. */
+    const auto shown = [&](unsigned i) {
+        return band_layer(strip[i]) && band_shown(strip[i]) && band_picture(strip[i]);
+    };
 
     bpump(1500, &f1);
-    ok("band: the test profile loads, with its rows and rect read from it",
-       loaded && fv.plan(1920, 720, 1088, 480).band.enabled);
+    ok("bands: the test profile loads, with three strips and their rows and rects",
+       loaded && fv.plan(1920, 720, 1088, 480).bands.on() == kMaxRoadBands);
     if (!loaded) {
         ::unlink(conf.c_str());
         return;
     }
-    ok("band: the map on its own target: no band asked for, one layer",
-       feeds.status("decode").target == "map" && video_layers() == 1 && !band_layer());
+    ok("bands: the map on its own target: no strip asked for, one layer",
+       feeds.status("decode").target == "map" && video_layers() == 1 && !band_layer(strip[0]) &&
+           !band_layer(strip[1]) && !band_layer(strip[2]));
 
-    ok("band: the panel mode taken", feeds.set_fullview(fv, &err) && feeds.status("decode").target == "panel");
+    ok("bands: the panel mode taken", feeds.set_fullview(fv, &err) && feeds.status("decode").target == "panel");
     bpump(1500, &f1);
-    ok("band: the map and the band as two layers of the panel, both shown",
-       video_layers() == 2 && band_layer() && band_shown() && band_picture() &&
-           feeds.status("decode").state == "showing");
+    ok("bands: the map and its three strips, each with the rows of its own",
+       video_layers() == 4 && shown(0) && shown(1) && shown(2) && feeds.status("decode").state == "showing");
 
     feeds.set_hud(true);
     bpump(1500, &f1);
-    ok("band: the map on both displays, the band with them: the three places filled",
-       video_layers() == 3 && band_layer() && band_shown() && feeds.status("decode").hud_state == "showing");
+    ok("bands: the map on both displays with the strips: all five places filled",
+       video_layers() == 5 && shown(0) && shown(1) && shown(2) && feeds.status("decode").hud_state == "showing");
 
-    /* FullView off puts the map back on its own target and takes the band's
-     * layer with it: that is the moment to let another app hold a place, so
-     * the band's next ask is the fourth one and is refused. */
+    /* FullView off puts the map back on its own target and takes every
+     * strip's layer with it: that is the moment to let another app hold a
+     * place, so the last strip's ask is the sixth one and is refused. */
     feeds.set_fullview(FullViewEngine(), &err);
     bpump(1500, &f1);
-    ok("band: fullview off, its layer goes with the mode", !band_layer() && video_layers() == 2);
+    ok("bands: fullview off, their layers go with the mode",
+       video_layers() == 2 && !band_layer(strip[0]) && !band_layer(strip[1]) && !band_layer(strip[2]));
     FeedConfig efc;
     efc.socket = b.path;
     efc.video.level_bits = 0;
     extra.reset(new MapFeed(efc));
     extra->set_stream(true, false, Picture::Shown);
     bpump(1500, &f1);
-    ok("another app: its layer is the third place, still no band", video_layers() == 3 && !band_layer());
+    ok("another app: its layer is the third place, still no strip", video_layers() == 3 && !band_layer(strip[0]));
 
-    ok("band: the panel mode taken again, with another app holding a place",
+    ok("bands: the panel mode taken again, with another app holding a place",
        feeds.set_fullview(fv, &err) && feeds.status("decode").target == "panel");
     bpump(1500, &f1);
-    ok("band: the fourth ask refused: no band layer, no band quad", !band_layer() && !band_shown());
-    ok("band: the refusal is not the map's news -- the panel still shows, the HUD too",
-       video_layers() == 3 && feeds.status("decode").state == "showing" &&
+    /* The places go to those who asked first: the map, then the strips in the
+     * order their profile lists them, so the fifth place is the second
+     * strip's and the third is left without one. */
+    ok("bands: the sixth ask refused: no layer, no quad for the third strip, the other two shown",
+       video_layers() == 5 && !band_layer(strip[2]) && !band_shown(strip[2]) && shown(0) && shown(1));
+    ok("bands: the refusal is not the map's news -- the panel still shows, the HUD too",
+       feeds.status("decode").state == "showing" &&
            feeds.status("decode").hud_state == "showing" &&
            feeds.status("decode").reason.find("video layers") == std::string::npos);
 
-    /* The renderer's answer is asynchronous, so poll() asks again while the
-     * band is wanted and missing; the place frees with the other app. */
+    /* The renderer's answer is asynchronous, so poll() asks again while a
+     * strip is wanted and missing; the place frees with the other app. */
     extra.reset();
     bpump(3500, &f1);
-    ok("band: once a place frees, the asking on poll() takes it",
-       video_layers() == 3 && band_layer() && band_shown() && band_picture());
+    ok("bands: once a place frees, the asking on poll() takes it",
+       video_layers() == 5 && shown(0) && shown(1) && shown(2));
 
     ::unlink(conf.c_str());
 }

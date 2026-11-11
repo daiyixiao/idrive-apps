@@ -132,26 +132,130 @@ int main()
     rect_is(testing_car.plan(1920, 720, 1088, 480).rect, 217, 87, 1504, 520,
             "G20 auto uses the shared G08 panel quad");
 
-    /* The road band ships on all six iDrive 7 profiles with the same numbers:
-     * they share the panel geometry, and the strip comes from the phone's own
-     * 1088x480 frame, not from the car. */
+    /* The bottom strip ships on all six iDrive 7 profiles with the same
+     * numbers: they share the panel geometry, and the strip comes from the
+     * phone's own 1088x480 frame, not from the car. */
     for (const char *car : {"G05", "G08", "G20", "G28", "G30", "G38"}) {
         FullViewEngine banded;
         check(banded.load_profile(source_root() + "vehicles/" + car + ".conf", &err),
               std::string(car) + " loads with the road band: " + err);
         check(banded.set_mode("auto", &err), std::string(car) + " auto parses: " + err);
-        const RoadBand &band = banded.plan(1920, 720, 1088, 480).band;
+        const RoadBand &band = banded.plan(1920, 720, 1088, 480).bands.v[0];
         check(band.enabled && band.src_y == 400 && band.src_h == 80 && band.x == 400 && band.y == 615 &&
                   band.w == 1120 && band.h == 82 && band.fps == 5,
               std::string(car) + " ships the road band: rows 400..479 onto 400,615 1120x82 at 5 fps");
     }
+
+    /* The top strip is the one nobody has read yet: the phone's own status
+     * line lives there, and a rect or a row guessed wrong is a black band over
+     * the map. So it goes on the car that can be photographed, and the other
+     * five wait for what that one shows. */
+    FullViewEngine g08_bands;
+    check(g08_bands.load_profile(source_root() + "vehicles/G08.conf", &err), "G08 loads with its second band: " + err);
+    check(g08_bands.set_mode("auto", &err), "G08 auto parses with its second band");
+    const RoadBand &g08_top = g08_bands.plan(1920, 720, 1088, 480).bands.v[1];
+    check(g08_top.enabled && g08_top.src_y == 0 && g08_top.src_h == 72 && g08_top.x == 400 && g08_top.y == 12 &&
+                  g08_top.w == 1120 && g08_top.h == 72 && g08_top.fps == 2,
+          "G08 ships the frame's top rows 0..71 onto 400,12 1120x72 at 2 fps, above its quad at y=87");
+    check(!g08_bands.plan(1920, 720, 1088, 480).bands.v[2].enabled, "G08 leaves the third slot off");
+    for (const char *car : {"G05", "G20", "G28", "G30", "G38"}) {
+        FullViewEngine one_band;
+        check(one_band.load_profile(source_root() + "vehicles/" + car + ".conf", &err) &&
+                  one_band.set_mode("auto", &err),
+              std::string(car) + " loads for its band count: " + err);
+        check(!one_band.plan(1920, 720, 1088, 480).bands.v[1].enabled &&
+                  !one_band.plan(1920, 720, 1088, 480).bands.v[2].enabled,
+              std::string(car) + " keeps its keys ready and its extra strips off until G08 has read them");
+    }
+
+    /* Three strips, each with its own rows, its own place and its own
+     * refresh: what the phone's frame carries at the top and the bottom is
+     * the car's to point at, not the code's to guess. */
+    const std::string three_path = source_root() + "build/host/fullview-three-bands.conf";
+    std::ofstream three(three_path);
+    three << "car_code = THREE\ncompatibility = testing\n"
+             "band = 1\nband_src_y = 400\nband_src_h = 80\nband_rect = 400,615,1120,82\nband_fps = 5\n"
+             "band2 = 1\nband2_src_y = 0\nband2_src_h = 52\nband2_rect = 400,20,1120,52\nband2_fps = 2\n"
+             "band3 = 1\nband3_src_y = 200\nband3_src_h = 40\nband3_rect = 100,700,300,20\nband3_fps = 1\n";
+    three.close();
+    FullViewEngine three_load;
+    check(three_load.load_profile(three_path, &err), "a profile with three bands loads: " + err);
+    check(three_load.set_mode("panel-safe", &err), "panel-safe parses for three bands: " + err);
+    /* The plan is a value: its strips are read from the plan itself, so the
+     * pointer into bands.v cannot outlive it. */
+    const FullViewPlan three_plan = three_load.plan(1920, 720, 1088, 480);
+    const RoadBand *tb = three_plan.bands.v;
+    check(tb[0].enabled && tb[0].src_y == 400 && tb[0].y == 615 && tb[0].fps == 5,
+          "band keeps its own slot: rows 400.. at y 615, 5 fps");
+    check(tb[1].enabled && tb[1].src_y == 0 && tb[1].src_h == 52 && tb[1].x == 400 && tb[1].y == 20 &&
+                  tb[1].w == 1120 && tb[1].h == 52 && tb[1].fps == 2,
+          "band2 carries the frame's top rows to the strip above the quad, at its own rate");
+    check(tb[2].enabled && tb[2].src_y == 200 && tb[2].src_h == 40 && tb[2].x == 100 && tb[2].y == 700 &&
+                  tb[2].w == 300 && tb[2].h == 20 && tb[2].fps == 1,
+          "band3 is a third strip of its own, not a repeat of the other two");
+
+    /* A slot needs no earlier one: band off with band2 on is a profile with
+     * one strip, and the numbers in the keys stay the numbers in the log. */
+    const std::string gap_path = source_root() + "build/host/fullview-gap-band.conf";
+    std::ofstream gap(gap_path);
+    gap << "car_code = GAP\ncompatibility = testing\nband = 0\n"
+           "band2 = 1\nband2_src_y = 0\nband2_src_h = 52\nband2_rect = 400,20,1120,52\n";
+    gap.close();
+    FullViewEngine gap_load;
+    check(gap_load.load_profile(gap_path, &err), "a profile that starts at band2 loads: " + err);
+    check(gap_load.set_mode("panel-safe", &err), "panel-safe parses for it: " + err);
+    const FullViewPlan gap_plan = gap_load.plan(1920, 720, 1088, 480);
+    const RoadBand *gb = gap_plan.bands.v;
+    check(!gb[0].enabled && gb[1].enabled && gb[1].src_h == 52, "band2 alone leaves band off");
+
+    /* A band taller than the budget the renderer's five video layers are
+     * sized for is a typo, not a slow car: it is refused with its own key. */
+    const std::string tall_path = source_root() + "build/host/fullview-tall-band.conf";
+    std::ofstream tall(tall_path);
+    tall << "car_code = TALL\ncompatibility = testing\nband = 1\nband_src_y = 0\nband_src_h = 200\n"
+            "band_rect = 400,615,1120,82\n";
+    tall.close();
+    FullViewEngine tall_load;
+    check(!tall_load.load_profile(tall_path, &err) &&
+              err == "band_src_h must be a whole number from 2 to 160",
+          "a band of more than 160 rows is refused");
+    const std::string tall2_path = source_root() + "build/host/fullview-tall2-band.conf";
+    std::ofstream tall2(tall2_path);
+    tall2 << "car_code = TALL2\ncompatibility = testing\nband2 = 1\nband2_src_y = 0\nband2_src_h = 162\n"
+             "band2_rect = 400,20,1120,52\n";
+    tall2.close();
+    FullViewEngine tall2_load;
+    check(!tall2_load.load_profile(tall2_path, &err) &&
+              err == "band2_src_h must be a whole number from 2 to 160",
+          "and it names the band that asked for it");
+
+    /* The same guard on the other keys, so a typo in band3 is not read as a
+     * typo in band. */
+    const std::string odd2_path = source_root() + "build/host/fullview-odd2-band.conf";
+    std::ofstream odd2(odd2_path);
+    odd2 << "car_code = ODD2\ncompatibility = testing\nband3 = 1\nband3_src_y = 401\nband3_src_h = 80\n"
+            "band3_rect = 400,615,1120,82\n";
+    odd2.close();
+    FullViewEngine odd2_load;
+    check(!odd2_load.load_profile(odd2_path, &err) &&
+              err == "band3_src_y and band3_src_h must both be even",
+          "an odd row is refused by the band that has it");
+    const std::string fast3_path = source_root() + "build/host/fullview-fast3-band.conf";
+    std::ofstream fast3(fast3_path);
+    fast3 << "car_code = FAST3\ncompatibility = testing\nband3 = 1\nband3_src_y = 400\nband3_src_h = 80\n"
+              "band3_rect = 400,615,1120,82\nband3_fps = 60\n";
+    fast3.close();
+    FullViewEngine fast3_load;
+    check(!fast3_load.load_profile(fast3_path, &err) &&
+              err == "band3_fps must be a whole number from 1 to 30",
+          "and a refresh faster than the map is refused by its own band");
 
     FullViewEngine unverified_car;
     check(unverified_car.load_profile(source_root() + "vehicles/i20.conf", &err), "loads the i20 profile: " + err);
     check(unverified_car.set_mode("auto", &err), "auto parses for i20");
     check(unverified_car.resolved_mode() == FullViewMode::Stock && unverified_car.target_name() == "map",
           "auto keeps an unverified profile on the stock target");
-    check(!unverified_car.plan(1920, 720, 1088, 480).band.enabled,
+    check(!unverified_car.plan(1920, 720, 1088, 480).bands.v[0].enabled,
           "an iDrive 8 profile leaves the road band off");
 
     const std::string blocked_path = source_root() + "build/host/fullview-blocked-vehicle.conf";
@@ -212,19 +316,23 @@ int main()
           "a band faster than the map is refused");
 
     /* The rows are the phone frame's. A profile whose rows run past the
-     * frame it is given must leave the band off: cutting there reads past
-     * the atlas, and the layer would be refused on every frame. */
+     * frame it is given must leave that band off: cutting there reads past
+     * the atlas, and the layer would be refused on every frame. The other
+     * strips stay on -- one bad row set is not a reason to lose the rest. */
     const std::string past_band_path = source_root() + "build/host/fullview-past-band.conf";
     std::ofstream past_band(past_band_path);
     past_band << "car_code = PAST\ncompatibility = testing\nband = 1\nband_src_y = 400\nband_src_h = 100\n"
-                 "band_rect = 400,615,1120,82\n";
+                 "band_rect = 400,615,1120,82\n"
+                 "band2 = 1\nband2_src_y = 0\nband2_src_h = 52\nband2_rect = 400,20,1120,52\n";
     past_band.close();
     FullViewEngine past_band_load;
     check(past_band_load.load_profile(past_band_path, &err), "a band past a 480-row frame still loads: " + err);
     check(past_band_load.set_mode("panel-safe", &err), "panel-safe parses for the band rows: " + err);
-    check(!past_band_load.plan(1920, 720, 1088, 480).band.enabled,
-          "rows 400..499 of a 480-row frame leave the band off, not cut out of bounds");
-    check(past_band_load.plan(1920, 720, 1088, 600).band.enabled,
+    const FullViewPlan past_plan = past_band_load.plan(1920, 720, 1088, 480);
+    const RoadBand *past480 = past_plan.bands.v;
+    check(!past480[0].enabled && past480[1].enabled,
+          "rows 400..499 of a 480-row frame leave that band off, not cut out of bounds, and keep the other");
+    check(past_band_load.plan(1920, 720, 1088, 600).bands.v[0].enabled,
           "the same rows fit a 600-row frame, and the band stays on");
 
     /* A rect that starts this far out is a typo no target has. */
