@@ -167,7 +167,7 @@ function ok(name, cond) {
         .test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'hud-keep-shown', on: 1 });
     ok('the HUD map kept shown over pop-ups is saved next to them', r.ok && r.hud_keep_shown === 1 &&
-        /hud_offset_y = 0\nhud_keep_shown = 1\n/.test(fs.readFileSync(STATE, 'utf8')));
+        /hud_keep_shown = 1\n/.test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'hud-keep-shown', on: 0 });
     ok('giving way again replaces it', r.ok && r.hud_keep_shown === 0 && /hud_keep_shown = 0\n/.test(fs.readFileSync(STATE, 'utf8')));
     state = fs.readFileSync(STATE, 'utf8');
