@@ -125,7 +125,7 @@ int main()
     check(unverified.load_profile(source_root() + "vehicles/G20.conf", &err), "loads the G20 profile: " + err);
     check(unverified.set_mode("auto", &err), "auto parses for G20");
     check(unverified.resolved_mode() == FullViewMode::Stock && unverified.target_name() == "map",
-          "auto keeps an unverified profile on the stock target");
+          "auto keeps a non-verified profile on the stock target");
 
     FullViewEngine invalid;
     check(!invalid.set_mode("giant", &err), "unknown mode is refused");

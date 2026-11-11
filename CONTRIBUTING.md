@@ -51,7 +51,7 @@ with `"next"` in `"requires"` (an app's `release.json`, a tool's
 ```
 
 The release publishes both and writes the real version in. Keep a component
-that is already released at its number (`"cluster-render": "0.4.0"`).
+that is already released at its number (`"cluster-render": "2.0.0"`).
 
 ## New components
 

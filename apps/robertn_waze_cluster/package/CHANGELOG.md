@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 2.0.0
+
+Start of the 2.0 line. The app, waze-on-cluster and cluster-render all
+carry 2.0.0, so a self-hosted store release is never pulled back to a 0.x
+build from the default source. Every iDrive 7 profile (G05, G08, G20, G28,
+G30, G38) now shares the real-car calibrated G08 panel geometry: the
+1504x520 quad at 217,87, the feathered alpha silhouette and centre-crop
+fit. The silhouette mask ships with the tool, so a fresh install gets the
+shape without a manual copy. Profiles other than G08 still need a real-car
+check before the fleet marks them verified.
+
 ## 0.6.4
 
 Map settings per driver profile, after eroobeeroo's #41. Show on, the HUD
