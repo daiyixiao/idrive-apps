@@ -51,6 +51,7 @@ void MapFeeds::follow()
         hud_.reset(new MapFeed(fc));
         hud_->set_stream(live_, frozen_, picture_);
         hud_->changed(id_);
+        hud_->set_test_pattern(hud_test_);
         log_info("hud: on, at most %u frames a second", hud_fps_);
     }
     if (cluster_on_ != !!cluster_) {
@@ -196,14 +197,32 @@ void MapFeeds::poll(int64_t now_ms)
     feed_hud(now_ms);
 }
 
+void MapFeeds::set_hud_test(bool on)
+{
+    hud_test_ = on;
+    if (hud_)
+        hud_->set_test_pattern(on);
+    else if (on)
+        log_warn("hud: the test picture needs the HUD on (hud = 1)");
+}
+
 void MapFeeds::feed_hud(int64_t now_ms)
 {
+    /* The test picture is made here, not taken from the phone: it has to
+     * show while there is no stream at all. */
+    if (hud_test_) {
+        if (hud_)
+            hud_->pattern(now_ms);
+        return;
+    }
     if (cluster_ && hud_ && hud_->takes_frames() && hud_->wants_picture(now_ms) && cluster_->latest(&copy_))
         hud_->offer(&copy_, id_, now_ms);
 }
 
 int64_t MapFeeds::wake_in_ms(int64_t now_ms) const
 {
+    if (hud_test_ && hud_)
+        return hud_->wake_in_ms(now_ms);
     return hud_ ? hud_->wake_in_ms(now_ms) : -1;
 }
 
@@ -271,6 +290,7 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
     }
     s.hud_width_pct = base_.hud_width_pct;
     s.hud_keep_shown = base_.hud_keep_shown;
+    s.hud_test = hud_test_;
     s.hud_offset_x = hud_ ? hud_->hud_offset_x() : base_.hud_offset_x;
     s.hud_offset_y = hud_ ? hud_->hud_offset_y() : base_.hud_offset_y;
     return s;

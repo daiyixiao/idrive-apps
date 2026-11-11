@@ -130,6 +130,11 @@ int start(const cld::Config &cfg, char **)
                  t.follows.c_str());
 
     std::vector<pollfd> fds;
+    /* Whether RAMSES's console says anything at all is the difference between
+     * "the display never subscribed our scene" and "we cannot see". The
+     * status has the counts; the field log has to show them too, or a target
+     * that stays empty cannot be judged from the log alone. */
+    int64_t console_logged_ms = 0;
     for (;;) {
         fds.clear();
         fds.push_back(pollfd{sig_fd, POLLIN, 0});
@@ -142,6 +147,10 @@ int start(const cld::Config &cfg, char **)
         if (fds[0].revents & POLLIN)
             break;
         const int64_t now = cld::now_ms();
+        if (!console_logged_ms || now - console_logged_ms >= 300000) {
+            console_logged_ms = now;
+            log_info("ramses: console %s", console->counts_text(now).c_str());
+        }
         if (fds[1].revents & POLLIN)
             link.drain(&port, now);
         if (fds[2].revents & POLLIN)

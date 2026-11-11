@@ -17,6 +17,62 @@ const char *const MapFeed::kWaiting = "Waiting for the phone's map";
 
 namespace {
 
+/* How often the test picture takes its next step (the marching block). */
+const int64_t kPatternMs = 250;
+
+/* A test picture, YUV 4:2:0 in the atlas layout this client sends: Y w x h,
+ * then U and V side by side at w/2 x h/2 (crk/yuv_atlas.h). BT.601 limited
+ * range, eight vertical bars, and a white block a quarter of the width wide
+ * marching right along the middle third, one step per kPatternMs.
+ *
+ * It exists to answer one question on a target that stays empty: does the
+ * display draw our content at all? A HUD shows black as nothing, so a map
+ * that is merely too dark looks exactly like a target nothing reaches. */
+void make_pattern(uint32_t w, uint32_t h, unsigned step, std::vector<uint8_t> *atlas)
+{
+    if (w < 8 || h < 6 || (w & 1) || (h & 1)) {
+        atlas->clear();
+        return;
+    }
+    struct Bar {
+        uint8_t y, u, v;
+    };
+    static const Bar kBars[8] = {
+        {235, 128, 128},   /* white */
+        {210, 16, 146},    /* yellow */
+        {170, 166, 16},    /* cyan */
+        {145, 54, 34},     /* green */
+        {106, 202, 222},   /* magenta */
+        {81, 90, 240},     /* red */
+        {41, 240, 110},    /* blue */
+        {16, 128, 128},    /* black */
+    };
+    const uint32_t cw = w / 2, ch = h / 2;
+    atlas->assign((size_t)w * h + 2 * (size_t)cw * ch, 128);
+    uint8_t *yp = atlas->data();
+    uint8_t *up = yp + (size_t)w * h;
+    uint8_t *vp = up + (size_t)cw * ch;
+    /* the block: white, a quarter wide, the middle third tall, marching */
+    const uint32_t bw = w / 4, bh = h / 3;
+    const uint32_t bx0 = (uint32_t)((uint64_t)step * (w - bw) / 8) % (w - bw + 1);
+    const uint32_t by0 = h / 3;
+    for (uint32_t x = 0; x < w; x++) {
+        const Bar &b = kBars[(size_t)x * 8 / w];
+        const bool in_block = x >= bx0 && x < bx0 + bw;
+        for (uint32_t y = 0; y < h; y++) {
+            const bool block = in_block && y >= by0 && y < by0 + bh;
+            yp[(size_t)y * w + x] = block ? 235 : b.y;
+        }
+    }
+    for (uint32_t y = 0; y < ch; y++)
+        for (uint32_t x = 0; x < cw; x++) {
+            /* chroma column x covers luma columns 2x and 2x+1: the same bar */
+            const Bar &b = kBars[(size_t)x * 16 / w];
+            up[(size_t)y * cw + x] = b.u;
+            vp[(size_t)y * cw + x] = b.v;
+        }
+}
+
 /* The size of a target in the renderer's hello ("map:1088x480,panel:..."). */
 bool target_size(const std::string &targets, const std::string &name, uint32_t *w, uint32_t *h)
 {
@@ -253,6 +309,13 @@ void MapFeed::make_layer()
     log_info("render: map layer on %s (%ux%u), quad %ux%u at %u,%u, fit %s%s", cfg_.target.c_str(), tw, th,
              q.w, q.h, q.x, q.y, vo.fit == 1 ? "cover" : "stretch",
              scaling_ ? ", the frame scaled to it on the head unit" : "");
+    /* A layer made while the test picture is on is shown from the start:
+     * its pictures do not come from the phone. */
+    if (layer_ && test_on_) {
+        lo_.visible = true;
+        client_.set(layer_, lo_);
+        show_due_ = false;
+    }
     /* The stock silhouette, when the profile ships one. */
     if (layer_ && masked)
         make_mask(q, fv);
@@ -407,6 +470,52 @@ void MapFeed::set_hud_keep_shown(bool keep)
         client_.set(layer_, lo_);
         log_info("render: HUD map %s", keep ? "kept shown over BMW's pop-ups" : "gives way to BMW's pop-ups");
     }
+}
+
+void MapFeed::set_test_pattern(bool on)
+{
+    if (test_on_ == on)
+        return;
+    test_on_ = on;
+    pattern_ms_ = 0;
+    if (!layer_) {
+        log_info("render: %s test picture %s (no layer yet)", cfg_.target.c_str(), on ? "on" : "off");
+        return;
+    }
+    if (on) {
+        /* shown whatever the phone sends: the picture is ours, and a HUD
+         * that draws nothing has no stream to wait for */
+        show_due_ = false;
+        if (!lo_.visible) {
+            lo_.visible = true;
+            client_.set(layer_, lo_);
+            sync_mask();
+        }
+    } else {
+        show_due_ = false;
+        const bool visible = live_ && !frozen_ && picture_ == Picture::Shown;
+        if (lo_.visible != visible) {
+            lo_.visible = visible;
+            client_.set(layer_, lo_);
+            sync_mask();
+        }
+    }
+    log_info("render: %s test picture %s", cfg_.target.c_str(), on ? "on" : "off");
+}
+
+void MapFeed::pattern(int64_t now_ms)
+{
+    if (!test_on_ || !layer_ || !client_.connected())
+        return;
+    if (pattern_ms_ && now_ms - pattern_ms_ < kPatternMs)
+        return;
+    pattern_ms_ = now_ms;
+    make_pattern(cfg_.video.w, cfg_.video.h, (unsigned)(now_ms / kPatternMs), &pattern_atlas_);
+    if (pattern_atlas_.empty())
+        return;
+    /* offer() takes it as it takes a decoded frame: on a layer that scales
+     * (the HUD) it goes through the worker at the size the map is shown. */
+    offer(&pattern_atlas_, ++pattern_id_, now_ms);
 }
 
 void MapFeed::set_hud_width(unsigned pct)
@@ -594,6 +703,8 @@ bool MapFeed::disabled() const
 
 int64_t MapFeed::wake_in_ms(int64_t now_ms) const
 {
+    if (test_on_ && layer_)
+        return std::max<int64_t>(1, pattern_ms_ ? pattern_ms_ + kPatternMs - now_ms : 0);
     if (!scaling_ || !layer_)
         return -1;
     if (!worker_.idle())
@@ -635,6 +746,11 @@ void MapFeed::set_stream(bool live, bool frozen, Picture picture)
     live_ = live;
     frozen_ = frozen;
     picture_ = picture;
+    /* The test picture is the target's whether or not the phone sends one:
+     * the layer stays as set_test_pattern left it, and poll() keeps its
+     * pictures coming. */
+    if (test_on_)
+        return;
     const bool visible = live && !frozen && picture == Picture::Shown;
     if (band_layer_ && band_lo_.visible != visible) {
         band_lo_.visible = visible;

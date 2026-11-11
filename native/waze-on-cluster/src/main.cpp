@@ -111,7 +111,8 @@ std::string status_line(const FeedStatus &s)
            ",\"fullview_scale_pct\":" + std::to_string(s.fullview_scale_pct) +
            ",\"fullview_offset_x\":" + std::to_string(s.fullview_offset_x) +
            ",\"fullview_offset_y\":" + std::to_string(s.fullview_offset_y) +
-           ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") + "}";
+           ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") +
+           ",\"hud_test\":" + (s.hud_test ? "1" : "0") + "}";
 }
 
 class Server : public Control::Handler {
@@ -132,6 +133,7 @@ public:
         auto pct = msg.find("hud_width_pct");
         auto hx = msg.find("hud_x"), hy = msg.find("hud_y"), on = msg.find("on");
         auto hks = msg.find("hud_keep_shown");
+        auto htest = msg.find("hud_test");
         if (cmd == "start" && it != msg.end()) {
             log_info("start %s", it->second.c_str());
             if (!feeds_->set_target(it->second))
@@ -142,7 +144,7 @@ public:
         } else if (cmd == "cluster" && on != msg.end() && (on->second == "0" || on->second == "1")) {
             feeds_->set_cluster(on->second == "1");
         } else if (cmd == "hud" && (on != msg.end() || pct != msg.end() || hx != msg.end() || hy != msg.end() ||
-                                    hks != msg.end())) {
+                                    hks != msg.end() || htest != msg.end())) {
             if (on != msg.end()) {
                 if (on->second == "0" || on->second == "1")
                     feeds_->set_hud(on->second == "1");
@@ -175,6 +177,13 @@ public:
                     feeds_->set_hud_keep_shown(hks->second == "1");
                 else
                     log_warn("hud: hud_keep_shown must be 0 or 1, not %s", hks->second.c_str());
+            }
+            /* and a test picture there instead of the map */
+            if (htest != msg.end()) {
+                if (htest->second == "0" || htest->second == "1")
+                    feeds_->set_hud_test(htest->second == "1");
+                else
+                    log_warn("hud: hud_test must be 0 or 1, not %s", htest->second.c_str());
             }
         } else if (cmd == "fullview" &&
                    (msg.count("mode") || msg.count("scale_pct") || msg.count("offset_x") ||
@@ -335,7 +344,7 @@ int serve(Config cfg)
         {"cluster", 0, 1},          {"hud", 0, 1},                   {"hud_fps", 1, 30},
         {"hud_width_pct", 0, 100},  {"hud_offset_x", -800, 800},     {"hud_offset_y", -800, 800},
         {"hud_scale_down", 0, 1},   {"hud_round_corners", 0, 1},     {"hud_black_background", 0, 1},
-        {"hud_keep_shown", 0, 1},
+        {"hud_keep_shown", 0, 1},   {"hud_test", 0, 1},
         {"freeze_ms", 0, 600000},   {"freeze_min_fps", 1, 60},       {"alt_screen_port", 0, 65535},
         {"idle_ms", 1000, 600000},  {"blank_ms", 1000, 600000},
         {"alt_screen_uid", 0, 4294967294L}, {"gpu_copy", 0, 1}};
@@ -394,6 +403,8 @@ int serve(Config cfg)
     std::string err;
     VideoProducer producer(vc);
     MapFeeds feed(fc, cfg.num("cluster") == 1, cfg.num("hud") == 1, (unsigned)cfg.num("hud_fps"));
+    if (cfg.num("hud_test") == 1)
+        feed.set_hud_test(true);
     Server server(&feed, &guide);
     Control control(&server);
     server.set_control(&control);
@@ -641,6 +652,7 @@ void define_keys(Config *cfg)
     cfg->define("hud_offset_x", "0");
     cfg->define("hud_offset_y", "0");
     cfg->define("hud_keep_shown", "0");
+    cfg->define("hud_test", "0");
     cfg->define("hud_scale_down", "1");
     cfg->define("hud_round_corners", "1");
     cfg->define("hud_black_background", "1");

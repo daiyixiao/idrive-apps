@@ -115,6 +115,7 @@ struct FeedStatus {
     int fullview_scale_pct = 100;   /* 50-300, around the profile's map area */
     int fullview_offset_x = 0, fullview_offset_y = 0;   /* scene pixels */
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
+    bool hud_test = false;   /* a test picture on the HUD instead of the map */
 };
 
 /* Whether a status is worth a log line: its state, reason or target differs
@@ -164,6 +165,15 @@ public:
     /* The HUD map kept shown over the stock HMI's pop-ups or not
      * (FeedConfig::hud_keep_shown), at once. */
     void set_hud_keep_shown(bool keep);
+    /* A test picture on this target instead of the map: eight colour bars
+     * with a white block marching across the middle, shown whatever the
+     * phone sends (it needs no stream at all). A target that draws nothing
+     * at all is then told from one that draws the map too dimly to see --
+     * the question a HUD that stays empty leaves open. */
+    void set_test_pattern(bool on);
+    bool test_pattern() const { return test_on_; }
+    /* One test picture when the next step is due; nothing otherwise. */
+    void pattern(int64_t now_ms);
     /* A layer to take frames: made, and not disabled by cluster-render's
      * guard. */
     bool takes_frames() const { return layer_ && !disabled(); }
@@ -255,6 +265,12 @@ private:
     RoadBand band_;
     std::vector<uint8_t> band_atlas_;
     int64_t band_last_ms_ = 0;
+    /* The test picture (set_test_pattern): its own atlas, rebuilt each step,
+     * and the id that makes the renderer take each one for a new picture. */
+    bool test_on_ = false;
+    int64_t pattern_ms_ = 0;
+    uint64_t pattern_id_ = 0;
+    std::vector<uint8_t> pattern_atlas_;
     bool show_due_ = false;   /* visible once the frame waiting has gone */
     /* The newest frame, while held_new_; on a layer that scales, once there
      * is one, unless another feed or the worker has it. */
