@@ -19,6 +19,7 @@ tools/ are mirrored (build outputs and node_modules are not).
 """
 import argparse
 import io
+import json
 import os
 import posixpath
 import sys
@@ -136,16 +137,30 @@ def main():
     made = []
     for name in want:
         if name in APPS:
-            cmd = ("cd %s/apps/%s && node tools/build.js" % (a.dir, name))
+            # tools/build.js prints a JSON summary, not the artifact path; the
+            # source package's name is the app id and version in mgu-app.json.
+            app_dir = posixpath.join(a.dir, "apps", name)
+            with open(os.path.join(REPO, "apps", name, "mgu-app.json"),
+                      encoding="utf-8") as f:
+                app = json.load(f)
+            remote = posixpath.join(app_dir, "%s@%s.src.tgz"
+                                    % (app["id"], app["version"]))
+            cmd = "cd %s && node tools/build.js" % app_dir
         else:
+            remote = None
             cmd = ("cd %s && node release/tool_artifact.js native/%s --out /tmp/kit"
                    % (a.dir, name))
         rc, out = run(c, cmd)
         if rc != 0:
             print("!! %s failed (rc=%d)" % (name, rc), file=sys.stderr)
             return rc
-        tail = [l for l in out.splitlines() if l.endswith(".tgz")]
-        made.append((name, tail[-1].strip()))
+        if remote is None:
+            tail = [l for l in out.splitlines() if l.endswith(".tgz")]
+            if not tail:
+                print("!! %s printed no artifact path" % name, file=sys.stderr)
+                return 1
+            remote = tail[-1].strip()
+        made.append((name, remote))
 
     print("[4/4] fetching")
     os.makedirs(a.out, exist_ok=True)
