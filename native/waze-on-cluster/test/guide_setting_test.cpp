@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/* Host test of the turn-box setting (guide_setting.h): hidden by default;
- * the configuration's 0 shows it; a value other than 0 or 1 hides it; the
- * app's choice kept across a restart and replacing the configuration's; a
- * state file without the setting, or one that cannot be read, hides it;
- * the shipped waze-on-cluster.conf hides it; a choice other than 0 or 1
+/* Host test of the turn-box setting (guide_setting.h): hidden when nothing
+ * says otherwise; the configuration's 0 shows it; a value other than 0 or 1
+ * hides it; the app's choice kept across a restart and replacing the
+ * configuration's; a state file without the setting, or one that cannot be
+ * read, hides it; the shipped waze-on-cluster.conf shows it, so the car's
+ * own turn box floats over the full screen map; a choice other than 0 or 1
  * refused; a state file that cannot be written leaving the choice in
  * effect. */
 #include <sys/stat.h>
@@ -61,7 +62,8 @@ int main()
         if (line.compare(0, 20, "hide_bmw_guidance = ") == 0)
             shipped = line.substr(20);
     }
-    ok("shipped: hide_bmw_guidance = 1, hidden", shipped == "1" && GuideSetting(shipped, path).hide());
+    ok("shipped: hide_bmw_guidance = 0, shown over the full screen map",
+       shipped == "0" && !GuideSetting(shipped, path).hide());
     GuideSetting g("1", "/nonexistent-dir/state.conf");
     ok("a state file that cannot be written: the choice still in effect", g.set("0") && !g.hide());
     std::printf(failures ? "%d FAILED\n" : "all ok\n", failures);
