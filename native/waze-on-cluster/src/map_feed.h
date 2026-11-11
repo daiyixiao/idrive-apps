@@ -233,6 +233,10 @@ private:
     void make_mask(const crk::QuadRect &q, const FullViewPlan &fv);
     /* The mask follows the map's place, size and visibility. */
     void sync_mask();
+    /* The band layer visible only when it is wanted and has a picture: a
+     * layer made visible before its first frame is a black strip on the
+     * bezel, which reads as the band being broken. */
+    void show_band(bool want);
     /* A layer that scales: the scaled frame to the renderer, and the newest
      * frame to the worker once the frame rate allows (offer and poll). */
     void send_pending(int64_t now_ms);
@@ -257,6 +261,7 @@ private:
     uint32_t mask_asset_ = 0;   /* its r8 mask */
     cr::LayerOptions mask_lo_;
     std::vector<uint8_t> mask_px_;   /* the mask, read once from the profile */
+    std::string mask_key_;           /* the path and size mask_px_ was read for */
     /* The road band on the bezel: a second video layer on this same
      * connection, fed only the source rows cut out of the newest atlas.
      * 0: none. It never holds a guide slot or contends for the target. */
@@ -265,6 +270,9 @@ private:
     RoadBand band_;
     std::vector<uint8_t> band_atlas_;
     int64_t band_last_ms_ = 0;
+    size_t band_want_ = 0;        /* the band layer's frame size, 0: unknown */
+    bool band_has_frame_ = false; /* the layer has had a picture on this connection */
+    bool band_refused_ = false;   /* a band frame was refused; said once, not 5 times a second */
     /* The test picture (set_test_pattern): its own atlas, rebuilt each step,
      * and the id that makes the renderer take each one for a new picture. */
     bool test_on_ = false;

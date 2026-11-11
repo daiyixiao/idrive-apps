@@ -200,10 +200,17 @@ void MapFeeds::poll(int64_t now_ms)
 void MapFeeds::set_hud_test(bool on)
 {
     hud_test_ = on;
-    if (hud_)
+    if (hud_) {
         hud_->set_test_pattern(on);
-    else if (on)
+        if (!on) {
+            /* The test picture was the HUD's newest picture: ask for the
+             * map's own at once, or the bars stay on the HUD until the
+             * phone happens to send another frame. */
+            hud_->changed(id_);
+        }
+    } else if (on) {
         log_warn("hud: the test picture needs the HUD on (hud = 1)");
+    }
 }
 
 void MapFeeds::feed_hud(int64_t now_ms)

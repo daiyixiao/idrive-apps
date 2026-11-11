@@ -211,6 +211,32 @@ int main()
     check(!fast_band_load.load_profile(fast_band_path, &err) && err == "band_fps must be a whole number from 1 to 30",
           "a band faster than the map is refused");
 
+    /* The rows are the phone frame's. A profile whose rows run past the
+     * frame it is given must leave the band off: cutting there reads past
+     * the atlas, and the layer would be refused on every frame. */
+    const std::string past_band_path = source_root() + "build/host/fullview-past-band.conf";
+    std::ofstream past_band(past_band_path);
+    past_band << "car_code = PAST\ncompatibility = testing\nband = 1\nband_src_y = 400\nband_src_h = 100\n"
+                 "band_rect = 400,615,1120,82\n";
+    past_band.close();
+    FullViewEngine past_band_load;
+    check(past_band_load.load_profile(past_band_path, &err), "a band past a 480-row frame still loads: " + err);
+    check(past_band_load.set_mode("panel-safe", &err), "panel-safe parses for the band rows: " + err);
+    check(!past_band_load.plan(1920, 720, 1088, 480).band.enabled,
+          "rows 400..499 of a 480-row frame leave the band off, not cut out of bounds");
+    check(past_band_load.plan(1920, 720, 1088, 600).band.enabled,
+          "the same rows fit a 600-row frame, and the band stays on");
+
+    /* A rect that starts this far out is a typo no target has. */
+    const std::string far_band_path = source_root() + "build/host/fullview-far-band.conf";
+    std::ofstream far_band(far_band_path);
+    far_band << "car_code = FAR\ncompatibility = testing\nband = 1\nband_src_y = 400\nband_src_h = 80\n"
+                "band_rect = 5000,615,1120,82\n";
+    far_band.close();
+    FullViewEngine far_band_load;
+    check(!far_band_load.load_profile(far_band_path, &err) && err == "band_rect must start within 0..4096",
+          "a band rect that starts past 4096 is refused");
+
     FullViewEngine rounded;
     check(rounded.set_mode("panel-full", &err), "panel-full parses for the corner plan");
     const std::string rounded_path = source_root() + "build/host/fullview-rounded-vehicle.conf";

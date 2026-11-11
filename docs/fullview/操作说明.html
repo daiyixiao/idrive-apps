@@ -273,8 +273,9 @@ fullview_dir = /var/opt/waze-on-cluster/vehicles</pre>
     <tr><td>scale_pct / offset_x / offset_y</td><td>默认缩放 / 偏移</td><td>100 / 0 / 0</td></tr>
     <tr><td>keep_aspect / transparent</td><td>比例保持 / 透明叠加</td><td>1 / 1</td></tr>
     <tr><td>band / band_src_y / band_src_h</td><td><strong>底部道路信息条</strong>：按行从手机画面裁一条，画到地图 quad 下方的黑边上。手机 1088x480 的画面用 <code>fit = cover</code> 填 1504x520 时，底部约 52 行会被居中裁掉（正是道路名/ETA 那一条），条带把它补回来。两个行号必须为偶数——NV12 的 U/V 是半高平面。<b>六个 iDrive 7 车型默认开</b>（<code>band = 1</code>、400+80），iDrive 8 默认关；五个参数都可热调，改完推 profile 即生效，不用重编</td><td>0 / 0 / 0</td></tr>
-    <tr><td>band_rect</td><td>条带在 1920x720 面板上的 X,Y,W,H；G08 的 quad 下沿是 y=607，所以 615..697 落在黑边上（x 居中于 960）</td><td>空</td></tr>
+    <tr><td>band_rect</td><td>条带在 1920x720 面板上的 X,Y,W,H；G08 的 quad 下沿是 y=607，所以 615..697 落在黑边上（x 居中于 960）。起点须 ≤ 4096，否则 profile 拒绝加载</td><td>空</td></tr>
     <tr><td>band_fps</td><td>条带每秒最多刷新次数（1–30）。地图本身按自己的帧率走，条带画得比地图慢不占带宽</td><td>5</td></tr>
+    <tr><td>条带的两种自保护</td><td>① 行号跑出手机画面（<code>src_y + src_h</code> 大于帧高）时，条带自动关闭并在日志里写 <code>road band left out: rows … of a 1088x480 frame</code>，不会越界裁切；② 条带层与地图层共用 <code>idle_ms</code> 的 stall 时间——不会出现地图还在、条带先被渲染器释放（等红灯、堵车画面静止时最明显）</td><td>—</td></tr>
     <tr><td>daynight</td><td>仅支持 auto（手机端供画面）</td><td>auto</td></tr>
     <tr><td>compatibility</td><td>兼容性状态，仅允许 unverified / testing / verified / blocked</td><td>unverified</td></tr>
   </table>

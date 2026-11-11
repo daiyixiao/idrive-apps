@@ -44,6 +44,9 @@ def parse_args():
                     default=os.environ.get("BUILD_PASS", "lhyj2025"))
     ap.add_argument("--dir", default=os.environ.get("BUILD_DIR", "/root/idrive-apps"))
     ap.add_argument("--out", default=os.path.join(REPO, "build", "artifact"))
+    ap.add_argument("--no-clean", action="store_true",
+                    help="keep the builder's build/ dirs: faster, but a header "
+                         "change then links objects of two struct layouts")
     return ap.parse_args()
 
 
@@ -120,20 +123,33 @@ def main():
 
     local_tgz = os.path.join(REPO, "build", "_mirror.tgz")
     os.makedirs(os.path.dirname(local_tgz), exist_ok=True)
-    print("[1/4] packing the working tree")
+    print("[1/5] packing the working tree")
     mirror_tarball(local_tgz)
     print("      %.1f MB" % (os.path.getsize(local_tgz) / 1e6))
 
-    print("[2/4] uploading to %s:%s" % (a.host, a.dir))
+    print("[2/5] uploading to %s:%s" % (a.host, a.dir))
     c = ssh(a.host, a.user, a.password)
     sftp = c.open_sftp()
     run(c, "mkdir -p %s" % a.dir, quiet=True)
     sftp.put(local_tgz, posixpath.join(a.dir, "_mirror.tgz"))
     run(c, "cd %s && tar xzf _mirror.tgz && rm -f _mirror.tgz" % a.dir, quiet=True)
-    # the app's own source package lands next to it, not in build/artifact
+    # The app's own source package lands next to it, not in build/artifact.
     os.remove(local_tgz)
 
-    print("[3/4] building")
+    # A mirror only overwrites sources: the builder's object files stay. After
+    # a header change those objects describe the old struct layout while the
+    # new ones describe the new, and the mixed binary fails in ways that look
+    # like code bugs -- a free() on a stale pointer, "a frame is taken without
+    # a copy". Build from nothing unless the caller says the headers are the
+    # same (the Makefile has no -MMD dependency files).
+    if not a.no_clean:
+        print("[3/5] clearing the builder's object files")
+        for name in want:
+            if name not in APPS:
+                run(c, "rm -rf %s" % posixpath.join(a.dir, "native", name, "build"),
+                    quiet=True)
+
+    print("[4/5] building")
     made = []
     for name in want:
         if name in APPS:
@@ -162,7 +178,7 @@ def main():
             remote = tail[-1].strip()
         made.append((name, remote))
 
-    print("[4/4] fetching")
+    print("[5/5] fetching")
     os.makedirs(a.out, exist_ok=True)
     for name, remote in made:
         local = os.path.join(a.out, posixpath.basename(remote))

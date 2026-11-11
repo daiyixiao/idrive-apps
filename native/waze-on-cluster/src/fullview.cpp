@@ -297,10 +297,6 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         *err = "fit must be stretch or cover";
         return false;
     }
-    if (!whole(cfg.str("scale_pct"), 50, 300, &v)) {
-        *err = "scale_pct must be a whole number from 50 to 300";
-        return false;
-    }
     if (!whole(cfg.str("offset_x"), -1000, 1000, &v)) {
         *err = "offset_x must be a whole number from -1000 to 1000";
         return false;
@@ -361,6 +357,12 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             *err = "band_rect must be X,Y,W,H when band is on";
             return false;
         }
+        /* parse_map_rect holds W and H; a place this far outside any target
+         * is a typo, and the band would be refused at run time. */
+        if (br.x > 4096 || br.y > 4096) {
+            *err = "band_rect must start within 0..4096";
+            return false;
+        }
         p.band.x = (int)br.x;
         p.band.y = (int)br.y;
         p.band.w = br.w;
@@ -412,6 +414,12 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
     p.daynight = profile_.daynight_mode;
     p.fit = profile_.fit;
     p.band = profile_.band;
+    /* The band's rows are the phone frame's. A profile whose rows run past
+     * the frame it gets draws nothing there, and the cut would read past the
+     * atlas: turn it off here, where MapFeed's own line says the band was
+     * left out and why, instead of failing every frame at run time. */
+    if (p.band.enabled && tex_h && (uint64_t)p.band.src_y + p.band.src_h > tex_h)
+        p.band.enabled = false;
 
     if (mode == FullViewMode::Stock) {
         p.target = "map";
@@ -458,9 +466,9 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.experimental = true;
         p.corner_radius = profile_.corner_radius;
         p.shape = profile_.shape;
-    p.shape_mask = profile_.shape_mask;
-    p.shape_mask_w = profile_.shape_mask_w;
-    p.shape_mask_h = profile_.shape_mask_h;
+        p.shape_mask = profile_.shape_mask;
+        p.shape_mask_w = profile_.shape_mask_w;
+        p.shape_mask_h = profile_.shape_mask_h;
         p.warning = profile_.safe_area.set()
             ? "panel-full fills the cluster's visible area inset one ring; the outer gauge ring stays clear"
             : "panel-full is experimental and can cover the gauges, tell-tales and guidance";

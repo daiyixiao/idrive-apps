@@ -121,10 +121,12 @@ std::vector<uint8_t> read_mask(const std::string &path, size_t want, std::string
 bool band_cut(const uint8_t *src, uint32_t w, uint32_t h, uint32_t y0, uint32_t bh,
               std::vector<uint8_t> *out)
 {
-    if (!w || !h || !bh || (w & 3) || (h & 1) || (y0 & 1) || (bh & 1) ||
+    if (!src || !out || !w || !h || !bh || (w & 3) || (h & 1) || (y0 & 1) || (bh & 1) ||
         (uint64_t)y0 + bh > h)
         return false;
     const size_t yb = (size_t)w * bh, ub = (size_t)w * (bh / 2);
+    /* The source is w x (h + h/2): a band that fits the luma rows always
+     * fits its half-height chroma rows, since y0 + bh <= h. */
     out->resize(yb + ub);
     memcpy(out->data(), src + (size_t)y0 * w, yb);
     memcpy(out->data() + yb, src + (size_t)(h + y0 / 2) * w, ub);
@@ -144,10 +146,18 @@ MapFeed::MapFeed(const FeedConfig &cfg)
 {
     client_.on_ready = [this] {
         connected_ = true;
-        /* The layer is made again on this connection, so only a refusal on it
-         * counts, and no status request is outstanding on it. */
+        /* The layer is made again on this connection (the client replays it
+         * whole), so only a refusal on it counts, no status request is
+         * outstanding on it, and the band's pictures are gone: it is hidden
+         * again and its next repeat sends the client's last strip whole. */
         refused_.clear();
         status_asked_ = false;
+        band_last_ms_ = 0;
+        band_refused_ = false;
+        if (band_layer_) {
+            band_lo_.visible = false;
+            client_.set(band_layer_, band_lo_);
+        }
         log_info("render: connected to the cluster renderer (%s; %s)", client_.backend.c_str(), client_.targets.c_str());
         if (!layer_)
             make_layer();
@@ -200,7 +210,13 @@ void MapFeed::make_layer()
         client_.drop(band_layer_);
         band_layer_ = 0;
     }
+    /* A band layer's pictures do not survive it: the next one starts with
+     * none, and is shown only once it has one. */
     band_last_ms_ = 0;
+    band_want_ = 0;
+    band_has_frame_ = false;
+    band_refused_ = false;
+    band_ = RoadBand();
     uint32_t tw = 0, th = 0;
     if (!target_size(client_.targets, cfg_.target, &tw, &th)) {
         refused_ = "the cluster renderer has no target " + cfg_.target;
@@ -232,9 +248,15 @@ void MapFeed::make_layer()
      * degrades to today's look instead of a hard rectangle. */
     bool masked = false;
     if (cfg_.target != "hud" && fv.enabled && fv.target == "panel" && !fv.shape_mask.empty()) {
-        if (mask_px_.empty()) {
+        /* The file and its size are the cache's key: a profile that changes
+         * either must not be handed the bytes read for the other one, which
+         * the renderer would refuse or read past. */
+        const std::string key = fv.shape_mask + "@" + std::to_string(fv.shape_mask_w) + "x" +
+                                std::to_string(fv.shape_mask_h);
+        if (mask_px_.empty() || key != mask_key_) {
             std::string why;
             mask_px_ = read_mask(fv.shape_mask, (size_t)fv.shape_mask_w * (size_t)fv.shape_mask_h, &why);
+            mask_key_ = mask_px_.empty() ? std::string() : key;
             if (mask_px_.empty())
                 log_warn("render: silhouette mask unusable (%s); the map keeps the parametric shape",
                          why.c_str());
@@ -338,7 +360,10 @@ void MapFeed::make_layer()
         bvo.dirty_threshold = cfg_.video.dirty_threshold;
         bvo.settle_ms = cfg_.video.settle_ms;
         bvo.pan_blocks = false;   /* no packed fast-motion quad for a strip */
-        bvo.stall_ms = 6000;
+        /* The map's own stall time, not a shorter one: the band carries
+         * repeats while the map does, and a band released first on a still
+         * map (red lights, traffic) would lose the strip the map keeps. */
+        bvo.stall_ms = cfg_.video.stall_ms;
         bvo.fit = 0;              /* the rect is the strip's own shape */
         cr::LayerOptions blo;
         blo.target = cfg_.target;
@@ -350,15 +375,20 @@ void MapFeed::make_layer()
         blo.y = b.y;
         blo.w = b.w;
         blo.h = b.h;
-        blo.visible = live_ && !frozen_ && picture_ == Picture::Shown;
+        /* Hidden until its first picture: shown empty it is a black strip
+         * that looks like a band that does not work. offer() shows it. */
+        blo.visible = false;
         band_lo_ = blo;
+        band_want_ = (size_t)bvo.w * (bvo.h + bvo.h / 2);
         band_layer_ = client_.video(blo, bvo);
-        if (!band_layer_)
+        if (!band_layer_) {
+            band_want_ = 0;
             log_warn("render: the road band's layer was refused");
-        else
+        } else {
             log_info("render: road band, source rows %u..%u -> %ux%u at %d,%d on %s, %u fps",
                      b.src_y, b.src_y + b.src_h - 1, b.w, b.h, b.x, b.y,
                      cfg_.target.c_str(), b.fps);
+        }
     } else if (b.enabled && fv.enabled && fv.target == "panel") {
         log_warn("render: road band left out: rows %u+%u of a %ux%u frame, rect %d,%d %ux%u in %ux%u",
                  b.src_y, b.src_h, cfg_.video.w, cfg_.video.h, b.x, b.y, b.w, b.h, tw, th);
@@ -405,6 +435,18 @@ void MapFeed::sync_mask()
     mask_lo_.h = lo_.h;
     mask_lo_.visible = lo_.visible;
     client_.set(mask_layer_, mask_lo_);
+}
+
+void MapFeed::show_band(bool want)
+{
+    if (!band_layer_)
+        return;
+    /* No picture yet: the layer would be a black strip on the bezel. */
+    const bool visible = want && band_has_frame_;
+    if (band_lo_.visible == visible)
+        return;
+    band_lo_.visible = visible;
+    client_.set(band_layer_, band_lo_);
 }
 
 /* Where the map goes on a target of tw x th: the kit's fitted rect, or on
@@ -478,6 +520,8 @@ void MapFeed::set_test_pattern(bool on)
         return;
     test_on_ = on;
     pattern_ms_ = 0;
+    /* A test picture stands in for the whole map, the band included. */
+    show_band(!on && live_ && !frozen_ && picture_ == Picture::Shown);
     if (!layer_) {
         log_info("render: %s test picture %s (no layer yet)", cfg_.target.c_str(), on ? "on" : "off");
         return;
@@ -606,13 +650,31 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
     if (layer_ && client_.connected())
         frames_++;
     /* The band copies its rows before the map layer swaps the whole atlas
-     * away. The map's own scaling path only runs on the HUD, never here. */
+     * away. The map's own scaling path only runs on the HUD, never here.
+     * It goes only while the map is on its way to visible: hidden, its
+     * pictures would spend the upload budget the map needs and draw
+     * nothing. */
     const size_t whole = (size_t)cfg_.video.w * (cfg_.video.h + cfg_.video.h / 2);
-    if (band_layer_ && client_.connected() && !scaling_ && atlas->size() == whole &&
-        band_due(now_ms, band_last_ms_, band_.fps) &&
+    if (band_layer_ && client_.connected() && !scaling_ && !test_on_ && sending() &&
+        atlas->size() == whole && band_due(now_ms, band_last_ms_, band_.fps) &&
         band_cut(atlas->data(), cfg_.video.w, cfg_.video.h, band_.src_y, band_.src_h, &band_atlas_)) {
-        client_.frame(band_layer_, band_atlas_.data(), band_atlas_.size(), id);
-        band_last_ms_ = now_ms;
+        if (band_atlas_.size() != band_want_) {
+            /* A band of the wrong size is refused by the client every time
+             * and would stay invisible with nothing in the log. */
+            if (!band_refused_) {
+                band_refused_ = true;
+                log_warn("render: the road band cuts %zu bytes, its layer takes %zu; not sent",
+                         band_atlas_.size(), band_want_);
+            }
+        } else if (client_.frame(band_layer_, band_atlas_.data(), band_atlas_.size(), id)) {
+            band_last_ms_ = now_ms;
+            band_has_frame_ = true;
+            band_refused_ = false;
+            show_band(live_ && !frozen_ && picture_ == Picture::Shown);
+        } else if (!band_refused_) {
+            band_refused_ = true;
+            log_warn("render: the road band's frame was refused");
+        }
     }
     if (scaling_ || !sending() || !client_.frame(layer_, atlas, id)) {
         hold(atlas, id);
@@ -629,10 +691,13 @@ void MapFeed::repeat(uint64_t id, int64_t now_ms)
     id_ = id;
     if (layer_ && client_.connected())
         frames_++;
-    if (band_layer_ && client_.connected() && band_last_ms_ &&
-        band_due(now_ms, band_last_ms_, band_.fps)) {
-        client_.repeat(band_layer_, id);
+    /* After a reconnect the layer is new and empty while the client still
+     * holds its last picture: a repeat sends that one whole (Client::repeat),
+     * which is how the band comes back without waiting for the phone. */
+    if (band_layer_ && client_.connected() && band_has_frame_ &&
+        band_due(now_ms, band_last_ms_, band_.fps) && client_.repeat(band_layer_, id)) {
         band_last_ms_ = now_ms;
+        show_band(live_ && !frozen_ && picture_ == Picture::Shown);
     }
     if (sending())
         send_newest();
@@ -703,7 +768,10 @@ bool MapFeed::disabled() const
 
 int64_t MapFeed::wake_in_ms(int64_t now_ms) const
 {
-    if (test_on_ && layer_)
+    /* A test picture steps on the clock; on a connection that is down there
+     * is nothing to send, so the retry's own wait decides (a 1 ms wake for a
+     * picture that cannot go would spin the loop). */
+    if (test_on_ && layer_ && client_.connected())
         return std::max<int64_t>(1, pattern_ms_ ? pattern_ms_ + kPatternMs - now_ms : 0);
     if (!scaling_ || !layer_)
         return -1;
@@ -748,14 +816,14 @@ void MapFeed::set_stream(bool live, bool frozen, Picture picture)
     picture_ = picture;
     /* The test picture is the target's whether or not the phone sends one:
      * the layer stays as set_test_pattern left it, and poll() keeps its
-     * pictures coming. */
+     * pictures coming. The band is part of the map, so it goes with it: it
+     * is hidden the moment the map is, and shown again by the next picture
+     * (offer, repeat) rather than ahead of the map it belongs to. */
+    if (!test_on_ && (!live || frozen || picture != Picture::Shown))
+        show_band(false);
     if (test_on_)
         return;
     const bool visible = live && !frozen && picture == Picture::Shown;
-    if (band_layer_ && band_lo_.visible != visible) {
-        band_lo_.visible = visible;
-        client_.set(band_layer_, band_lo_);
-    }
     if (!layer_ || (lo_.visible || show_due_) == visible)
         return;
     show_due_ = visible;
