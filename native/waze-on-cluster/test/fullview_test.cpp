@@ -132,11 +132,27 @@ int main()
     rect_is(testing_car.plan(1920, 720, 1088, 480).rect, 217, 87, 1504, 520,
             "G20 auto uses the shared G08 panel quad");
 
+    /* The road band ships on all six iDrive 7 profiles with the same numbers:
+     * they share the panel geometry, and the strip comes from the phone's own
+     * 1088x480 frame, not from the car. */
+    for (const char *car : {"G05", "G08", "G20", "G28", "G30", "G38"}) {
+        FullViewEngine banded;
+        check(banded.load_profile(source_root() + "vehicles/" + car + ".conf", &err),
+              std::string(car) + " loads with the road band: " + err);
+        check(banded.set_mode("auto", &err), std::string(car) + " auto parses: " + err);
+        const RoadBand &band = banded.plan(1920, 720, 1088, 480).band;
+        check(band.enabled && band.src_y == 400 && band.src_h == 80 && band.x == 400 && band.y == 615 &&
+                  band.w == 1120 && band.h == 82 && band.fps == 5,
+              std::string(car) + " ships the road band: rows 400..479 onto 400,615 1120x82 at 5 fps");
+    }
+
     FullViewEngine unverified_car;
     check(unverified_car.load_profile(source_root() + "vehicles/i20.conf", &err), "loads the i20 profile: " + err);
     check(unverified_car.set_mode("auto", &err), "auto parses for i20");
     check(unverified_car.resolved_mode() == FullViewMode::Stock && unverified_car.target_name() == "map",
           "auto keeps an unverified profile on the stock target");
+    check(!unverified_car.plan(1920, 720, 1088, 480).band.enabled,
+          "an iDrive 8 profile leaves the road band off");
 
     const std::string blocked_path = source_root() + "build/host/fullview-blocked-vehicle.conf";
     std::ofstream blocked_conf(blocked_path);
@@ -165,6 +181,35 @@ int main()
     bad_corner.close();
     FullViewEngine bad_corner_load;
     check(!bad_corner_load.load_profile(bad_corner_path, &err), "a corner_radius that is not a number is refused");
+
+    /* The band's rows must be even (the atlas keeps U and V in half-height
+     * planes), and it needs a rect to sit in. */
+    const std::string odd_band_path = source_root() + "build/host/fullview-odd-band.conf";
+    std::ofstream odd_band(odd_band_path);
+    odd_band << "car_code = ODD\ncompatibility = testing\nband = 1\nband_src_y = 401\nband_src_h = 80\n"
+                "band_rect = 400,615,1120,82\n";
+    odd_band.close();
+    FullViewEngine odd_band_load;
+    check(!odd_band_load.load_profile(odd_band_path, &err) &&
+              err == "band_src_y and band_src_h must both be even",
+          "an odd band row is refused");
+
+    const std::string bare_band_path = source_root() + "build/host/fullview-bare-band.conf";
+    std::ofstream bare_band(bare_band_path);
+    bare_band << "car_code = BARE\ncompatibility = testing\nband = 1\nband_src_y = 400\nband_src_h = 80\n";
+    bare_band.close();
+    FullViewEngine bare_band_load;
+    check(!bare_band_load.load_profile(bare_band_path, &err) && err.find("band_rect") != std::string::npos,
+          "a band with no rect is refused");
+
+    const std::string fast_band_path = source_root() + "build/host/fullview-fast-band.conf";
+    std::ofstream fast_band(fast_band_path);
+    fast_band << "car_code = FAST\ncompatibility = testing\nband = 1\nband_src_y = 400\nband_src_h = 80\n"
+                 "band_rect = 400,615,1120,82\nband_fps = 60\n";
+    fast_band.close();
+    FullViewEngine fast_band_load;
+    check(!fast_band_load.load_profile(fast_band_path, &err) && err == "band_fps must be a whole number from 1 to 30",
+          "a band faster than the map is refused");
 
     FullViewEngine rounded;
     check(rounded.set_mode("panel-full", &err), "panel-full parses for the corner plan");
