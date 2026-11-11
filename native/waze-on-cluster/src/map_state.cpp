@@ -13,8 +13,9 @@
 
 namespace woc {
 
-const char *const kMapStateKeys[9] = {"cluster", "hud", "hud_width_pct", "hud_offset_x", "hud_offset_y",
-                                      "fullview_mode", "fullview_scale_pct", "fullview_offset_x", "fullview_offset_y"};
+const char *const kMapStateKeys[10] = {"cluster", "hud", "hud_width_pct", "hud_offset_x", "hud_offset_y",
+                                       "hud_keep_shown", "fullview_mode", "fullview_scale_pct",
+                                       "fullview_offset_x", "fullview_offset_y"};
 
 namespace {
 
@@ -31,8 +32,8 @@ bool fullview_mode_ok(const std::string &v)
 }
 
 /* A whole number in the key's range: the map on (1) or off (0), 0 or 20-100 %
- * wide, -800..800 px from the centre, the FullView map 50-300 % and its
- * offsets -1000..1000 px. */
+ * wide, -800..800 px from the centre, kept shown (1) or not (0), the FullView
+ * map 50-300 % and its offsets -1000..1000 px. */
 bool valid(const std::string &key, const std::string &value)
 {
     if (key == "fullview_mode")

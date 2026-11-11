@@ -40,8 +40,7 @@ void MapFeeds::follow()
 {
     /* A feed made while the other is there starts from its newest picture:
      * the HUD's is made first, so it can still take the cluster's. */
-    const bool hud = hud_on_ && (!cluster_on_ || base_.target == "map");
-    if (hud && !hud_) {
+    if (hud_on_ && !hud_) {
         FeedConfig fc = base_;
         fc.target = "hud";
         fc.rect = MapRect();   /* map_rect is the cluster's */
@@ -69,7 +68,7 @@ void MapFeeds::follow()
         }
         log_info("cluster: %s", cluster_on_ ? "on" : "off");
     }
-    if (!hud && hud_) {
+    if (!hud_on_ && hud_) {
         /* its connection closes: the renderer drops its layer and lets the
          * HUD's slot go */
         hud_.reset();
@@ -88,8 +87,6 @@ bool MapFeeds::set_target(const std::string &name)
     std::string fv_err;
     base_.fullview.set_mode("off", &fv_err);
     base_.target = t;
-    if (hud_on_ && cluster_on_ && t != "map")
-        log_warn("hud: not while the map is on %s, which shares the HUD's scene id", t.c_str());
     follow();
     return true;
 }
@@ -165,6 +162,13 @@ void MapFeeds::set_hud_offset(int dx, int dy)
     if (!hud_)
         return;
     hud_->set_hud_offset(dx, dy);
+}
+
+void MapFeeds::set_hud_keep_shown(bool keep)
+{
+    base_.hud_keep_shown = keep;
+    if (hud_)
+        hud_->set_hud_keep_shown(keep);
 }
 
 void MapFeeds::set_guide_hold(bool hold)
@@ -266,6 +270,7 @@ FeedStatus MapFeeds::status(const std::string &decode, const std::string &stream
         }
     }
     s.hud_width_pct = base_.hud_width_pct;
+    s.hud_keep_shown = base_.hud_keep_shown;
     s.hud_offset_x = hud_ ? hud_->hud_offset_x() : base_.hud_offset_x;
     s.hud_offset_y = hud_ ? hud_->hud_offset_y() : base_.hud_offset_y;
     return s;

@@ -116,7 +116,8 @@ module.exports = [
    "verified": "مُتحقَّق منها",
    "unverified": "غير مُتحقَّق منها",
    "unknown": "غير معروف",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "إبقاء خريطة HUD فوق النوافذ المنبثقة من BMW"
   }
  },
  {
@@ -234,7 +235,8 @@ module.exports = [
    "verified": "ověřeno",
    "unverified": "neověřeno",
    "unknown": "neznámé",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Ponechat mapu na HUD přes vyskakovací okna BMW"
   }
  },
  {
@@ -352,7 +354,8 @@ module.exports = [
    "verified": "verificeret",
    "unverified": "ikke verificeret",
    "unknown": "ukendt",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Behold kort i HUD over BMW's pop-ups"
   }
  },
  {
@@ -470,7 +473,8 @@ module.exports = [
    "verified": "verifiziert",
    "unverified": "nicht verifiziert",
    "unknown": "unbekannt",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Karte im HUD vor BMW-Pop-ups behalten"
   }
  },
  {
@@ -588,7 +592,8 @@ module.exports = [
    "verified": "επαληθευμένο",
    "unverified": "μη επαληθευμένο",
    "unknown": "άγνωστο",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW"
   }
  },
  {
@@ -706,7 +711,8 @@ module.exports = [
    "verified": "verificado",
    "unverified": "no verificado",
    "unknown": "desconocido",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Mantener mapa en el HUD sobre ventanas emergentes de BMW"
   }
  },
  {
@@ -824,7 +830,8 @@ module.exports = [
    "verified": "verificado",
    "unverified": "no verificado",
    "unknown": "desconocido",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Mantener mapa en el HUD sobre ventanas emergentes de BMW"
   }
  },
  {
@@ -942,7 +949,8 @@ module.exports = [
    "verified": "vahvistettu",
    "unverified": "vahvistamaton",
    "unknown": "tuntematon",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Pidä HUD-kartta BMW:n ponnahdusikkunoiden päällä"
   }
  },
  {
@@ -1060,7 +1068,8 @@ module.exports = [
    "verified": "vérifié",
    "unverified": "non vérifié",
    "unknown": "inconnu",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les fenêtres contextuelles BMW"
   }
  },
  {
@@ -1178,7 +1187,8 @@ module.exports = [
    "verified": "vérifié",
    "unverified": "non vérifié",
    "unknown": "inconnu",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les pop-up BMW"
   }
  },
  {
@@ -1296,7 +1306,8 @@ module.exports = [
    "verified": "מאומת",
    "unverified": "לא מאומת",
    "unknown": "לא ידוע",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "השארת המפה ב-HUD מעל החלונות הקופצים של BMW"
   }
  },
  {
@@ -1414,7 +1425,8 @@ module.exports = [
    "verified": "ellenőrzött",
    "unverified": "nem ellenőrzött",
    "unknown": "ismeretlen",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Térkép megtartása a HUD-on a BMW felugró ablakai felett"
   }
  },
  {
@@ -1532,7 +1544,8 @@ module.exports = [
    "verified": "terverifikasi",
    "unverified": "belum terverifikasi",
    "unknown": "tidak diketahui",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Pertahankan peta di HUD di atas pop-up BMW"
   }
  },
  {
@@ -1650,7 +1663,8 @@ module.exports = [
    "verified": "verificata",
    "unverified": "non verificata",
    "unknown": "sconosciuta",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Mantieni la mappa sull'HUD sopra i pop-up BMW"
   }
  },
  {
@@ -1768,7 +1782,8 @@ module.exports = [
    "verified": "検証済み",
    "unverified": "未検証",
    "unknown": "不明",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "HUDの地図をBMWのポップアップより優先"
   }
  },
  {
@@ -1886,7 +1901,8 @@ module.exports = [
    "verified": "검증됨",
    "unverified": "검증되지 않음",
    "unknown": "알 수 없음",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "BMW 팝업 위에 HUD 지도 유지"
   }
  },
  {
@@ -2004,7 +2020,8 @@ module.exports = [
    "verified": "verifisert",
    "unverified": "ikke verifisert",
    "unknown": "ukjent",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Behold kart i HUD over BMWs popup-vinduer"
   }
  },
  {
@@ -2124,7 +2141,8 @@ module.exports = [
    "verified": "geverifieerd",
    "unverified": "niet geverifieerd",
    "unknown": "onbekend",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Kaart in HUD boven BMW-pop-ups houden"
   }
  },
  {
@@ -2242,7 +2260,8 @@ module.exports = [
    "verified": "zweryfikowany",
    "unverified": "niezweryfikowany",
    "unknown": "nieznany",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Zachowaj mapę na HUD nad wyskakującymi oknami BMW"
   }
  },
  {
@@ -2360,7 +2379,8 @@ module.exports = [
    "verified": "verificado",
    "unverified": "não verificado",
    "unknown": "desconhecido",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Manter mapa no HUD sobre pop-ups da BMW"
   }
  },
  {
@@ -2478,7 +2498,8 @@ module.exports = [
    "verified": "verificado",
    "unverified": "não verificado",
    "unknown": "desconhecido",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Manter mapa no HUD sobre pop-ups BMW"
   }
  },
  {
@@ -2596,7 +2617,8 @@ module.exports = [
    "verified": "verificat",
    "unverified": "neverificat",
    "unknown": "necunoscut",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Păstrare hartă pe HUD peste ferestrele pop-up BMW"
   }
  },
  {
@@ -2714,7 +2736,8 @@ module.exports = [
    "verified": "проверено",
    "unverified": "не проверено",
    "unknown": "неизвестно",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Оставлять карту на HUD поверх всплывающих окон BMW"
   }
  },
  {
@@ -2832,7 +2855,8 @@ module.exports = [
    "verified": "overené",
    "unverified": "neoverené",
    "unknown": "neznáme",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Ponechať mapu na HUD nad kontextovými oknami BMW"
   }
  },
  {
@@ -2950,7 +2974,8 @@ module.exports = [
    "verified": "preverjeno",
    "unverified": "ni preverjeno",
    "unknown": "neznano",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Ohrani zemljevid na HUD nad pojavnimi okni BMW"
   }
  },
  {
@@ -3068,7 +3093,8 @@ module.exports = [
    "verified": "verifierad",
    "unverified": "ej verifierad",
    "unknown": "okänd",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Behåll karta i HUD över BMW:s popup-fönster"
   }
  },
  {
@@ -3186,7 +3212,8 @@ module.exports = [
    "verified": "ยืนยันแล้ว",
    "unverified": "ยังไม่ยืนยัน",
    "unknown": "ไม่ทราบ",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "คงแผนที่บน HUD ไว้เหนือป๊อปอัปของ BMW"
   }
  },
  {
@@ -3304,7 +3331,8 @@ module.exports = [
    "verified": "doğrulandı",
    "unverified": "doğrulanmadı",
    "unknown": "bilinmiyor",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "HUD haritasını BMW açılır pencerelerinin üstünde tut"
   }
  },
  {
@@ -3422,7 +3450,8 @@ module.exports = [
    "verified": "перевірено",
    "unverified": "не перевірено",
    "unknown": "невідомо",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Залишати карту на HUD поверх спливних вікон BMW"
   }
  },
  {
@@ -3540,7 +3569,8 @@ module.exports = [
    "verified": "đã xác minh",
    "unverified": "chưa xác minh",
    "unknown": "không rõ",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "Giữ bản đồ trên HUD phía trên cửa sổ bật lên của BMW"
   }
  },
  {
@@ -3660,7 +3690,8 @@ module.exports = [
    "verified": "已验证",
    "unverified": "未验证",
    "unknown": "未知",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "HUD 地图保持在 BMW 弹窗之上"
   }
  },
  {
@@ -3780,7 +3811,8 @@ module.exports = [
    "verified": "已驗證",
    "unverified": "未驗證",
    "unknown": "未知",
-   "Centre fill": "Centre fill"
+   "Centre fill": "Centre fill",
+   "Keep HUD map over BMW's pop-ups": "HUD 地圖保持在 BMW 彈出視窗之上"
   }
  }
 ];

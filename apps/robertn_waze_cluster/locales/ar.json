@@ -112,6 +112,7 @@
     "verified": "مُتحقَّق منها",
     "unverified": "غير مُتحقَّق منها",
     "unknown": "غير معروف",
-    "Centre fill": "Centre fill"
+    "Centre fill": "Centre fill",
+    "Keep HUD map over BMW's pop-ups": "إبقاء خريطة HUD فوق النوافذ المنبثقة من BMW"
   }
 }

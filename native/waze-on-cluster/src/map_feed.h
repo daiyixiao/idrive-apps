@@ -70,6 +70,9 @@ struct FeedConfig {
     /* On the HUD: the map moved from its centred place, in the HUD scene's
      * pixels (+x right, +y down), held inside the HUD's scene. */
     int hud_offset_x = 0, hud_offset_y = 0;
+    /* On the HUD: kept shown over the stock HMI's pop-ups (the layer's
+     * yield 0); else it gives way to them (cluster-render's hud_yield_slots). */
+    bool hud_keep_shown = false;
     /* A target shown smaller than the decoded frame (the HUD) gets the frame
      * scaled on the head unit to the size it is shown at (atlas_scale.h), on
      * a worker thread, at most video.fps a second, rounded to these level
@@ -111,6 +114,7 @@ struct FeedStatus {
     std::string fullview_warning;
     int fullview_scale_pct = 100;   /* 50-300, around the profile's map area */
     int fullview_offset_x = 0, fullview_offset_y = 0;   /* scene pixels */
+    bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
 };
 
 /* Whether a status is worth a log line: its state, reason or target differs
@@ -157,6 +161,9 @@ public:
     void set_hud_offset(int dx, int dy);
     int hud_offset_x() const { return placed_x_; }
     int hud_offset_y() const { return placed_y_; }
+    /* The HUD map kept shown over the stock HMI's pop-ups or not
+     * (FeedConfig::hud_keep_shown), at once. */
+    void set_hud_keep_shown(bool keep);
     /* A layer to take frames: made, and not disabled by cluster-render's
      * guard. */
     bool takes_frames() const { return layer_ && !disabled(); }

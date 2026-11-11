@@ -114,6 +114,7 @@
     "verified": "已验证",
     "unverified": "未验证",
     "unknown": "未知",
-    "Centre fill": "Centre fill"
+    "Centre fill": "Centre fill",
+    "Keep HUD map over BMW's pop-ups": "HUD 地图保持在 BMW 弹窗之上"
   }
 }

@@ -112,6 +112,7 @@
     "verified": "verifiziert",
     "unverified": "nicht verifiziert",
     "unknown": "unbekannt",
-    "Centre fill": "Centre fill"
+    "Centre fill": "Centre fill",
+    "Keep HUD map over BMW's pop-ups": "Karte im HUD vor BMW-Pop-ups behalten"
   }
 }

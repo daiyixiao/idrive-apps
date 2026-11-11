@@ -112,6 +112,7 @@
     "verified": "検証済み",
     "unverified": "未検証",
     "unknown": "不明",
-    "Centre fill": "Centre fill"
+    "Centre fill": "Centre fill",
+    "Keep HUD map over BMW's pop-ups": "HUDの地図をBMWのポップアップより優先"
   }
 }

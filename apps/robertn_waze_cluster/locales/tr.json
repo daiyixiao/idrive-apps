@@ -112,6 +112,7 @@
     "verified": "doğrulandı",
     "unverified": "doğrulanmadı",
     "unknown": "bilinmiyor",
-    "Centre fill": "Centre fill"
+    "Centre fill": "Centre fill",
+    "Keep HUD map over BMW's pop-ups": "HUD haritasını BMW açılır pencerelerinin üstünde tut"
   }
 }

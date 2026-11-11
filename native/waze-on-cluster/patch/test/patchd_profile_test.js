@@ -17,7 +17,11 @@
  * tick for another profile than the one in effect is refused. A profile id
  * is bounded in length and characters; a missing, corrupt or unreadable
  * profiles.json is no profile with its own settings (a warning, patchd keeps
- * running); at most MAX_OWN profiles have their own. */
+ * running); at most MAX_OWN profiles have their own. Off (cluster and hud 0)
+ * as a profile's own or the shared settings is switched to and from and kept
+ * at the next start. The HUD map kept shown over BMW's pop-ups is a
+ * profile's own setting like the others; a profiles.json saved before it is
+ * taken, giving way. */
 'use strict';
 var cp = require('child_process');
 var fs = require('fs');
@@ -108,12 +112,17 @@ function state() {
     return s;
 }
 function profiles() { var t = fs.readFileSync(PROFILES, 'utf8'); try { return JSON.parse(t); } catch (e) { throw new Error(e.message + ': ' + t); } }
-/* Every key of the map settings, fullview_mode a word: the FullView map's
- * mode, scale and offsets default as the render's do. */
-function settings(cluster, hud, pct, x, y, mode, scale, fx, fy) {
+/* Every key of the map settings, in the order MAP_KEYS writes them:
+ * hud_keep_shown a number, fullview_mode a word; the FullView map's mode,
+ * scale and offsets default as the render's do. Upstream's six-argument calls
+ * pass hud_keep_shown as the sixth value, read here as a falsey mode. */
+function settings(cluster, hud, pct, x, y, mode, scale, fx, fy, keep) {
     return { cluster: cluster, hud: hud, hud_width_pct: pct, hud_offset_x: x, hud_offset_y: y,
-        fullview_mode: mode || 'off', fullview_scale_pct: scale == null ? 100 : scale,
-        fullview_offset_x: fx == null ? 0 : fx, fullview_offset_y: fy == null ? 0 : fy };
+        hud_keep_shown: keep || 0,
+        fullview_mode: typeof mode === 'string' ? mode : 'off',
+        fullview_scale_pct: typeof scale === 'number' ? scale : 100,
+        fullview_offset_x: typeof fx === 'number' ? fx : 0,
+        fullview_offset_y: typeof fy === 'number' ? fy : 0 };
 }
 function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 /* For a check that nothing is written: past the save's delay. */
@@ -247,8 +256,11 @@ var A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000
 
     /* The format a patchd and render without profiles read. */
     var lines = fs.readFileSync(STATE, 'utf8').split('\n').filter(Boolean);
-    ok('map.state.conf: only "key = value" lines of the nine map keys, fullview_mode a word (what 0.9.x reads)', lines.length === 9 &&
-        lines.every(function (l) { return /^(cluster|hud|hud_width_pct|hud_offset_x|hud_offset_y|fullview_scale_pct|fullview_offset_x|fullview_offset_y) = -?\d+$/.test(l) || /^fullview_mode = [a-z-]+$/.test(l); }), lines.join('|'));
+    ok('map.state.conf: only "key = value" lines of the ten map keys, fullview_mode a word', lines.length === 10 &&
+        lines.every(function (l) {
+            return /^(cluster|hud|hud_width_pct|hud_offset_x|hud_offset_y|hud_keep_shown|fullview_scale_pct|fullview_offset_x|fullview_offset_y) = -?\d+$/.test(l) ||
+                /^fullview_mode = [a-z-]+$/.test(l);
+        }), lines.join('|'));
 
     /* Untick: the shared settings back, the copy gone. */
     r = await ask({ cmd: 'profile-own', id: A, on: 0 });
@@ -435,6 +447,56 @@ var A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000
     await stop();
     fs.unlinkSync(PROFILES);
 
+    /* Off (the map on neither) as a profile's own and as the shared
+     * settings: saved, switched to and from, kept at the next start, in the
+     * lines an earlier patchd and render read. */
+    var OFF = settings(0, 0, 0, 0, 0), ON = settings(1, 0, 0, 0, 0);
+    /* map.state.conf's settings, in whatever order its lines are */
+    var sameKeys = function (a, b) { return Object.keys(b).length === Object.keys(a).length && Object.keys(b).every(function (k) { return a[k] === b[k]; }); };
+    fs.writeFileSync(STATE, 'cluster = 1\nhud = 0\nhud_width_pct = 0\nhud_offset_x = 0\nhud_offset_y = 0\nhud_keep_shown = 0\n');
+    await start();
+    await ask({ cmd: 'profile', id: A });
+    await ask({ cmd: 'profile-own', id: A, on: 1 });
+    r = await ask({ cmd: 'cluster', on: 0 });
+    ok('Off as A\'s own: map.state.conf on neither, A\'s copy too, the shared settings on the cluster', r.ok && await when(function () {
+        pf = profiles();
+        return sameKeys(state(), OFF) && same(pf.own[A], OFF) && same(pf.shared, ON) && pf.active === A;
+    }), JSON.stringify(pf));
+    r = await ask({ cmd: 'profile', id: B });
+    ok('B without its own: the shared settings, the map on the cluster, changed', r.ok && !r.own && r.changed && same(r.settings, ON) &&
+        await when(function () { return sameKeys(state(), ON); }), JSON.stringify(r));
+    r = await ask({ cmd: 'profile', id: A });
+    ok('back to A: Off, changed (the render moved to neither)', r.ok && r.own && r.changed && same(r.settings, OFF) &&
+        await when(function () { return sameKeys(state(), OFF); }), JSON.stringify(r));
+    await stop();
+    await start();
+    r = await ask({ cmd: 'profile', id: A });
+    ok('started again: A\'s Off kept in map.state.conf and profiles.json, nothing to move', r.ok && r.own && !r.changed && same(r.settings, OFF) &&
+        sameKeys(state(), OFF) && same(profiles().own[A], OFF), JSON.stringify(r));
+    r = await ask({ cmd: 'profile', id: B });
+    await ask({ cmd: 'cluster', on: 0 });
+    ok('Off as the shared settings: B on neither, A\'s own still Off', r.ok && !r.own && await when(function () {
+        pf = profiles();
+        return sameKeys(state(), OFF) && same(pf.shared, OFF) && same(pf.own[A], OFF) && pf.active === null;
+    }), JSON.stringify(pf));
+    await ask({ cmd: 'profile', id: A });
+    r = await ask({ cmd: 'profile-own', id: A, on: 0 });
+    ok('A unticked: the shared Off, profiles.json without profiles', r.ok && !r.own && !r.changed && await when(function () {
+        return sameKeys(state(), OFF) && same(profiles(), { shared: null, own: {}, active: null });
+    }), JSON.stringify(profiles()));
+    await stop();
+    await start();
+    r = await ask({ cmd: 'profile', id: B });
+    lines = fs.readFileSync(STATE, 'utf8').split('\n').filter(Boolean);
+    ok('started again: the shared Off kept, map.state.conf in the lines an earlier version reads', r.ok && !r.changed && same(r.settings, OFF) &&
+        lines.indexOf('cluster = 0') >= 0 && lines.indexOf('hud = 0') >= 0 &&
+        lines.every(function (l) { return /^(cluster|hud|hud_width_pct|hud_offset_x|hud_offset_y|hud_keep_shown) = -?\d+$/.test(l); }),
+        lines.join('|'));
+    r = await ask({ cmd: 'cluster', on: 1 });
+    ok('the cluster again from Off: saved', r.ok && await when(function () { return sameKeys(state(), ON); }), JSON.stringify(state()));
+    await stop();
+    fs.unlinkSync(PROFILES);
+
     /* At most 16 profiles with their own settings. */
     await start();
     var many = [];
@@ -444,6 +506,30 @@ var A = 'a1b2c3d4-0000-4000-8000-000000000001', B = 'a1b2c3d4-0000-4000-8000-000
     }
     ok('16 profiles take their own settings, the 17th is refused', many.slice(0, 16).every(function (x) { return x.ok && x.own; }) &&
         !many[16].ok && await when(function () { return Object.keys(profiles().own).length === 16; }));
+    await stop();
+    fs.unlinkSync(PROFILES);
+
+    /* The HUD map kept shown over BMW's pop-ups, per profile; a profiles.json
+     * saved before the setting: its sets taken, giving way. */
+    var OLD = { cluster: 1, hud: 1, hud_width_pct: 50, hud_offset_x: 0, hud_offset_y: 0 };
+    var OLD_SHARED = { cluster: 1, hud: 1, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0 };
+    fs.writeFileSync(PROFILES, JSON.stringify({ shared: OLD_SHARED, own: { [A]: OLD }, active: A }));
+    fs.writeFileSync(STATE, 'cluster = 1\nhud = 1\nhud_width_pct = 50\nhud_offset_x = 0\nhud_offset_y = 0\n');
+    var mark = out.length;
+    await start();
+    r = await ask({ cmd: 'profile', id: A });
+    ok('a profiles.json from before hud_keep_shown: A keeps its own settings, giving way', r.ok && r.own &&
+        same(r.settings, settings(1, 1, 50, 0, 0, 0)) && !/WARNING: driver profiles/.test(out.slice(mark)), JSON.stringify(r));
+    r = await ask({ cmd: 'hud-keep-shown', on: 1 });
+    ok('kept shown as A\'s own: in A\'s copy and map.state.conf', r.ok && r.hud_keep_shown === 1 && await when(function () {
+        return state().hud_keep_shown === 1 && profiles().own[A].hud_keep_shown === 1;
+    }), JSON.stringify(profiles()));
+    r = await ask({ cmd: 'profile', id: B });
+    ok('B without its own: the shared settings, giving way, changed', r.ok && !r.own && r.changed && same(r.settings, settings(1, 1, 0, 0, 0, 0)) &&
+        await when(function () { return state().hud_keep_shown === 0; }), JSON.stringify(r));
+    r = await ask({ cmd: 'profile', id: A });
+    ok('back to A: kept shown, changed', r.ok && r.own && r.changed && r.settings.hud_keep_shown === 1 &&
+        await when(function () { return state().hud_keep_shown === 1; }), JSON.stringify(r));
 })().catch(function (e) {
     ok('no error: ' + e.message, false);
 }).then(function () {

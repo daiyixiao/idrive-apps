@@ -112,6 +112,7 @@
     "verified": "ověřeno",
     "unverified": "neověřeno",
     "unknown": "neznámé",
-    "Centre fill": "Centre fill"
+    "Centre fill": "Centre fill",
+    "Keep HUD map over BMW's pop-ups": "Ponechat mapu na HUD přes vyskakovací okna BMW"
   }
 }

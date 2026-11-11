@@ -6,9 +6,8 @@
  * The cluster's feed (map_feed.h), on `map` (or `panel` from a shell), is
  * there while the cluster is on; off, nothing of it exists, so the KOMBI
  * shows its own content and no guide hold is asked for. The HUD's is made
- * while the HUD is on, unless the cluster's map is on `panel`, which shares
- * the HUD's scene id, so the two are never up at once. Off, nothing of it
- * exists: no connection, no layer, no thread, no copy. With neither,
+ * while the HUD is on, beside the cluster's on either target. Off, nothing
+ * of it exists: no connection, no layer, no thread, no copy. With neither,
  * wants_frames() is false: the capture decodes without pictures.
  *
  * Each feed is its own connection to the cluster renderer and its own
@@ -54,7 +53,7 @@ public:
      * changed) for a target the renderer has not got. The HUD's feed goes
      * while the cluster's map is on panel. An explicit start turns FullView
      * off, preserving the original tool's behaviour. */
-    bool set_target(const std::string &name);
+        bool set_target(const std::string &name);
     /* FullView Engine's cluster target and geometry. Off keeps the current
      * target. False with *err when the renderer has no target the mode needs;
      * the previous FullView setting stays. */
@@ -70,6 +69,9 @@ public:
      * later; the status has the place as far as the HUD's feed puts it. */
     void set_hud_width(unsigned pct);
     void set_hud_offset(int dx, int dy);
+    /* The HUD map kept shown over the stock HMI's pop-ups or not, kept for a
+     * HUD feed made later. */
+    void set_hud_keep_shown(bool keep);
     int hud_offset_x() const { return base_.hud_offset_x; }
     int hud_offset_y() const { return base_.hud_offset_y; }
     /* The cluster map layer's guide_hold. */

@@ -12,6 +12,28 @@ G30, G38) now shares the real-car calibrated G08 panel geometry: the
 fit. The silhouette mask ships with the tool, so a fresh install gets the
 shape without a manual copy. Profiles other than G08 still need a real-car
 check before the fleet marks them verified.
+## 0.6.7
+
+Keep HUD map over BMW's pop-ups, a checkbox in HUD. Unticked, the default,
+the HUD map steps aside while BMW's HUD media and list pop-ups show, such
+as the media source list, and comes back after they go; it
+never steps aside for route guidance. Ticked, it stays shown over them.
+Kept for the next start, and per driver profile with Own settings for this
+driver.
+
+## 0.6.6
+
+Show on gets **Off**: the map leaves the cluster
+and the HUD at once and BMW's own content comes back, with no CarPlay or
+Android Auto reconnect and no restart, for a phone that keeps sending its
+map after the route ends. Cluster, HUD or both again shows the map with
+the phone's next frame. Kept for the next start, and per driver profile
+with Own settings for this driver. While Off, the HUD's size and position
+and Hide BMW's turn box are greyed.
+
+## 0.6.5
+
+The Store shows the app's icon while it is not installed.
 
 ## 0.6.4
 

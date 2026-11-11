@@ -112,6 +112,7 @@
     "verified": "перевірено",
     "unverified": "не перевірено",
     "unknown": "невідомо",
-    "Centre fill": "Centre fill"
+    "Centre fill": "Centre fill",
+    "Keep HUD map over BMW's pop-ups": "Залишати карту на HUD поверх спливних вікон BMW"
   }
 }

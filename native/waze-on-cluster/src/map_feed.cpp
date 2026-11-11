@@ -207,6 +207,7 @@ void MapFeed::make_layer()
     lo_.klass = "content";
     lo_.contend = true;   /* the map takes the slot back from the stock map */
     lo_.guide_hold = cfg_.guide_hold;
+    lo_.yield = cfg_.target != "hud" || !cfg_.hud_keep_shown;
     lo_.x = (int)q.x;
     lo_.y = (int)q.y;
     lo_.w = q.w;
@@ -321,6 +322,17 @@ void MapFeed::set_hud_offset(int dx, int dy)
     client_.set(layer_, lo_);
     sync_mask();
     log_info("render: HUD map moved to %u,%u (offset %+d,%+d)", q.x, q.y, placed_x_, placed_y_);
+}
+
+void MapFeed::set_hud_keep_shown(bool keep)
+{
+    cfg_.hud_keep_shown = keep;
+    const bool yield = cfg_.target != "hud" || !keep;
+    if (layer_ && lo_.yield != yield) {
+        lo_.yield = yield;
+        client_.set(layer_, lo_);
+        log_info("render: HUD map %s", keep ? "kept shown over BMW's pop-ups" : "gives way to BMW's pop-ups");
+    }
 }
 
 void MapFeed::set_hud_width(unsigned pct)
@@ -593,6 +605,7 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     s.fullview_offset_y = cfg_.fullview.settings().offset_y;
     s.hud_width_pct = cfg_.hud_width_pct;
     s.hud_offset_x = placed_x_;
+    s.hud_keep_shown = cfg_.hud_keep_shown;
     s.hud_offset_y = placed_y_;
     s.upload_cap_kb = cap_kb_;
     s.upload_reason = budget_reason_;

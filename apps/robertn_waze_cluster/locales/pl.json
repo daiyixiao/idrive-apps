@@ -112,6 +112,7 @@
     "verified": "zweryfikowany",
     "unverified": "niezweryfikowany",
     "unknown": "nieznany",
-    "Centre fill": "Centre fill"
+    "Centre fill": "Centre fill",
+    "Keep HUD map over BMW's pop-ups": "Zachowaj mapę na HUD nad wyskakującymi oknami BMW"
   }
 }

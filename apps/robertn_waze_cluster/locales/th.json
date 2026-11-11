@@ -112,6 +112,7 @@
     "verified": "ยืนยันแล้ว",
     "unverified": "ยังไม่ยืนยัน",
     "unknown": "ไม่ทราบ",
-    "Centre fill": "Centre fill"
+    "Centre fill": "Centre fill",
+    "Keep HUD map over BMW's pop-ups": "คงแผนที่บน HUD ไว้เหนือป๊อปอัปของ BMW"
   }
 }

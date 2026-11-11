@@ -6,6 +6,10 @@
  * replacing an earlier value and keeping the other lines,
  * waze-on-cluster.local.conf untouched; a bad value is refused and nothing
  * written. A burst of changes
+ * "hud-keep-shown"):
+ * each saved in map.state.conf for the render's next start, replacing an
+ * earlier value and keeping the other lines, waze-on-cluster.local.conf
+ * untouched; a bad value is refused and nothing written. A burst of changes
  * is one write after the last, every reply following it with the values
  * saved for its keys; a failed write is in every reply it held; a stop
  * writes what waits. At its start patchd moves any map setting found in the
@@ -89,6 +93,7 @@ function ask(obj) {
                 var m = null;
                 try { m = JSON.parse(l); } catch (e) {}
                 if (m && /^(cluster|hud|hud-size|hud-pos|fullview)-reply$/.test(m.ev)) { s.end(); resolve(m); }
+                if (m && /^(cluster|hud|hud-size|hud-pos|hud-keep-shown)-reply$/.test(m.ev)) { s.end(); resolve(m); }
             });
         });
         s.on('error', reject);
@@ -160,6 +165,14 @@ function ok(name, cond) {
     r = await ask({ cmd: 'fullview', mode: 'off', scale_pct: 100, offset_x: 0, offset_y: 0 });
     ok('everything at once is saved', r.ok && /fullview_mode = off\nfullview_scale_pct = 100\nfullview_offset_x = 0\nfullview_offset_y = 0\n$/
         .test(fs.readFileSync(STATE, 'utf8')));
+    r = await ask({ cmd: 'hud-keep-shown', on: 1 });
+    ok('the HUD map kept shown over pop-ups is saved next to them', r.ok && r.hud_keep_shown === 1 &&
+        /hud_offset_y = 0\nhud_keep_shown = 1\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    r = await ask({ cmd: 'hud-keep-shown', on: 0 });
+    ok('giving way again replaces it', r.ok && r.hud_keep_shown === 0 && /hud_keep_shown = 0\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    state = fs.readFileSync(STATE, 'utf8');
+    r = await ask({ cmd: 'hud-keep-shown', on: '1' });
+    ok('a keep-shown that is not 0 or 1 is refused, nothing written', !r.ok && fs.readFileSync(STATE, 'utf8') === state);
     ok('the local conf untouched by every setting', fs.readFileSync(CONF, 'utf8') === conf);
     /* patchd logs on its own pipe: let the lines of the writes just made land
      * before the burst counts them */
