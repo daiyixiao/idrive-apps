@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <sstream>
 
 #include "log.h"
@@ -54,6 +55,30 @@ std::vector<uint8_t> read_mask(const std::string &path, size_t want, std::string
         out.clear();
     }
     return out;
+}
+
+/* The NV12 atlas is w x (h + h/2): rows 0..h-1 are Y, rows h..h+h/2-1 hold
+ * U in their left half and V in their right half, one row per two source
+ * rows. Cut source rows y0..y0+bh-1 into a w x (bh + bh/2) atlas by copying
+ * whole rows. y0 and bh must be even, and w a multiple of 4, as a video
+ * layer's frame requires. */
+bool band_cut(const uint8_t *src, uint32_t w, uint32_t h, uint32_t y0, uint32_t bh,
+              std::vector<uint8_t> *out)
+{
+    if (!w || !h || !bh || (w & 3) || (h & 1) || (y0 & 1) || (bh & 1) ||
+        (uint64_t)y0 + bh > h)
+        return false;
+    const size_t yb = (size_t)w * bh, ub = (size_t)w * (bh / 2);
+    out->resize(yb + ub);
+    memcpy(out->data(), src + (size_t)y0 * w, yb);
+    memcpy(out->data() + yb, src + (size_t)(h + y0 / 2) * w, ub);
+    return true;
+}
+
+/* The band is refreshed at most fps times a second. */
+bool band_due(int64_t now_ms, int64_t last_ms, unsigned fps)
+{
+    return last_ms == 0 || now_ms - last_ms >= (int64_t)(1000 / (fps ? fps : 1));
 }
 
 }  // namespace
@@ -115,6 +140,11 @@ void MapFeed::make_layer()
         client_.drop(mask_asset_);
         mask_asset_ = 0;
     }
+    if (band_layer_) {
+        client_.drop(band_layer_);
+        band_layer_ = 0;
+    }
+    band_last_ms_ = 0;
     uint32_t tw = 0, th = 0;
     if (!target_size(client_.targets, cfg_.target, &tw, &th)) {
         refused_ = "the cluster renderer has no target " + cfg_.target;
@@ -226,6 +256,50 @@ void MapFeed::make_layer()
     /* The stock silhouette, when the profile ships one. */
     if (layer_ && masked)
         make_mask(q, fv);
+
+    /* The road band: a strip of the phone's frame on the black bezel below
+     * the quad. It shares this connection and gets a cut-down atlas, so it
+     * costs no second decode and no second full-frame upload. Its
+     * guide_hold is 0: it must never take BMW's turn box away again. */
+    const RoadBand &b = fv.band;
+    if (layer_ && fv.enabled && fv.target == "panel" && b.enabled && b.src_h && b.w && b.h &&
+        !(b.src_y & 1) && !(b.src_h & 1) && !(cfg_.video.w & 3) &&
+        (uint64_t)b.src_y + b.src_h <= cfg_.video.h && b.x >= 0 && b.y >= 0 &&
+        (uint64_t)b.x + b.w <= tw && (uint64_t)b.y + b.h <= th) {
+        band_ = b;
+        cr::VideoOptions bvo;
+        bvo.w = cfg_.video.w;
+        bvo.h = b.src_h;
+        bvo.fps = b.fps;
+        bvo.level_bits = cfg_.video.level_bits;
+        bvo.dirty_threshold = cfg_.video.dirty_threshold;
+        bvo.settle_ms = cfg_.video.settle_ms;
+        bvo.pan_blocks = false;   /* no packed fast-motion quad for a strip */
+        bvo.stall_ms = 6000;
+        bvo.fit = 0;              /* the rect is the strip's own shape */
+        cr::LayerOptions blo;
+        blo.target = cfg_.target;
+        blo.klass = "overlay";
+        blo.contend = false;
+        blo.guide_hold = false;
+        blo.yield = 1;
+        blo.x = b.x;
+        blo.y = b.y;
+        blo.w = b.w;
+        blo.h = b.h;
+        blo.visible = live_ && !frozen_ && picture_ == Picture::Shown;
+        band_lo_ = blo;
+        band_layer_ = client_.video(blo, bvo);
+        if (!band_layer_)
+            log_warn("render: the road band's layer was refused");
+        else
+            log_info("render: road band, source rows %u..%u -> %ux%u at %d,%d on %s, %u fps",
+                     b.src_y, b.src_y + b.src_h - 1, b.w, b.h, b.x, b.y,
+                     cfg_.target.c_str(), b.fps);
+    } else if (b.enabled && fv.enabled && fv.target == "panel") {
+        log_warn("render: road band left out: rows %u+%u of a %ux%u frame, rect %d,%d %ux%u in %ux%u",
+                 b.src_y, b.src_h, cfg_.video.w, cfg_.video.h, b.x, b.y, b.w, b.h, tw, th);
+    }
 }
 
 void MapFeed::make_mask(const crk::QuadRect &q, const FullViewPlan &fv)
@@ -422,6 +496,15 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
 {
     if (layer_ && client_.connected())
         frames_++;
+    /* The band copies its rows before the map layer swaps the whole atlas
+     * away. The map's own scaling path only runs on the HUD, never here. */
+    const size_t whole = (size_t)cfg_.video.w * (cfg_.video.h + cfg_.video.h / 2);
+    if (band_layer_ && client_.connected() && !scaling_ && atlas->size() == whole &&
+        band_due(now_ms, band_last_ms_, band_.fps) &&
+        band_cut(atlas->data(), cfg_.video.w, cfg_.video.h, band_.src_y, band_.src_h, &band_atlas_)) {
+        client_.frame(band_layer_, band_atlas_.data(), band_atlas_.size(), id);
+        band_last_ms_ = now_ms;
+    }
     if (scaling_ || !sending() || !client_.frame(layer_, atlas, id)) {
         hold(atlas, id);
     } else {
@@ -437,6 +520,11 @@ void MapFeed::repeat(uint64_t id, int64_t now_ms)
     id_ = id;
     if (layer_ && client_.connected())
         frames_++;
+    if (band_layer_ && client_.connected() && band_last_ms_ &&
+        band_due(now_ms, band_last_ms_, band_.fps)) {
+        client_.repeat(band_layer_, id);
+        band_last_ms_ = now_ms;
+    }
     if (sending())
         send_newest();
     count_second(now_ms);
@@ -548,6 +636,10 @@ void MapFeed::set_stream(bool live, bool frozen, Picture picture)
     frozen_ = frozen;
     picture_ = picture;
     const bool visible = live && !frozen && picture == Picture::Shown;
+    if (band_layer_ && band_lo_.visible != visible) {
+        band_lo_.visible = visible;
+        client_.set(band_layer_, band_lo_);
+    }
     if (!layer_ || (lo_.visible || show_due_) == visible)
         return;
     show_due_ = visible;

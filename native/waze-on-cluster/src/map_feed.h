@@ -247,6 +247,14 @@ private:
     uint32_t mask_asset_ = 0;   /* its r8 mask */
     cr::LayerOptions mask_lo_;
     std::vector<uint8_t> mask_px_;   /* the mask, read once from the profile */
+    /* The road band on the bezel: a second video layer on this same
+     * connection, fed only the source rows cut out of the newest atlas.
+     * 0: none. It never holds a guide slot or contends for the target. */
+    uint32_t band_layer_ = 0;
+    cr::LayerOptions band_lo_;
+    RoadBand band_;
+    std::vector<uint8_t> band_atlas_;
+    int64_t band_last_ms_ = 0;
     bool show_due_ = false;   /* visible once the frame waiting has gone */
     /* The newest frame, while held_new_; on a layer that scales, once there
      * is one, unless another feed or the worker has it. */

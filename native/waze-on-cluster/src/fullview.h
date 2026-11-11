@@ -64,6 +64,19 @@ struct ClusterShape {
     bool set() const { return top_rx || top_ry || bottom_rx || bottom_ry; }
 };
 
+/* A strip of the phone's frame, drawn on the panel's black bezel below the
+ * map quad. `fit = cover` centre-crops the frame's bottom rows away; this
+ * puts the road / ETA information they carry back on the screen. src_* are
+ * source-frame rows (both even), x/y/w/h panel pixels, fps caps its refresh.
+ * It is a second video layer on the same target, fed a cut-down atlas. */
+struct RoadBand {
+    bool enabled = false;
+    uint32_t src_y = 0, src_h = 0;
+    int x = 0, y = 0;
+    uint32_t w = 0, h = 0;
+    unsigned fps = 5;
+};
+
 struct FullViewProfile {
     std::string car_code = "unknown";
     std::string mgu_version;
@@ -93,6 +106,7 @@ struct FullViewProfile {
         frame, so the picture keeps its own aspect without moving the quad,
         the silhouette mask or its feather. */
     std::string compatibility = "unverified";   /* unverified/testing/verified/blocked */
+    RoadBand band;              /* the phone frame's info strip on the bezel */
 };
 
 struct FullViewPlan {
@@ -110,6 +124,7 @@ struct FullViewPlan {
     uint32_t shape_mask_w = 0, shape_mask_h = 0;
     std::string daynight = "auto";
     uint32_t fit = 0;                   /* 0 stretch, 1 centre crop (cover) */
+    RoadBand band;                       /* the phone frame's info strip on the bezel */
     std::string warning;
 };
 

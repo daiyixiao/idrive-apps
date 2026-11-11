@@ -185,6 +185,11 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("transparent", "1");
     cfg.define("daynight", "auto");
     cfg.define("compatibility", "unverified");
+    cfg.define("band", "0");
+    cfg.define("band_src_y", "0");
+    cfg.define("band_src_h", "0");
+    cfg.define("band_rect", "");
+    cfg.define("band_fps", "5");
     if (!cfg.load(path, err))
         return false;
 
@@ -322,6 +327,50 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         return false;
     }
     settings_.transparent = b;
+    /* The road band: a strip of the phone's frame drawn on the black bezel
+     * below the panel quad. Off by default, so every other profile keeps its
+     * old behaviour. Both row numbers must be even: the atlas keeps U and V
+     * in half-height planes. */
+    if (!boolean(cfg.str("band"), &b)) {
+        *err = "band must be 0 or 1";
+        return false;
+    }
+    p.band.enabled = b;
+    if (p.band.enabled) {
+        if (!whole(cfg.str("band_src_y"), 0, 4000, &v)) {
+            *err = "band_src_y must be a whole number from 0 to 4000";
+            return false;
+        }
+        p.band.src_y = (uint32_t)v;
+        if (!whole(cfg.str("band_src_h"), 2, 720, &v)) {
+            *err = "band_src_h must be a whole number from 2 to 720";
+            return false;
+        }
+        p.band.src_h = (uint32_t)v;
+        if (((p.band.src_y | p.band.src_h) & 1) != 0) {
+            *err = "band_src_y and band_src_h must both be even";
+            return false;
+        }
+        MapRect br;
+        const char *why = parse_map_rect(cfg.str("band_rect"), &br);
+        if (why) {
+            *err = std::string("band_rect: ") + why;
+            return false;
+        }
+        if (!br.w || !br.h) {
+            *err = "band_rect must be X,Y,W,H when band is on";
+            return false;
+        }
+        p.band.x = (int)br.x;
+        p.band.y = (int)br.y;
+        p.band.w = br.w;
+        p.band.h = br.h;
+        if (!whole(cfg.str("band_fps"), 1, 30, &v)) {
+            *err = "band_fps must be a whole number from 1 to 30";
+            return false;
+        }
+        p.band.fps = (unsigned)v;
+    }
     profile_ = p;
     return true;
 }
@@ -362,6 +411,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
     p.transparent = settings_.transparent;
     p.daynight = profile_.daynight_mode;
     p.fit = profile_.fit;
+    p.band = profile_.band;
 
     if (mode == FullViewMode::Stock) {
         p.target = "map";
