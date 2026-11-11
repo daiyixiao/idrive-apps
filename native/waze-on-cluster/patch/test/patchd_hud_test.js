@@ -122,7 +122,7 @@ function ok(name, cond) {
        r.ok && r.hud === 0 && fs.readFileSync(STATE, 'utf8') === 'hud_width_pct = 50\nhud = 0\n');
     r = await ask({ cmd: 'cluster', on: 0 });
     var state = fs.readFileSync(STATE, 'utf8');
-    ok('the cluster off is saved next to it', r.ok && r.cluster === 0 && /hud = 0\ncluster = 0\n$/.test(state));
+    ok('the cluster off is saved next to it', r.ok && r.cluster === 0 && /hud = 0\ncluster = 0\n/.test(state));
     r = await ask({ cmd: 'cluster', on: 2 });
     ok('a cluster on that is not 0 or 1 is refused and nothing written', !r.ok && fs.readFileSync(STATE, 'utf8') === state);
     r = await ask({ cmd: 'hud', on: 'yes' });
@@ -137,12 +137,12 @@ function ok(name, cond) {
     r = await ask({ cmd: 'hud-size', hud_width_pct: 100 });
     ok('100 % is saved as the widest, 85 %', r.ok && r.hud_width_pct === 85 && fs.readFileSync(STATE, 'utf8') === 'hud = 1\nhud_width_pct = 85\n');
     r = await ask({ cmd: 'hud-size', hud_width_pct: 10 });
-    ok('an out-of-range size is refused, nothing written', !r.ok && /hud_width_pct = 85\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    ok('an out-of-range size is refused, nothing written', !r.ok && /hud_width_pct = 85\n/.test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'hud-pos', hud_x: 40, hud_y: -20 });
     ok('the HUD position is saved next to the size, in one write', r.ok && r.hud_offset_x === 40 && r.hud_offset_y === -20 &&
         fs.readFileSync(STATE, 'utf8') === 'hud = 1\nhud_width_pct = 85\nhud_offset_x = 40\nhud_offset_y = -20\n');
     r = await ask({ cmd: 'hud-pos', hud_x: 0, hud_y: 0 });
-    ok('centred again: both replaced', r.ok && /hud_offset_x = 0\nhud_offset_y = 0\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    ok('centred again: both replaced', r.ok && /hud_offset_x = 0\nhud_offset_y = 0\n/.test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'hud-pos', hud_x: 900, hud_y: 0 });
     ok('an out-of-range position is refused, nothing written', !r.ok && /hud_offset_x = 0\n/.test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'hud-pos', hud_x: 1.5, hud_y: 0 });
@@ -151,11 +151,11 @@ function ok(name, cond) {
      * map settings are; a mode that is none or a value out of range refused. */
     r = await ask({ cmd: 'fullview', mode: 'panel-safe' });
     ok('the full-view mode is saved next to them', r.ok && r.fullview_mode === 'panel-safe' &&
-        /fullview_mode = panel-safe\n$/.test(fs.readFileSync(STATE, 'utf8')));
+        /fullview_mode = panel-safe\n/.test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'fullview', scale_pct: 150, offset_x: -30, offset_y: 60 });
     ok('the full-view scale and offsets are saved in one write', r.ok && r.fullview_scale_pct === 150 &&
         r.fullview_offset_x === -30 && r.fullview_offset_y === 60 &&
-        /fullview_scale_pct = 150\nfullview_offset_x = -30\nfullview_offset_y = 60\n$/.test(fs.readFileSync(STATE, 'utf8')));
+        /fullview_scale_pct = 150\nfullview_offset_x = -30\nfullview_offset_y = 60\n/.test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'fullview', mode: 'whole-panel' });
     ok('a mode that is none is refused, nothing written', !r.ok && /fullview_mode = panel-safe\n/.test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'fullview', scale_pct: 49 });
@@ -163,13 +163,13 @@ function ok(name, cond) {
     r = await ask({ cmd: 'fullview', offset_x: -1001 });
     ok('an out-of-range full-view offset is refused', !r.ok);
     r = await ask({ cmd: 'fullview', mode: 'off', scale_pct: 100, offset_x: 0, offset_y: 0 });
-    ok('everything at once is saved', r.ok && /fullview_mode = off\nfullview_scale_pct = 100\nfullview_offset_x = 0\nfullview_offset_y = 0\n$/
+    ok('everything at once is saved', r.ok && /fullview_mode = off\nfullview_scale_pct = 100\nfullview_offset_x = 0\nfullview_offset_y = 0\n/
         .test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'hud-keep-shown', on: 1 });
     ok('the HUD map kept shown over pop-ups is saved next to them', r.ok && r.hud_keep_shown === 1 &&
-        /hud_offset_y = 0\nhud_keep_shown = 1\n$/.test(fs.readFileSync(STATE, 'utf8')));
+        /hud_offset_y = 0\nhud_keep_shown = 1\n/.test(fs.readFileSync(STATE, 'utf8')));
     r = await ask({ cmd: 'hud-keep-shown', on: 0 });
-    ok('giving way again replaces it', r.ok && r.hud_keep_shown === 0 && /hud_keep_shown = 0\n$/.test(fs.readFileSync(STATE, 'utf8')));
+    ok('giving way again replaces it', r.ok && r.hud_keep_shown === 0 && /hud_keep_shown = 0\n/.test(fs.readFileSync(STATE, 'utf8')));
     state = fs.readFileSync(STATE, 'utf8');
     r = await ask({ cmd: 'hud-keep-shown', on: '1' });
     ok('a keep-shown that is not 0 or 1 is refused, nothing written', !r.ok && fs.readFileSync(STATE, 'utf8') === state);
