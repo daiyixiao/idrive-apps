@@ -237,6 +237,12 @@ private:
      * layer made visible before its first frame is a black strip on the
      * bezel, which reads as the band being broken. */
     void show_band(bool want);
+    /* The band's video layer, asked for with the map's and again on poll()
+     * while it is missing: the renderer takes three video layers in all (the
+     * panel map, the same map on the HUD, this), so a fourth claimant refuses
+     * it until a place frees. The service answers asynchronously, so a
+     * refusal clears band_layer_ in on_error rather than here. */
+    void make_band();
     /* A layer that scales: the scaled frame to the renderer, and the newest
      * frame to the worker once the frame rate allows (offer and poll). */
     void send_pending(int64_t now_ms);
@@ -273,6 +279,9 @@ private:
     size_t band_want_ = 0;        /* the band layer's frame size, 0: unknown */
     bool band_has_frame_ = false; /* the layer has had a picture on this connection */
     bool band_refused_ = false;   /* a band frame was refused; said once, not 5 times a second */
+    int64_t band_try_ms_ = 0;     /* when the band's layer was last asked for */
+    unsigned band_tries_ = 0;     /* asks since the layer was last made, kBandTries at most */
+    uint32_t band_dropped_ = 0;   /* a refused band's ref, dropped: its echo is not an error */
     /* The test picture (set_test_pattern): its own atlas, rebuilt each step,
      * and the id that makes the renderer take each one for a new picture. */
     bool test_on_ = false;

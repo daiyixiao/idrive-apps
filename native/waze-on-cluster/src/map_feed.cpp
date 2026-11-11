@@ -20,6 +20,11 @@ namespace {
 /* How often the test picture takes its next step (the marching block). */
 const int64_t kPatternMs = 250;
 
+/* The band's layer is asked for once with the map's; while it stays missing
+ * poll() asks this many more times, this far apart (MapFeed::make_band). */
+const unsigned kBandTries = 5;
+const int64_t kBandRetryMs = 3000;
+
 /* A test picture, YUV 4:2:0 in the atlas layout this client sends: Y w x h,
  * then U and V side by side at w/2 x h/2 (crk/yuv_atlas.h). BT.601 limited
  * range, eight vertical bars, and a white block a quarter of the width wide
@@ -157,6 +162,11 @@ MapFeed::MapFeed(const FeedConfig &cfg)
         if (band_layer_) {
             band_lo_.visible = false;
             client_.set(band_layer_, band_lo_);
+        } else {
+            /* The renderer came back with a band layer never made (given up
+             * on, or refused before this connection): poll() asks again. */
+            band_try_ms_ = 0;
+            band_tries_ = 0;
         }
         log_info("render: connected to the cluster renderer (%s; %s)", client_.backend.c_str(), client_.targets.c_str());
         if (!layer_)
@@ -182,11 +192,27 @@ MapFeed::MapFeed(const FeedConfig &cfg)
         max_kb_ = max;
         budget_reason_ = reason;
     };
-    client_.on_error = [this](const std::string &op, uint32_t, const std::string &reason) {
+    client_.on_error = [this](const std::string &op, uint32_t ref, const std::string &reason) {
+        /* A band layer given up on was never in the service, so its drop is
+         * answered with "no such layer" every reconnect; not news. */
+        if (op == "drop" && ref == band_dropped_)
+            return;
         log_error("render: %s refused: %s", op.c_str(), reason.c_str());
-        if (op == "layer") {
-            refused_ = reason;
+        if (op != "layer")
+            return;
+        /* The client hands back a ref as soon as it asks, so a layer the
+         * service refuses is only known here. The band's own refusal is not
+         * the map's: refused_ is what the app is told about the map layer. */
+        if (band_layer_ && ref == band_layer_) {
+            band_dropped_ = band_layer_;
+            band_layer_ = 0;
+            band_want_ = 0;
+            band_has_frame_ = false;
+            band_refused_ = false;
+            client_.drop(band_dropped_);   /* else a reconnect replays it */
+            return;
         }
+        refused_ = reason;
     };
     client_.on_status = [this](const std::string &text) {
         report_ = text;
@@ -216,6 +242,8 @@ void MapFeed::make_layer()
     band_want_ = 0;
     band_has_frame_ = false;
     band_refused_ = false;
+    band_try_ms_ = 0;
+    band_tries_ = 0;
     band_ = RoadBand();
     uint32_t tw = 0, th = 0;
     if (!target_size(client_.targets, cfg_.target, &tw, &th)) {
@@ -346,53 +374,62 @@ void MapFeed::make_layer()
      * the quad. It shares this connection and gets a cut-down atlas, so it
      * costs no second decode and no second full-frame upload. Its
      * guide_hold is 0: it must never take BMW's turn box away again. */
+    band_ = RoadBand();
     const RoadBand &b = fv.band;
     if (layer_ && fv.enabled && fv.target == "panel" && b.enabled && b.src_h && b.w && b.h &&
         !(b.src_y & 1) && !(b.src_h & 1) && !(cfg_.video.w & 3) &&
         (uint64_t)b.src_y + b.src_h <= cfg_.video.h && b.x >= 0 && b.y >= 0 &&
         (uint64_t)b.x + b.w <= tw && (uint64_t)b.y + b.h <= th) {
         band_ = b;
-        cr::VideoOptions bvo;
-        bvo.w = cfg_.video.w;
-        bvo.h = b.src_h;
-        bvo.fps = b.fps;
-        bvo.level_bits = cfg_.video.level_bits;
-        bvo.dirty_threshold = cfg_.video.dirty_threshold;
-        bvo.settle_ms = cfg_.video.settle_ms;
-        bvo.pan_blocks = false;   /* no packed fast-motion quad for a strip */
-        /* The map's own stall time, not a shorter one: the band carries
-         * repeats while the map does, and a band released first on a still
-         * map (red lights, traffic) would lose the strip the map keeps. */
-        bvo.stall_ms = cfg_.video.stall_ms;
-        bvo.fit = 0;              /* the rect is the strip's own shape */
-        cr::LayerOptions blo;
-        blo.target = cfg_.target;
-        blo.klass = "overlay";
-        blo.contend = false;
-        blo.guide_hold = false;
-        blo.yield = 1;
-        blo.x = b.x;
-        blo.y = b.y;
-        blo.w = b.w;
-        blo.h = b.h;
-        /* Hidden until its first picture: shown empty it is a black strip
-         * that looks like a band that does not work. offer() shows it. */
-        blo.visible = false;
-        band_lo_ = blo;
-        band_want_ = (size_t)bvo.w * (bvo.h + bvo.h / 2);
-        band_layer_ = client_.video(blo, bvo);
-        if (!band_layer_) {
-            band_want_ = 0;
-            log_warn("render: the road band's layer was refused");
-        } else {
-            log_info("render: road band, source rows %u..%u -> %ux%u at %d,%d on %s, %u fps",
-                     b.src_y, b.src_y + b.src_h - 1, b.w, b.h, b.x, b.y,
-                     cfg_.target.c_str(), b.fps);
-        }
+        make_band();
     } else if (b.enabled && fv.enabled && fv.target == "panel") {
         log_warn("render: road band left out: rows %u+%u of a %ux%u frame, rect %d,%d %ux%u in %ux%u",
                  b.src_y, b.src_h, cfg_.video.w, cfg_.video.h, b.x, b.y, b.w, b.h, tw, th);
     }
+}
+
+/* The band's own layer, asked for with the map's and again on poll() while
+ * it is missing: the renderer takes three video layers in all -- the panel
+ * map, the same map on the HUD, and this -- so a fourth claimant, or a map
+ * layer not yet released, refuses it until a place frees. The answer is
+ * asynchronous (on_error), so a refusal leaves band_layer_ at 0 and this
+ * can be asked for again. */
+void MapFeed::make_band()
+{
+    if (band_layer_ || !layer_ || !band_.enabled || !band_.src_h || !band_.w || !band_.h)
+        return;
+    cr::VideoOptions bvo;
+    bvo.w = cfg_.video.w;
+    bvo.h = band_.src_h;
+    bvo.fps = band_.fps;
+    bvo.level_bits = cfg_.video.level_bits;
+    bvo.dirty_threshold = cfg_.video.dirty_threshold;
+    bvo.settle_ms = cfg_.video.settle_ms;
+    bvo.pan_blocks = false;   /* no packed fast-motion quad for a strip */
+    /* The map's own stall time, not a shorter one: the band carries
+     * repeats while the map does, and a band released first on a still
+     * map (red lights, traffic) would lose the strip the map keeps. */
+    bvo.stall_ms = cfg_.video.stall_ms;
+    bvo.fit = 0;              /* the rect is the strip's own shape */
+    cr::LayerOptions blo;
+    blo.target = cfg_.target;
+    blo.klass = "overlay";
+    blo.contend = false;
+    blo.guide_hold = false;
+    blo.yield = 1;
+    blo.x = band_.x;
+    blo.y = band_.y;
+    blo.w = band_.w;
+    blo.h = band_.h;
+    /* Hidden until its first picture: shown empty it is a black strip
+     * that looks like a band that does not work. offer() shows it. */
+    blo.visible = false;
+    band_lo_ = blo;
+    band_want_ = (size_t)bvo.w * (bvo.h + bvo.h / 2);
+    band_layer_ = client_.video(blo, bvo);
+    log_info("render: road band asked for, source rows %u..%u -> %ux%u at %d,%d on %s, %u fps",
+             band_.src_y, band_.src_y + band_.src_h - 1, band_.w, band_.h, band_.x, band_.y,
+             cfg_.target.c_str(), band_.fps);
 }
 
 void MapFeed::make_mask(const crk::QuadRect &q, const FullViewPlan &fv)
@@ -610,6 +647,17 @@ void MapFeed::set_guide_hold(bool hold)
 void MapFeed::poll(int64_t now_ms)
 {
     client_.poll(now_ms);
+    /* The band's layer is one of the renderer's three video layers, so a
+     * fourth claimant can leave it refused; the place frees when one of them
+     * goes away, so ask again -- a few times, this far apart. A car that
+     * never has a place free should say so five times, not every three
+     * seconds for the rest of the drive. */
+    if (layer_ && !band_layer_ && band_.enabled && band_tries_ < kBandTries && client_.connected() &&
+        (band_try_ms_ == 0 || now_ms - band_try_ms_ >= kBandRetryMs)) {
+        band_try_ms_ = now_ms;
+        band_tries_++;
+        make_band();
+    }
     send_pending(now_ms);
     if (connected_ && !client_.connected()) {
         connected_ = false;

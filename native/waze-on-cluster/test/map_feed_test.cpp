@@ -451,6 +451,163 @@ static void only_what_is_needed()
     ok("another target: repeats alone bring the picture", r.st().state == "showing" && r.st().target == "panel" && drawn);
 }
 
+/* The road band: the panel map's strip of the phone's bottom rows, drawn on
+ * the black bezel below the map's own quad. It is a third video layer of
+ * the renderer's three, so whether it is there depends on who else holds a
+ * place -- and its refusal must never be read as the map's. */
+static void road_band()
+{
+    Rig b(false, 6000, false, true, true);
+    b.feed.reset();
+    b.sc.targets[2].share = true;
+    b.sc.targets[2].strike_limit = 2;
+    b.start();
+    FeedConfig bfc;
+    bfc.socket = b.path;
+    bfc.video.level_bits = 0;
+    /* A profile of the band's own: the shipped ones differ only in the
+     * silhouette around the map, and that would need their mask files. */
+    const std::string conf = "/tmp/woc-band-" + std::to_string(getpid()) + ".conf";
+    std::ofstream out(conf);
+    out << "car_code = BANDTEST\ncompatibility = verified\nband = 1\nband_src_y = 400\n"
+           "band_src_h = 80\nband_rect = 400,615,1120,82\nband_fps = 5\n";
+    out.close();
+    std::string err;
+    FullViewEngine fv;
+    const bool loaded = fv.load_profile(conf, &err) && fv.set_mode("auto", &err);
+    MapFeeds feeds(bfc, true, false, 10);
+    feeds.set_stream(true, false, Picture::Shown);
+    std::vector<uint8_t> bspare;
+    std::unique_ptr<MapFeed> extra;
+    const auto bpump = [&](int64_t ms, const std::vector<uint8_t> *frame) {
+        for (int64_t t = 0; t < ms; t += 5) {
+            b.now += 5;
+            if (frame && t % 65 == 0) {
+                bspare.assign(frame->begin(), frame->end());
+                /* A moving map: each frame differs from the last, so a feed
+                 * made by a mode switch gets a whole one and not a repeat of
+                 * a picture it has never seen. The row it differs in is one
+                 * the band does not copy, so its picture stays the frame's
+                 * rows 400..479. */
+                bspare[(size_t)((b.now / 65) % 400) * 1088] ^= 0x80;
+                feeds.offer(&bspare, (uint64_t)b.now, b.now);
+            }
+            for (int round = 0; round < 400; round++) {
+                std::vector<pollfd> fds;
+                const size_t first = b.svc->poll_fds(&fds);
+                const int n = ::poll(fds.data(), fds.size(), 0);
+                b.port.tick(b.now);
+                b.svc->after_poll(fds, first, b.now);
+                bool pending = (feeds.cluster() && feeds.cluster()->wants_write()) ||
+                               (feeds.hud_feed() && feeds.hud_feed()->wants_write());
+                if (extra)
+                    pending = pending || extra->wants_write();
+                const int64_t w = feeds.wake_in_ms(b.now);
+                if (w > 0 && w <= MapFeed::kScaleWaitMs)
+                    usleep(1000);
+                feeds.poll(b.now);
+                if (extra)
+                    extra->poll(b.now);
+                if (round > 0 && n <= 0 && !pending && w != MapFeed::kScaleWaitMs)
+                    break;
+            }
+        }
+    };
+    const auto video_layers = [&]() {
+        unsigned n = 0;
+        for (const crs::Layer *x : b.svc->compositor().layers())
+            n += std::string(x->kind()) == "video";
+        return n;
+    };
+    const auto band_layer = [&]() -> const crs::Layer * {
+        for (const crs::Layer *x : b.svc->compositor().layers())
+            if (std::string(x->kind()) == "video" && x->params.rect.x == 400 && x->params.rect.y == 615 &&
+                x->params.rect.w == 1120 && x->params.rect.h == 82)
+                return x;
+        return nullptr;
+    };
+    /* The band's quad, as the panel's scene shows it: hidden until its first
+     * picture, so a layer with no strip on it is a black band. */
+    auto band_shown = [&]() {
+        crs::FakeGraph *g = b.gpu.graph("panel");
+        if (!g)
+            return false;
+        for (const auto &kv : g->shown.quads)
+            if (kv.second.visible && kv.second.r.x == 400 && kv.second.r.y == 615 && kv.second.r.w == 1120 &&
+                kv.second.r.h == 82)
+                return true;
+        return false;
+    };
+    const std::vector<uint8_t> f1 = atlas(1);
+    /* The frame's rows 400..479 and their half-height chroma, as band_cut
+     * hands them over (map_feed.cpp): 1088x120 against the map's 1088x720. */
+    auto band_picture = [&]() {
+        std::vector<uint8_t> want;
+        want.insert(want.end(), f1.begin() + (size_t)400 * 1088, f1.begin() + (size_t)480 * 1088);
+        want.insert(want.end(), f1.begin() + (size_t)680 * 1088, f1.begin() + (size_t)720 * 1088);
+        crs::FakeGraph *g = b.gpu.graph("panel");
+        if (!g)
+            return false;
+        for (const auto &kv : g->shown.buffers)
+            if (kv.second.f == crs::TexFormat::R8 && kv.second.px == want)
+                return true;
+        return false;
+    };
+
+    bpump(1500, &f1);
+    ok("band: the test profile loads, with its rows and rect read from it",
+       loaded && fv.plan(1920, 720, 1088, 480).band.enabled);
+    if (!loaded) {
+        ::unlink(conf.c_str());
+        return;
+    }
+    ok("band: the map on its own target: no band asked for, one layer",
+       feeds.status("decode").target == "map" && video_layers() == 1 && !band_layer());
+
+    ok("band: the panel mode taken", feeds.set_fullview(fv, &err) && feeds.status("decode").target == "panel");
+    bpump(1500, &f1);
+    ok("band: the map and the band as two layers of the panel, both shown",
+       video_layers() == 2 && band_layer() && band_shown() && band_picture() &&
+           feeds.status("decode").state == "showing");
+
+    feeds.set_hud(true);
+    bpump(1500, &f1);
+    ok("band: the map on both displays, the band with them: the three places filled",
+       video_layers() == 3 && band_layer() && band_shown() && feeds.status("decode").hud_state == "showing");
+
+    /* FullView off puts the map back on its own target and takes the band's
+     * layer with it: that is the moment to let another app hold a place, so
+     * the band's next ask is the fourth one and is refused. */
+    feeds.set_fullview(FullViewEngine(), &err);
+    bpump(1500, &f1);
+    ok("band: fullview off, its layer goes with the mode", !band_layer() && video_layers() == 2);
+    FeedConfig efc;
+    efc.socket = b.path;
+    efc.video.level_bits = 0;
+    extra.reset(new MapFeed(efc));
+    extra->set_stream(true, false, Picture::Shown);
+    bpump(1500, &f1);
+    ok("another app: its layer is the third place, still no band", video_layers() == 3 && !band_layer());
+
+    ok("band: the panel mode taken again, with another app holding a place",
+       feeds.set_fullview(fv, &err) && feeds.status("decode").target == "panel");
+    bpump(1500, &f1);
+    ok("band: the fourth ask refused: no band layer, no band quad", !band_layer() && !band_shown());
+    ok("band: the refusal is not the map's news -- the panel still shows, the HUD too",
+       video_layers() == 3 && feeds.status("decode").state == "showing" &&
+           feeds.status("decode").hud_state == "showing" &&
+           feeds.status("decode").reason.find("video layers") == std::string::npos);
+
+    /* The renderer's answer is asynchronous, so poll() asks again while the
+     * band is wanted and missing; the place frees with the other app. */
+    extra.reset();
+    bpump(3500, &f1);
+    ok("band: once a place frees, the asking on poll() takes it",
+       video_layers() == 3 && band_layer() && band_shown() && band_picture());
+
+    ::unlink(conf.c_str());
+}
+
 int main()
 {
     signal(SIGPIPE, SIG_IGN);
@@ -735,6 +892,7 @@ int main()
     guide_hold();
     show_off();
     only_what_is_needed();
+    road_band();
     {   /* (its own scope: the names of the rest of main) */
     /* ---- MapFeeds: the cluster, and the HUD's copy when it is on ---- */
     Rig b(false, 6000, false, true, true);

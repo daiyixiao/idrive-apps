@@ -895,6 +895,34 @@ static void limits()
        !r.comp->add_effect(3, 9, params(Klass::Overlay, R(0, 0, 8, 8)), "", kFill, 0, r.now, &err));
 }
 
+/* The default video budget: a panel map, the same map on the HUD, and the
+ * road band the panel map draws on the black bezel below its own quad are
+ * three video layers at once on a car that shows the map on both displays
+ * (the rectangles below are the shipped G08 ones). A fourth is refused on
+ * the count while the service's byte budget still has room, so the refusal
+ * names the video layers and not the memory. */
+static void video_budget()
+{
+    Rig r;
+    std::string err;
+    VideoParams strip;
+    strip.h = 80;               /* the band's own atlas: a sixth of a map's */
+    strip.pan_blocks = false;
+    const uint32_t panel = r.comp->add_video(1, r.panel, params(Klass::Content, R(217, 87, 1504, 520)),
+                                             VideoParams(), r.now, &err);
+    const uint32_t hud = r.comp->add_video(2, r.hud, params(Klass::Content, R(0, 0, 800, 480)), VideoParams(),
+                                           r.now, &err);
+    const uint32_t band = r.comp->add_video(1, r.panel, params(Klass::Overlay, R(400, 615, 1120, 82)), strip,
+                                            r.now, &err);
+    ok("a panel map, the same map on the HUD and the road band are taken", panel && hud && band);
+    ok("a fourth video layer is refused: too many video layers",
+       !r.comp->add_video(4, r.map, params(Klass::Content, R(0, 0, W, H)), VideoParams(), r.now, &err) &&
+           err == "too many video layers");
+    r.comp->remove(2, hud);
+    ok("a map that releases its own frees the place for it",
+       r.comp->add_video(4, r.map, params(Klass::Content, R(0, 0, W, H)), VideoParams(), r.now, &err) != 0);
+}
+
 /* The default limits: 64 layers a client, 96 in all. */
 static void layer_limits()
 {
@@ -1729,6 +1757,7 @@ int main()
     republish_keeps_content();
     effects();
     limits();
+    video_budget();
     layer_limits();
     many_layers_within_budget();
     adaptive_budget();
