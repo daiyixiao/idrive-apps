@@ -34,7 +34,9 @@ const used = new Set();
 const literal = /\bt\(\s*(['"])((?:\\.|(?!\1)[^\\])*)\1\s*[,)]/g;
 // t() given an element of a list: the list's words are keys
 const DYNAMIC = {
-    'waze_cluster_control.js': ['t(FULLVIEW_MODE_WORDS[m])', 't(RESTART_FAILED[r.code] || RESTART_FAILED.error)'],
+    'waze_cluster_control.js': ['t(FULLVIEW_MODE_WORDS[m])',
+        't(FULLVIEW_COMPAT_WORDS[s.fullview_compatibility] || FULLVIEW_COMPAT_WORDS.unknown)',
+        't(RESTART_FAILED[r.code] || RESTART_FAILED.error)'],
     'logs_control.js': ['t(ERRORS[s.error] || ERRORS.failed)'],
     'robertn_waze_cluster.js': ['t(FULLVIEW_MODE_WORDS[m])']
 };
@@ -52,6 +54,7 @@ MODULES.forEach((m) => {
 });
 Object.values(require(path.join(SRC, 'waze_cluster_control.js')).RESTART_FAILED).forEach((w) => used.add(w));
 Object.values(require(path.join(SRC, 'waze_cluster_control.js')).FULLVIEW_MODE_WORDS).forEach((w) => used.add(w));
+Object.values(require(path.join(SRC, 'waze_cluster_control.js')).FULLVIEW_COMPAT_WORDS).forEach((w) => used.add(w));
 Object.values(require(path.join(SRC, 'logs_control.js')).ERRORS).forEach((w) => used.add(w));
 Object.values(locales.RHMI_TEXTS).forEach((w) => used.add(w));
 ok(used.size > 40, `the app's words (${used.size})`);

@@ -227,14 +227,14 @@ fullview_dir = /var/opt/waze-on-cluster/vehicles</pre>
   <p>应用主页在 <b>HUD</b> 与 <b>CarPlay</b> 分区之间新增 <b>Full view</b> 分区，控件与 HUD 分区行为一致：</p>
   <table>
     <tr><th>控件</th><th>作用</th><th>范围 / 步进</th></tr>
-    <tr><td>模式下拉</td><td>选择 FullView 显示模式，发送至渲染端并即时保存</td><td>Off / Original / Central map / Full panel / Full panel (experimental) / Automatic</td></tr>
-    <tr><td>Smaller / Larger</td><td>调整地图缩放</td><td>50–300%，每按 10%</td></tr>
+    <tr><td>模式下拉</td><td>选择 FullView 显示模式，发送至渲染端并即时保存</td><td>Off / Original / Full panel（只有这三项）</td></tr>
     <tr><td>Move 左 / 右 / 上 / 下</td><td>调整地图位置</td><td>±200 内每按 20 px（引擎上限 ±1000）</td></tr>
     <tr><td>Centre</td><td>位置归零（居中）</td><td>—</td></tr>
-    <tr><td>Reset full view</td><td>缩放、位置全部恢复默认</td><td>100% · 居中</td></tr>
-    <tr><td>状态行</td><td>当前「缩放% · 位置」与「车型（兼容性）· 引擎告警 · 应用版本」</td><td>—</td></tr>
+    <tr><td>Reset full view</td><td>回到 Off，缩放与位置一并恢复默认</td><td>Off · 100% · 居中</td></tr>
+    <tr><td>状态行</td><td>当前「位置」与「车型（兼容性）· 引擎告警 · 应用版本」</td><td>—</td></tr>
   </table>
-  <div class="callout"><b>按钮置灰规则</b>引擎关闭（Off）或 patchd 未运行时，缩放与位置按钮置灰，与 HUD 分区的尺寸/位置控件一致。设置值在渲染端确认前先行显示，300 ms 或重连后回落为渲染端实际值。</div>
+  <div class="callout"><b>尺寸不在应用里调</b>面板用车机实测的尺寸（Profile 的 <code>map_rect</code> / <code>safe_rect</code>），页面上没有 Smaller / Larger。要改尺寸只能改 Profile 再 <code>fullview-profile.sh install</code>（见 07）；引擎本身仍接受 <code>scale_pct</code> 命令，调试台与命令行可用。</div>
+  <div class="callout"><b>按钮置灰规则</b>只要渲染端在线且报出了 fullview 状态，模式下拉与四个 Move 就可用——<strong>patchd 断开不会置灰</strong>，只是不落盘保存。Off 时按 Move 会顺带选中 Full panel，否则这一按没有画面可改。Centre 仅在位置非零时可用，Reset 仅在模式/缩放/位置任一不是默认时可用。设置值在渲染端确认前先行显示，300 ms 或重连后回落为渲染端实际值。</div>
 </section>
 
 <section id="s4">
@@ -245,10 +245,11 @@ fullview_dir = /var/opt/waze-on-cluster/vehicles</pre>
     <tr><td><b>Original</b>（stock）</td><td>0x100</td><td>原厂中央地图槽，1088×480 居中</td><td><span class="badge b-ok">无</span></td></tr>
     <tr><td><b>Central map</b>（central）</td><td>0x100</td><td>中央槽位内按 Profile 的 map_rect 拉伸</td><td><span class="badge b-ok">低</span></td></tr>
     <tr><td><b>Centre fill</b>（center）</td><td>中央地图槽（iDrive 8 为中央内容区）</td><td><strong>参考效果模式</strong>：地图铺满中央画布；未配置裁切时，自动从画面中切出与画布同形的中央切片（依据 Profile 的 <code>map_canvas</code>，iDrive 8 为 874×749），不拉伸变形，仪表弧线自然环绕地图</td><td><span class="badge b-ok">低·依赖 map_canvas 与实车一致</span></td></tr>
-    <tr><td><b>Full panel</b>（panel-safe）</td><td>0x203</td><td>全仪表板槽，地图按 Profile 的 <code>map_rect</code> 显示并受 <code>safe_rect</code> 约束；图层按 <code>shape_top</code> / <code>shape_bottom</code> 的椭圆弧裁成仪表造型（中央鼓、两端收），外圈留给刻度</td><td><span class="badge b-warn">中·依赖 safe_rect 准确性</span></td></tr>
+    <tr><td><b>Full panel</b>（panel-safe）</td><td>0x203<br>scene 0x010004f8</td><td>全仪表板槽，地图按 Profile 的 <code>map_rect</code> 显示并受 <code>safe_rect</code> 约束；图层按 <code>shape_top</code> / <code>shape_bottom</code> 的椭圆弧裁成仪表造型（中央鼓、两端收），外圈留给刻度。<strong>车机拒绝 0x010004f8 时回落 0x01000400</strong>，即 HUD 的 scene id，此时两者轮流占用（见 08）</td><td><span class="badge b-warn">中·依赖 safe_rect 准确性</span></td></tr>
     <tr><td><b>Full panel (experimental)</b>（panel-full）</td><td>0x203</td><td>放大到 <code>safe_rect</code> 允许的最大同形区域（保持画面比例），使用同一套轮廓遮罩；<strong>未配置 safe_rect 的 Profile 才退回旧的整屏拉伸</strong>（会盖住仪表）</td><td><span class="badge b-bad">高·实验性</span></td></tr>
     <tr><td><b>Automatic</b>（auto）</td><td>自动</td><td>Profile 标记 <code>verified</code> 或 <code>testing</code> 时等同 panel-safe；<code>unverified</code> / <code>blocked</code> 回落 stock。显式选择的模式不受此限制</td><td><span class="badge b-warn">中·testing 车型未经实车签字</span></td></tr>
   </table>
+  <div class="callout"><b>页面只给三项</b>应用下拉里是 Off / Original / Full panel。central、center、panel-full、auto 仍在引擎里，可用命令行或调试台选择，但页面上没有——它们从未在 G08 上对齐，一屏近似选项只会让正确的那个更难选。<code>auto</code> 的门禁已放宽：<code>verified</code> 与 <code>testing</code> 都等同 panel-safe。</div>
   <div class="callout"><b>兼容性行为</b>直接发送 <code>start map</code> / <code>start panel</code> 命令会关闭 FullView，保留原项目手工切换 target 的能力；显式配置的 <code>map_rect</code> / <code>src_crop</code> 优先级高于 FullView 的计算结果。</div>
   <div class="callout warn"><b>昼夜模式</b>当前仅支持自动：昼/夜画面由 CarPlay/Waze 手机端决定，系统不做强制转换。</div>
 </section>
@@ -297,7 +298,7 @@ fullview_offset_x = -20
 fullview_offset_y = 60</pre>
   <ul>
     <li><b>应用内调节</b>：即时生效并自动保存，无需手动编辑文件。</li>
-    <li><b>驾驶员档案</b>（Driver profiles）：FullView 四键随档案保存与切换，mode 按词处理。</li>
+    <li><b>驾驶员档案</b>（Driver profiles）：随档案保存与切换的只有 Show on（cluster / hud）、HUD 的尺寸与位置、Keep HUD map over BMW's pop-ups。<strong>FullView 的模式与位置不随档案走</strong>——它们是全局的一份（<code>map.state.conf</code>）。换档案时若两个档案的 Show on 不同，HUD 会随之开关，这一点在对比「HUD 怎么又没了」时最容易误判。</li>
     <li><b>校验</b>：非法 mode、缩放超出 50–300、偏移超出 ±1000 会被拒绝并回显原因，不写文件。</li>
   </ul>
 </section>
@@ -311,8 +312,9 @@ fullview_offset_y = 60</pre>
     <tr><td>还原指定备份</td><td><code>sh fullview-profile.sh restore</code></td><td>恢复某份带时间戳的备份</td></tr>
     <tr><td>卸载底层补丁</td><td>应用内 <b>Remove patch</b> 或 <code>woc-patch.sh revert</code></td><td>恢复原项目自带的可验证备份，回到原厂状态</td></tr>
   </table>
-  <div class="callout"><b>备份机制</b>底层补丁由上游的可验证备份恢复（无备份时按出厂内容重建）；FullView 每次覆盖配置文件前保留时间戳备份（<code>.&lt;名&gt;.conf.bak-时间</code>），恢复原厂无需任何 FullView 文件。</div>
-  <div class="callout warn"><b>升级组件后必须重装 Profile</b>渲染端读取的是 <code>/var/opt/waze-on-cluster/vehicles/&lt;名&gt;.conf</code>——<code>fullview-profile.sh install</code> 会把组件里的 <code>vehicles/&lt;名&gt;.conf</code> <strong>复制</strong>过去。因此每次更新 <code>waze-on-cluster</code> 组件里的车型配置后，都要重新执行：<br><code>WOC_SOURCE_DIR=/var/opt/waze-on-cluster/current/vehicles sh /var/opt/waze-on-cluster/current/fullview-profile.sh install G08</code><br>再重启渲染服务，否则车机仍在用旧几何（排查「改了配置没生效」时先查这里）。</div>
+  <div class="callout"><b>备份机制</b>底层补丁由上游的可验证备份恢复（无备份时按出厂内容重建）；FullView 每次覆盖配置文件前保留时间戳备份（<code>.&lt;名&gt;.conf.bak-时间</code>，同一秒内多次覆盖会追加 <code>-1</code>、<code>-2</code>，不会互相覆盖）。<code>restore</code> 按备份名里的时间取最近一份，<strong>只撤销上一次 install</strong>；恢复原厂无需任何 FullView 文件。</div>
+  <div class="callout warn"><b>升级组件后必须重装 Profile</b>渲染端读取的是 <code>/var/opt/waze-on-cluster/vehicles/&lt;名&gt;.conf</code>——<code>fullview-profile.sh install</code> 会把组件里的 <code>vehicles/&lt;名&gt;.conf</code> <strong>复制</strong>过去（连同 <code>masks/</code> 遮罩）。因此每次更新 <code>waze-on-cluster</code> 组件后，都要重新执行：<br><code>sh /var/opt/waze-on-cluster/current/fullview-profile.sh install G08</code><br>再重启渲染服务，否则车机仍在用旧几何（排查「改了配置没生效」时先查这里）。脚本自己找组件里的 <code>vehicles/</code>；只有把车型目录放在别处时才需要 <code>WOC_SOURCE_DIR=…</code>。</div>
+  <div class="callout warn"><b>升级后先查本地覆盖</b>渲染端的读取顺序是：内置默认 → <code>-c current/cluster-render.conf</code> → <code>/var/opt/cluster-render/cluster-render.local.conf</code> → 命令行 <code>-s key=value</code>。<strong>local.conf 和 -s 都会盖掉新装的那份</strong>：车上若留着一份写死旧 scene id 的 local.conf，升级后 panel 与 hud 仍旧共用 0x01000400，看起来就像「新版本没生效」。上车先跑这三条：<br><code>systemctl cat cluster-render.service | grep ExecStart</code><br><code>cat /var/opt/cluster-render/cluster-render.local.conf 2>/dev/null || echo "(none)"</code><br><code>grep -E "^(panel|hud|map)_(slot|scene_id|fallback_scene_id)|^scene_ids_allowed" /var/opt/cluster-render/current/cluster-render.conf</code><br>期望：<code>panel_scene_id = 0x010004f8</code>、<code>panel_fallback_scene_id = 0x01000400</code>、<code>hud_scene_id = 0x01000400</code>、<code>scene_ids_allowed</code> 含 0x010004f8。最终以 <code>/run/cluster-render/status.txt</code> 里每个 target <strong>实际生效</strong>的值为准，而不是文件里写的。</div>
 </section>
 
 <section id="s8">
@@ -324,11 +326,18 @@ fullview_offset_y = 60</pre>
     <li>auto 模式在 <code>unverified</code> / <code>blocked</code> 车型上回落 stock；<code>testing</code> 与 <code>verified</code> 会启用 panel-safe——这是设计行为。</li>
   </ul>
   <h3>HUD 不显示了？</h3>
+  <p>先取证，再动手：<code>cat /run/cluster-render/status.txt</code>（渲染端每秒重写）按 target 列出<strong>实际生效</strong>的 slot / scene id / 尺寸 / state / 占用者 / reason。三步判据：</p>
   <ul>
-    <li>FullView 的 cluster target 与 HUD 共用 scene id 时互斥（上游原有约束），FullView 开启时 HUD 自动隐藏，关闭 FullView 后恢复。</li>
-    <li>直接执行 <code>start map</code>/<code>start panel</code> 会关闭 FullView 并恢复 HUD。</li>
+    <li><b>① hud 那一行的 state。</b><code>off</code> = 根本没开：看 <code>map.state.conf</code> 的 <code>hud</code> 是不是 0。<strong>升级不会改这个文件</strong>，要在应用页面上把 Show on 选成「Cluster and HUD (experimental)」。<code>disabled</code> = 映射守卫两次失败后停用，<code>cluster-render guard-reset</code> 清掉（会重启服务）。<code>waiting</code> 就看它的 reason。</li>
+    <li><b>② reason 是不是 <code>scene id in use by another target</code>。</b>是 = panel 与 hud 撞在同一个 scene id 上。正常情况 panel 走 <code>0x010004f8</code>、hud 走 <code>0x01000400</code>，<strong>两者已分开、可以同时显示</strong>；只有车机拒绝 0x010004f8（E_DCSM_CONTENTID_UNKNOWN）或守卫把 panel 停用后，panel 才回落 0x01000400。回落一定有日志：<code>target panel: scene 0x10004f8 refused: …; falling back to 0x1000400 until cluster-render restarts</code>。回落后两个 target 不会同时请求同一个 id，而是轮流占用——后请求的那个会把前一个已释放的 scene 取消发布。</li>
+    <li><b>③ 确认回落后做 A/B（不用重新打包）。</b>编辑 <code>/var/opt/cluster-render/cluster-render.local.conf</code>（它的优先级高于 <code>current/cluster-render.conf</code>），加一行 <code>panel_fallback_scene_id =</code>（<strong>留空即取消回落</strong>，同一行后面可以写 <code>#</code> 注释），然后 <code>systemctl restart cluster-render.service</code>。再看 status.txt：panel 的 scene id 应当始终是 0x010004f8，被拒就停在 waiting 并反复重试，<strong>绝不再抢 HUD 的 0x01000400</strong>。此时 HUD 若恢复 showing，就证明「HUD 看不到」的唯一原因是回落抢 id；G08 到底认不认 0x010004f8 也一次问清。要恢复默认就把这行删掉再重启。</li>
   </ul>
-  <h3>点了模式/大小/位置却没有变化？</h3>
+  <div class="callout warn"><b>旧结论已作废</b>本文档早先写「FullView 开启时 HUD 自动隐藏」——那是 panel 与 hud 共用 0x01000400 时的事。现在两者 scene id 已分开，代码里也<strong>没有任何「开了 FullView 就关 HUD」的开关</strong>：HUD 喂图只由 <code>hud</code> 决定。日志里若还出现 <code>hud: not while the map is on panel</code>，说明车上装的是旧版本（2.0.0 起改为 <code>hud: on beside the panel target</code>）。</div>
+  <ul>
+    <li>直接执行 <code>start map</code>/<code>start panel</code> 会关闭 FullView（保留原项目手工切 target 的能力），但不会因此打开 HUD——HUD 仍只看 Show on。</li>
+    <li>若 G08 最终只认 0x01000400，全屏面板与 HUD 就只能二选一：要面板选 Cluster，要 HUD 选 HUD。这是车机的限制，不是配置能绕过的。</li>
+  </ul>
+  <h3>点了模式/位置却没有变化？</h3>
   <ul>
     <li>确认 <code>cluster = 1</code>（<code>map.state.conf</code>）；该总开关为 0 时所有面板模式都不会出图，排查时最容易被忽略。</li>
     <li>确认车型配置里 <code>map_rect</code> 明显小于 <code>safe_rect</code>：两者相同会把所有模式钳制成同一个矩形，看起来就像控制项失效。</li>

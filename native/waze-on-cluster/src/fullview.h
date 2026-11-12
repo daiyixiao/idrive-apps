@@ -89,9 +89,17 @@ const unsigned kMaxBandRows = 160;
 struct RoadBand {
     bool enabled = false;
     uint32_t src_y = 0, src_h = 0;
+    /* Source columns, both even and src_w a multiple of four; 0: the whole
+     * frame width. A sub-rect isolates one block of the info rows (the ETA)
+     * instead of the full-width bar. */
+    uint32_t src_x = 0, src_w = 0;
     int x = 0, y = 0;
     uint32_t w = 0, h = 0;
     unsigned fps = 5;
+    /* Soft edge on the strip's own rectangle, in panel px: a feathered r8
+     * bound as the band layer's alpha so the pod blends into the map and the
+     * bezel instead of reading as a punched box. 0: hard rectangle. */
+    unsigned feather = 24;
 };
 
 /* The bands, in fixed slots: v[0] is a profile's `band`, v[1] its `band2`,
@@ -125,12 +133,25 @@ struct FullViewProfile {
     uint32_t corner_radius = 0;   /* the panel layer's rounded corners, scene px:
         the map follows the cluster's shape, inset a ring. 0: square. */
     ClusterShape shape;     /* the measured silhouette; takes precedence */
-    /* The stock silhouette as an 8-bit alpha mask beside the profile: an
-     * overlay layer paints the cluster's black outside it, so the map is
-     * clipped to the real outline with a soft edge instead of the
-     * parametric rounded rectangle. Empty: no overlay. */
+    /* The stock silhouette as an 8-bit alpha mask beside the profile, bound
+     * as the map layer's own alpha: outside it the map is transparent and
+     * the stock KOMBI scene shows through, with a soft feathered edge
+     * instead of the parametric rounded rectangle. Empty: no mask. */
     std::string shape_mask;
     uint32_t shape_mask_w = 0, shape_mask_h = 0;
+    /* A window cut in that mask over the factory speed readout, in mask
+     * pixels. The panel draws over the gauges without taking them over, so
+     * alpha 0 here lets the KOMBI's own number show through the map.
+     * Unset: the mask as it ships. */
+    MapRect speed_window;
+    /* Horizontal shear of that window, in mask px from its bottom edge to its
+     * top: 0 keeps the rounded rectangle, non-zero slants it into the
+     * parallelogram the factory speed backdrop uses. */
+    int32_t speed_window_skew = 0;
+    /* Edge feather of that window, in mask px: the clear core is the window
+     * inset by this on every side, so a wider value softens the edge and pulls
+     * the core in tighter around the digits. */
+    uint32_t speed_window_feather = 28;
     std::string daynight_mode = "auto";   /* the phone's own day/night picture */
     uint32_t fit = 0;          /* how the frame covers the quad: 0 stretch,
         1 centre crop (cover). The renderer samples a centred sub-rect of the
@@ -153,6 +174,9 @@ struct FullViewPlan {
     ClusterShape shape;             /* measured cluster silhouette (panel modes) */
     std::string shape_mask;         /* r8 silhouette mask, absolute path; empty: none */
     uint32_t shape_mask_w = 0, shape_mask_h = 0;
+    MapRect speed_window;           /* mask-local window over the factory speed; unset: none */
+    int32_t speed_window_skew = 0;  /* its horizontal shear, mask px bottom->top */
+    uint32_t speed_window_feather = 28;  /* its edge ramp, mask px; core = window inset by this */
     std::string daynight = "auto";
     uint32_t fit = 0;                   /* 0 stretch, 1 centre crop (cover) */
     RoadBands bands;                   /* the phone frame's info strips on the bezel */

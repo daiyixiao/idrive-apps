@@ -3,6 +3,7 @@
 #include "map_feed.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -120,21 +121,33 @@ std::vector<uint8_t> read_mask(const std::string &path, size_t want, std::string
 
 /* The NV12 atlas is w x (h + h/2): rows 0..h-1 are Y, rows h..h+h/2-1 hold
  * U in their left half and V in their right half, one row per two source
- * rows. Cut source rows y0..y0+bh-1 into a w x (bh + bh/2) atlas by copying
- * whole rows. y0 and bh must be even, and w a multiple of 4, as a video
- * layer's frame requires. */
+ * rows. Cut source rows y0..y0+bh-1 and columns x0..x0+bw-1 into a
+ * bw x (bh + bh/2) atlas. bw 0 means the whole width. y0 and bh must be even,
+ * x0 even and bw a multiple of 4, as a video layer's frame requires. */
 bool band_cut(const uint8_t *src, uint32_t w, uint32_t h, uint32_t y0, uint32_t bh,
-              std::vector<uint8_t> *out)
+              uint32_t x0, uint32_t bw, std::vector<uint8_t> *out)
 {
+    if (!bw) {
+        x0 = 0;
+        bw = w;
+    }
     if (!src || !out || !w || !h || !bh || (w & 3) || (h & 1) || (y0 & 1) || (bh & 1) ||
-        (uint64_t)y0 + bh > h)
+        (x0 & 1) || (bw & 3) || (uint64_t)y0 + bh > h || (uint64_t)x0 + bw > w)
         return false;
-    const size_t yb = (size_t)w * bh, ub = (size_t)w * (bh / 2);
-    /* The source is w x (h + h/2): a band that fits the luma rows always
-     * fits its half-height chroma rows, since y0 + bh <= h. */
+    const size_t yb = (size_t)bw * bh, ub = (size_t)bw * (bh / 2);
+    const uint32_t cw = bw / 2, cx = x0 / 2;
     out->resize(yb + ub);
-    memcpy(out->data(), src + (size_t)y0 * w, yb);
-    memcpy(out->data() + yb, src + (size_t)(h + y0 / 2) * w, ub);
+    for (uint32_t r = 0; r < bh; r++)
+        memcpy(out->data() + (size_t)r * bw, src + (size_t)(y0 + r) * w + x0, bw);
+    /* The source is w x (h + h/2): a band that fits the luma rows always
+     * fits its half-height chroma rows, since y0 + bh <= h. Each chroma row
+     * holds U then V, so the cut takes cw columns from each half. */
+    for (uint32_t c = 0; c < bh / 2; c++) {
+        const uint8_t *s = src + (size_t)(h + y0 / 2 + c) * w;
+        uint8_t *d = out->data() + yb + (size_t)c * bw;
+        memcpy(d, s + cx, cw);
+        memcpy(d + cw, s + w / 2 + cx, cw);
+    }
     return true;
 }
 
@@ -144,7 +157,78 @@ bool band_due(int64_t now_ms, int64_t last_ms, unsigned fps)
     return last_ms == 0 || now_ms - last_ms >= (int64_t)(1000 / (fps ? fps : 1));
 }
 
+/* A strip's own feathered rectangle: opaque in the middle, ramping to 0 over
+ * `feather` px at its rounded edge, so the pod blends into the map and the
+ * bezel instead of reading as a punched box. Bound as the band layer's u_mask
+ * (video_layer.cpp turns u_mask_on on once a mask is bound). */
+void band_edge_mask(std::vector<uint8_t> *px, uint32_t w, uint32_t h, uint32_t feather)
+{
+    px->assign((size_t)w * h, 0);
+    if (!feather)
+        return;
+    const uint32_t r = std::min(feather, std::min(w, h) / 2);
+    const int32_t cx = (int32_t)w / 2, cy = (int32_t)h / 2;
+    const int32_t ex = (int32_t)w / 2 - (int32_t)r;
+    const int32_t ey = (int32_t)h / 2 - (int32_t)r;
+    for (uint32_t y = 0; y < h; y++) {
+        for (uint32_t x = 0; x < w; x++) {
+            const int32_t qx = std::abs((int32_t)x - cx) - ex;
+            const int32_t qy = std::abs((int32_t)y - cy) - ey;
+            const double len = std::sqrt((double)std::max(qx, 0) * std::max(qx, 0) +
+                                         (double)std::max(qy, 0) * std::max(qy, 0));
+            const double d = (double)r - len - std::min(std::max(qx, qy), 0);
+            const double t = std::min(std::max(d, 0.0), (double)feather) / feather;
+            (*px)[(size_t)y * w + x] = (uint8_t)(255.0 * t);
+        }
+    }
+}
+
 }  // namespace
+
+void mask_speed_window(std::vector<uint8_t> *px, uint32_t w, uint32_t h, const MapRect &win, int32_t skew,
+                       uint32_t feather)
+{
+    if (!win.set() || px->size() != (size_t)w * h)
+        return;
+    /* A rounded box, not a square hole: on the car a square edge against the
+     * map reads as a punched rectangle. The corner radius and the feather are
+     * the same `feather` px, so the clear core is the window shrunk by that on
+     * every side -- size the window around the digits plus that margin. A
+     * wider feather softens the edge and pulls the clear core in tighter. */
+    const uint32_t r = std::min(feather, std::min(win.w, win.h) / 2);
+    const int32_t cx = (int32_t)win.x + (int32_t)win.w / 2;
+    const int32_t cy = (int32_t)win.y + (int32_t)win.h / 2;
+    const int32_t ex = (int32_t)win.w / 2 - (int32_t)r;
+    const int32_t ey = (int32_t)win.h / 2 - (int32_t)r;
+    /* A horizontal shear turns the box into the parallelogram the factory
+     * speed backdrop uses: the top edge sits `skew` px right of the bottom
+     * edge (negative: left). Shearing the sampled x keeps the corner rounds
+     * and the feather intact along the slanted sides. */
+    const int32_t span = (int32_t)win.h > 1 ? (int32_t)win.h - 1 : 1;
+    const int32_t ax = std::abs(skew);
+    const uint32_t x0 = (uint32_t)std::max(0, (int32_t)win.x - ax);
+    const uint32_t x1 = std::min(w, win.x + win.w + (uint32_t)ax);
+    const uint32_t y0 = win.y;
+    const uint32_t y1 = std::min(h, win.y + win.h);
+    for (uint32_t y = y0; y < y1; y++) {
+        const int32_t shift = (int32_t)((int64_t)skew * ((int32_t)win.y + (int32_t)win.h - 1 - (int32_t)y) / span);
+        for (uint32_t x = x0; x < x1; x++) {
+            const int32_t sx = (int32_t)x - shift;
+            const int32_t qx = std::abs(sx - cx) - ex;
+            const int32_t qy = std::abs((int32_t)y - cy) - ey;
+            const double len = std::sqrt((double)std::max(qx, 0) * std::max(qx, 0) +
+                                         (double)std::max(qy, 0) * std::max(qy, 0));
+            const double d = (double)r - len - std::min(std::max(qx, qy), 0);
+            /* 0 in the window's interior, back to the mask's own alpha at its
+             * edge: the hole blends into the outline instead of cutting it. */
+            const uint8_t a = d >= feather ? 0
+                              : (uint8_t)(255 - (255.0 * std::max(d, 0.0)) / feather);
+            uint8_t &p = (*px)[(size_t)y * w + x];
+            if (p > a)
+                p = a;
+        }
+    }
+}
 
 MapFeed::MapFeed(const FeedConfig &cfg)
     : cfg_(cfg), client_("waze-on-cluster", cfg.socket), placed_x_(cfg.hud_offset_x), placed_y_(cfg.hud_offset_y)
@@ -245,6 +329,8 @@ void MapFeed::make_layer()
     for (unsigned i = 0; i < kMaxRoadBands; i++) {
         if (bands_[i].layer)
             client_.drop(bands_[i].layer);
+        if (bands_[i].mask_asset)
+            client_.drop(bands_[i].mask_asset);
         bands_[i].reset();
     }
     uint32_t tw = 0, th = 0;
@@ -278,11 +364,15 @@ void MapFeed::make_layer()
      * degrades to today's look instead of a hard rectangle. */
     bool masked = false;
     if (cfg_.target != "hud" && fv.enabled && fv.target == "panel" && !fv.shape_mask.empty()) {
-        /* The file and its size are the cache's key: a profile that changes
-         * either must not be handed the bytes read for the other one, which
-         * the renderer would refuse or read past. */
-        const std::string key = fv.shape_mask + "@" + std::to_string(fv.shape_mask_w) + "x" +
-                                std::to_string(fv.shape_mask_h);
+        /* The file, its size and the speed window are the cache's key: a
+         * profile that changes any of them must not be handed the bytes read
+         * for the other one, which the renderer would refuse or read past. */
+        std::string key = fv.shape_mask + "@" + std::to_string(fv.shape_mask_w) + "x" +
+                          std::to_string(fv.shape_mask_h);
+        if (fv.speed_window.set())
+            key += "#" + std::to_string(fv.speed_window.x) + "," + std::to_string(fv.speed_window.y) + "," +
+                   std::to_string(fv.speed_window.w) + "," + std::to_string(fv.speed_window.h) +
+                   "," + std::to_string(fv.speed_window_skew) + "," + std::to_string(fv.speed_window_feather);
         if (mask_px_.empty() || key != mask_key_) {
             std::string why;
             mask_px_ = read_mask(fv.shape_mask, (size_t)fv.shape_mask_w * (size_t)fv.shape_mask_h, &why);
@@ -290,6 +380,9 @@ void MapFeed::make_layer()
             if (mask_px_.empty())
                 log_warn("render: silhouette mask unusable (%s); the map keeps the parametric shape",
                          why.c_str());
+            else
+                mask_speed_window(&mask_px_, fv.shape_mask_w, fv.shape_mask_h, fv.speed_window, fv.speed_window_skew,
+                                  fv.speed_window_feather);
         }
         masked = !mask_px_.empty();
     }
@@ -374,15 +467,17 @@ void MapFeed::make_layer()
 
     /* The road bands: strips of the phone's frame on the black bezel beside
      * the quad. They share this connection and get cut-down atlases, so they
-     * cost no second decode and no second full-frame upload. Their
-     * guide_hold is 0: they must never take BMW's turn box away again. */
+     * cost no second decode and no second full-frame upload. Their guide_hold
+     * is the map's own: see make_band(). */
     for (unsigned i = 0; i < kMaxRoadBands; i++) {
         const RoadBand &b = fv.bands.v[i];
         if (!b.enabled)
             continue;
         /* The rows must be even for the chroma plane, the frame a multiple of
          * four wide for the renderer, and the rect inside this target. */
+        const uint32_t bw = b.src_w ? b.src_w : cfg_.video.w;
         const bool fits = b.src_h && b.w && b.h && !(b.src_y & 1) && !(b.src_h & 1) && !(cfg_.video.w & 3) &&
+                          !(b.src_x & 1) && !(bw & 3) && (uint64_t)b.src_x + bw <= cfg_.video.w &&
                           (uint64_t)b.src_y + b.src_h <= cfg_.video.h && b.x >= 0 && b.y >= 0 &&
                           (uint64_t)b.x + b.w <= tw && (uint64_t)b.y + b.h <= th;
         if (fits && layer_ && fv.target == "panel") {
@@ -412,7 +507,7 @@ void MapFeed::make_band(unsigned i)
     if (bs.layer || !layer_ || !band.enabled || !band.src_h || !band.w || !band.h)
         return;
     cr::VideoOptions bvo;
-    bvo.w = cfg_.video.w;
+    bvo.w = band.src_w ? band.src_w : cfg_.video.w;
     bvo.h = band.src_h;
     bvo.fps = band.fps;
     bvo.level_bits = cfg_.video.level_bits;
@@ -428,7 +523,10 @@ void MapFeed::make_band(unsigned i)
     blo.target = cfg_.target;
     blo.klass = "overlay";
     blo.contend = false;
-    blo.guide_hold = false;
+    /* The map's own setting, not a veto: a layer with guide_hold 0 keeps the
+     * hold off for the whole target (stack.cpp), so a strip saying 0 here
+     * would release BMW's turn box over the map that asked for it held. */
+    blo.guide_hold = cfg_.guide_hold;
     blo.yield = 1;
     blo.x = band.x;
     blo.y = band.y;
@@ -440,9 +538,32 @@ void MapFeed::make_band(unsigned i)
     bs.lo = blo;
     bs.want = (size_t)bvo.w * (bvo.h + bvo.h / 2);
     bs.layer = client_.video(blo, bvo);
-    log_info("render: road band %u asked for, source rows %u..%u -> %ux%u at %d,%d on %s, %u fps", i + 1,
-             band.src_y, band.src_y + band.src_h - 1, band.w, band.h, band.x, band.y, cfg_.target.c_str(),
-             band.fps);
+    if (bs.layer && band.feather) {
+        std::vector<uint8_t> edge;
+        band_edge_mask(&edge, band.w, band.h, band.feather);
+        cr::AssetOptions ao;
+        ao.target = cfg_.target;
+        ao.r8 = true;
+        ao.w = band.w;
+        ao.h = band.h;
+        ao.bilinear = true;
+        bs.mask_asset = client_.asset(ao);
+        if (bs.mask_asset && client_.pixels(bs.mask_asset, {}, edge.data(), edge.size()))
+            client_.bind(bs.layer, "u_mask", bs.mask_asset);
+        else {
+            /* No edge of its own: the strip keeps its hard rectangle rather
+             * than losing its picture over a mask the renderer refused. */
+            if (bs.mask_asset)
+                client_.drop(bs.mask_asset);
+            bs.mask_asset = 0;
+            log_warn("render: road band %u keeps a hard edge: its %ux%u feather mask was refused",
+                     i + 1, band.w, band.h);
+        }
+    }
+    log_info("render: road band %u asked for, source rows %u..%u cols %u..%u -> %ux%u at %d,%d on %s, %u fps", i + 1,
+             band.src_y, band.src_y + band.src_h - 1, band.src_x,
+             band.src_x + (band.src_w ? band.src_w : cfg_.video.w) - 1, band.w, band.h, band.x, band.y,
+             cfg_.target.c_str(), band.fps);
 }
 
 void MapFeed::make_mask(const crk::QuadRect &q, const FullViewPlan &fv)
@@ -471,8 +592,13 @@ void MapFeed::make_mask(const crk::QuadRect &q, const FullViewPlan &fv)
      * the outline survives the renderer's fast-motion path unchanged. */
     client_.bind(layer_, "u_mask", mask_asset_);
     (void)q;
-    log_info("render: silhouette mask %s (%ux%u) is the map layer's alpha",
-             fv.shape_mask.c_str(), fv.shape_mask_w, fv.shape_mask_h);
+    if (fv.speed_window.set())
+        log_info("render: silhouette mask %s (%ux%u) is the map layer's alpha, speed window %u,%u %ux%u",
+                 fv.shape_mask.c_str(), fv.shape_mask_w, fv.shape_mask_h, fv.speed_window.x, fv.speed_window.y,
+                 fv.speed_window.w, fv.speed_window.h);
+    else
+        log_info("render: silhouette mask %s (%ux%u) is the map layer's alpha",
+                 fv.shape_mask.c_str(), fv.shape_mask_w, fv.shape_mask_h);
 }
 
 void MapFeed::sync_mask()
@@ -678,6 +804,16 @@ void MapFeed::set_guide_hold(bool hold)
         client_.set(layer_, lo_);
         sync_mask();
     }
+    /* The strips carry the map's setting: one left at the old value vetoes
+     * the hold for the whole target (stack.cpp), so turning it back on would
+     * not take. */
+    for (unsigned i = 0; i < kMaxRoadBands; i++) {
+        BandSlot &bs = bands_[i];
+        if (!bs.layer || bs.lo.guide_hold == hold)
+            continue;
+        bs.lo.guide_hold = hold;
+        client_.set(bs.layer, bs.lo);
+    }
 }
 
 void MapFeed::poll(int64_t now_ms)
@@ -732,7 +868,8 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
         for (unsigned i = 0; i < kMaxRoadBands; i++) {
             BandSlot &bs = bands_[i];
             if (!bs.layer || !bs.band.enabled || !band_due(now_ms, bs.last_ms, bs.band.fps) ||
-                !band_cut(atlas->data(), cfg_.video.w, cfg_.video.h, bs.band.src_y, bs.band.src_h, &bs.atlas))
+                !band_cut(atlas->data(), cfg_.video.w, cfg_.video.h, bs.band.src_y, bs.band.src_h,
+                          bs.band.src_x, bs.band.src_w, &bs.atlas))
                 continue;
             if (bs.atlas.size() != bs.want) {
                 /* A band of the wrong size is refused by the client every

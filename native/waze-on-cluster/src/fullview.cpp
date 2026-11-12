@@ -184,6 +184,9 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("shape_arch", "0");
     cfg.define("shape_mask", "");
     cfg.define("shape_mask_size", "");
+    cfg.define("speed_window", "");
+    cfg.define("speed_window_skew", "0");
+    cfg.define("speed_window_feather", "28");
     cfg.define("fit", "stretch");
     cfg.define("scale_pct", "100");
     cfg.define("offset_x", "0");
@@ -196,8 +199,11 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         cfg.define(band_key(i).c_str(), "0");
         cfg.define(band_key(i, "_src_y").c_str(), "0");
         cfg.define(band_key(i, "_src_h").c_str(), "0");
+        cfg.define(band_key(i, "_src_x").c_str(), "0");
+        cfg.define(band_key(i, "_src_w").c_str(), "0");
         cfg.define(band_key(i, "_rect").c_str(), "");
         cfg.define(band_key(i, "_fps").c_str(), "5");
+        cfg.define(band_key(i, "_feather").c_str(), "24");
     }
     if (!cfg.load(path, err))
         return false;
@@ -277,6 +283,41 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             const size_t slash = path.find_last_of('/');
             p.shape_mask = (slash == std::string::npos ? std::string() : path.substr(0, slash + 1)) + p.shape_mask;
         }
+    }
+    /* The window is cut in the mask at upload time (map_feed.cpp), in mask
+     * pixels, so moving it on the car is a profile push, not a new mask. */
+    if (!cfg.str("speed_window").empty()) {
+        if (p.shape_mask.empty()) {
+            *err = "speed_window needs shape_mask: the window is cut in the mask";
+            return false;
+        }
+        const char *why = parse_map_rect(cfg.str("speed_window"), &p.speed_window);
+        if (why) {
+            *err = std::string("speed_window: ") + why;
+            return false;
+        }
+        if (p.speed_window.w < 64 || p.speed_window.h < 64 ||
+            (uint64_t)p.speed_window.x + p.speed_window.w > p.shape_mask_w ||
+            (uint64_t)p.speed_window.y + p.speed_window.h > p.shape_mask_h) {
+            *err = "speed_window must be at least 64x64 and lie inside shape_mask_size";
+            return false;
+        }
+    }
+    {
+        long v = 0;
+        if (!whole(cfg.str("speed_window_skew"), -200, 200, &v)) {
+            *err = "speed_window_skew must be a whole number from -200 to 200";
+            return false;
+        }
+        p.speed_window_skew = (int32_t)v;
+    }
+    {
+        long v = 0;
+        if (!whole(cfg.str("speed_window_feather"), 0, 64, &v)) {
+            *err = "speed_window_feather must be a whole number from 0 to 64";
+            return false;
+        }
+        p.speed_window_feather = (uint32_t)v;
     }
     if (cfg.has("map_rect")) {
         const char *why = parse_map_rect(cfg.str("map_rect"), &p.map_area);
@@ -362,6 +403,25 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             *err = name + "_src_y and " + name + "_src_h must both be even";
             return false;
         }
+        long sx = 0, sw = 0;
+        if (!whole(cfg.str(band_key(i, "_src_x").c_str()), 0, 4000, &sx)) {
+            *err = name + "_src_x must be a whole number from 0 to 4000";
+            return false;
+        }
+        if (!whole(cfg.str(band_key(i, "_src_w").c_str()), 0, 4096, &sw)) {
+            *err = name + "_src_w must be a whole number from 0 to 4096";
+            return false;
+        }
+        band.src_x = (uint32_t)sx;
+        band.src_w = (uint32_t)sw;
+        if ((band.src_x & 1) != 0 || (band.src_w && (band.src_w & 3) != 0)) {
+            *err = name + "_src_x must be even and " + name + "_src_w a multiple of four (0: whole width)";
+            return false;
+        }
+        if ((uint64_t)band.src_x + band.src_w > 4096) {
+            *err = name + "_src_x + " + name + "_src_w must lie within 4096";
+            return false;
+        }
         MapRect br;
         const std::string rect_key = band_key(i, "_rect");
         const char *why = parse_map_rect(cfg.str(rect_key.c_str()), &br);
@@ -388,6 +448,12 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             return false;
         }
         band.fps = (unsigned)fps;
+        long fe = 0;
+        if (!whole(cfg.str(band_key(i, "_feather").c_str()), 0, 64, &fe)) {
+            *err = name + "_feather must be a whole number from 0 to 64";
+            return false;
+        }
+        band.feather = (unsigned)fe;
     }
     profile_ = p;
     return true;
@@ -488,6 +554,9 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.shape_mask = profile_.shape_mask;
         p.shape_mask_w = profile_.shape_mask_w;
         p.shape_mask_h = profile_.shape_mask_h;
+        p.speed_window = profile_.speed_window;
+        p.speed_window_skew = profile_.speed_window_skew;
+        p.speed_window_feather = profile_.speed_window_feather;
         p.warning = profile_.safe_area.set()
             ? "panel-full fills the cluster's visible area inset one ring; the outer gauge ring stays clear"
             : "panel-full is experimental and can cover the gauges, tell-tales and guidance";
@@ -510,7 +579,9 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         base = allowed;
     /* The profile's rect is the map's real place and size on this car: no
      * zoom is applied, so the picture always keeps the measured ratio. The
-     * offset alone moves it, inside the safe area. */
+     * offset alone moves it, clamped to the whole target (constrained), not
+     * to the safe area: a large offset can carry the quad over the gauges,
+     * and a speed window in the mask away from the factory readout. */
     MapRect want = base;
     if (settings_.keep_aspect)
         want = fitted(want, tex_w, tex_h, true);
@@ -523,6 +594,9 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
     p.shape_mask = profile_.shape_mask;
     p.shape_mask_w = profile_.shape_mask_w;
     p.shape_mask_h = profile_.shape_mask_h;
+    p.speed_window = profile_.speed_window;
+    p.speed_window_skew = profile_.speed_window_skew;
+    p.speed_window_feather = profile_.speed_window_feather;
     return p;
 }
 

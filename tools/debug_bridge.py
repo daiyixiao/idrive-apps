@@ -533,7 +533,7 @@ def push_to_car(p, args):
         p["shape_mask_size"] = "%dx%d" % (qw, qh)
         # Keep the capsule as a fallback that fits this quad, so a mask the
         # engine cannot read degrades to a sane dome instead of a rectangle.
-        arch = max(1, int(round(qh * 40.0 / 520)))
+        arch = 40
         r = max(1, qh // 2 - arch)
         p.setdefault("shape_top_rx", r)
         p.setdefault("shape_top_ry", r)

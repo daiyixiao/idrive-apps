@@ -100,7 +100,13 @@ bool VideoLayer::attach(Graph *g, int64_t now_ms, std::string *err)
     const float ident[4] = {1.0f, 1.0f, 0.0f, 0.0f};   /* stretch, until set_crop() */
     atlas_buf_ = g->buffer(TexFormat::R8, p_.w, atlas_h_, Sampling::Bilinear);
     atlas_quad_ = atlas_buf_ ? g->quad(atlas_effect_, params.rect) : 0;
-    bool good = atlas_quad_ && g->turn(atlas_quad_, params.turn()) && g->texture(atlas_quad_, "u_image", atlas_buf_) &&
+    /* The shared effect declares u_mask (shape_mask.h) and the renderer draws a
+     * quad only once every sampler its effect declares is bound. A layer with
+     * no silhouette of its own -- the HUD -- binds u_mask to the image buffer
+     * until bind_sampler() swaps in the profile's mask; u_mask_on stays 0, so
+     * it is never sampled. */
+    bool good = atlas_quad_ && g->turn(atlas_quad_, params.turn()) &&
+                g->texture(atlas_quad_, "u_image", atlas_buf_) && g->texture(atlas_quad_, "u_mask", atlas_buf_) &&
                 g->uniform(atlas_quad_, "u_size", size, 2) && g->uniform(atlas_quad_, "u_opacity", &zero, 1) &&
                 g->uniform(atlas_quad_, "u_mask_on", &zero, 1) && g->uniform(atlas_quad_, "u_crop", ident, 4) &&
                 g->show(atlas_quad_, false) && g->order(atlas_quad_, order_);
@@ -110,6 +116,7 @@ bool VideoLayer::attach(Graph *g, int64_t now_ms, std::string *err)
             good = (block_buf_[k] = g->buffer(TexFormat::RGBA8, bw, bh, Sampling::Nearest)) != 0;
         block_quad_ = good ? g->quad(block_effect_, params.rect) : 0;
         good = block_quad_ && g->turn(block_quad_, params.turn()) && g->texture(block_quad_, "u_image", block_buf_[0]) &&
+               g->texture(block_quad_, "u_mask", block_buf_[0]) &&
                g->uniform(block_quad_, "u_size", size, 2) && g->uniform(block_quad_, "u_opacity", &zero, 1) &&
                g->uniform(block_quad_, "u_mask_on", &zero, 1) && g->uniform(block_quad_, "u_crop", ident, 4) &&
                g->show(block_quad_, false) && g->order(block_quad_, order_ + 1);

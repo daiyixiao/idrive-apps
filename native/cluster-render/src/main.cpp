@@ -58,7 +58,7 @@ void define_keys(cld::Config *cfg)
     cfg->define("map_take_over_stock", "1");
     cfg->define("panel_slot", "0x203");
     cfg->define("panel_content_class", "0");
-    cfg->define("panel_scene_id", "0x010004f8");
+    cfg->define("panel_scene_id", "0x010004f0");
     cfg->define("panel_fallback_scene_id", "0x01000400");
     cfg->define("panel_size", "1920x720");
     cfg->define("panel_linger_ms", "3000");

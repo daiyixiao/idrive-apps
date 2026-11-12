@@ -645,6 +645,224 @@ static void road_band()
     ::unlink(conf.c_str());
 }
 
+/* The strips share the panel's upload budget with the map. The renderer
+ * charges a whole flush at once -- every layer stages against the same
+ * allowance and the bytes are spent after the flush (compositor.cpp) -- so a
+ * strip cannot take the allowance before the map's frame in that flush; what
+ * it does do is add its bytes to the debt the next flush waits on. A budget
+ * the map's first frame alone spends must still leave the map showing, with
+ * the strip beside it and not in front of it. */
+static void band_budget()
+{
+    Rig b(false, 6000, false, true, false);
+    b.feed.reset();   /* the rig's single feed is not used here */
+    /* 200 KB/s with the service's 250 ms burst: 50 KB to start, against the
+     * map's 765 KB atlas and the strip's 128 KB. The first flush leaves a debt
+     * that takes seconds to repay, so the wait below is a real one. */
+    b.sc.budget.max_bps = b.sc.budget.floor_bps = 200 * 1024;
+    b.start();
+    const std::string conf = "/tmp/woc-band-budget-" + std::to_string(getpid()) + ".conf";
+    std::ofstream out(conf);
+    out << "car_code = BANDTEST\ncompatibility = verified\n"
+           "band = 1\nband_src_y = 400\nband_src_h = 80\nband_rect = 400,615,1120,82\nband_fps = 5\n";
+    out.close();
+    std::string err;
+    FullViewEngine fv;
+    const bool loaded = fv.load_profile(conf, &err) && fv.set_mode("auto", &err);
+    FeedConfig bfc;
+    bfc.socket = b.path;
+    bfc.video.level_bits = 0;
+    MapFeeds feeds(bfc, true, false, 10);
+    feeds.set_stream(true, false, Picture::Shown);
+    std::vector<uint8_t> spare;
+    const auto pump = [&](int64_t ms, const std::vector<uint8_t> *frame) {
+        for (int64_t t = 0; t < ms; t += 5) {
+            b.now += 5;
+            if (frame && t % 65 == 0) {
+                spare.assign(frame->begin(), frame->end());
+                /* A moving map, in a row the strip does not copy, so a feed
+                 * made by the mode switch gets a whole frame of its own. */
+                spare[(size_t)((b.now / 65) % 130 + 60) * 1088] ^= 0x80;
+                feeds.offer(&spare, (uint64_t)b.now, b.now);
+            }
+            for (int round = 0; round < 400; round++) {
+                std::vector<pollfd> fds;
+                const size_t first = b.svc->poll_fds(&fds);
+                const int n = ::poll(fds.data(), fds.size(), 0);
+                b.port.tick(b.now);
+                b.svc->after_poll(fds, first, b.now);
+                const bool pending = feeds.cluster() && feeds.cluster()->wants_write();
+                feeds.poll(b.now);
+                if (round > 0 && n <= 0 && !pending)
+                    break;
+            }
+        }
+    };
+    const std::vector<uint8_t> f1 = atlas(1);
+    pump(200, &f1);
+    ok("budget: the panel mode taken, with one strip",
+       loaded && feeds.set_fullview(fv, &err) && feeds.status("decode").target == "panel");
+    if (!loaded) {
+        ::unlink(conf.c_str());
+        return;
+    }
+    pump(300, &f1);
+    const crs::Layer *map = nullptr, *band = nullptr;
+    for (const crs::Layer *x : b.svc->compositor().layers()) {
+        if (std::string(x->kind()) != "video")
+            continue;
+        if (x->params.klass == crs::Klass::Content)
+            map = x;
+        else
+            band = x;
+    }
+    ok("budget: the strip is a layer of its own beside the map", map && band && map != band);
+    /* The panel's scene is charged to the same budget when the target is
+     * taken, so the first frame waits for that debt too: wait for it. */
+    for (int i = 0; i < 800 && map && map->write_stats().bytes == 0; i++)
+        pump(100, &f1);
+    ok("budget: a budget the map's first frame alone spends still shows the map",
+       map && map->write_stats().bytes > 0 && feeds.status("decode").state == "showing");
+    ok("budget: the strip's bytes are charged too, and it is shown beside the map",
+       band && band->write_stats().bytes > 0 && band->params.visible);
+
+    /* The strip takes the map's guide_hold, and follows it when it changes: a
+     * layer with guide_hold 0 vetoes the hold for the whole target, so one
+     * strip left at the old value would keep BMW's turn box over the map. */
+    ok("budget: the strip holds with the map", map && band && band->params.guide_hold == map->params.guide_hold);
+    feeds.set_guide_hold(false);
+    pump(100, nullptr);
+    ok("budget: the hold released, the strip's with it",
+       map && band && !map->params.guide_hold && !band->params.guide_hold);
+    feeds.set_guide_hold(true);
+    pump(100, nullptr);
+    ok("budget: the hold asked for again, the strip's with it: no veto left behind",
+       map && band && map->params.guide_hold && band->params.guide_hold);
+
+    ::unlink(conf.c_str());
+}
+
+/* A band cut to a sub-rectangle of the frame (src_x/src_w), not whole rows:
+ * the ETA pod. Its layer is the sub-rect's own frame size, placed where the
+ * profile says, and shown only once a cut atlas of exactly that size went --
+ * a wrong column cut would mismatch the layer's frame and never show. */
+static void band_subrect()
+{
+    Rig b(false, 6000, false, true, false);
+    b.feed.reset();
+    b.start();
+    const std::string conf = "/tmp/woc-band-subrect-" + std::to_string(getpid()) + ".conf";
+    std::ofstream out(conf);
+    out << "car_code = BANDSUB\ncompatibility = verified\n"
+           "band = 1\nband_src_y = 400\nband_src_h = 80\nband_src_x = 0\nband_src_w = 288\n"
+           "band_rect = 760,506,400,110\nband_fps = 5\nband_feather = 24\n";
+    out.close();
+    std::string err;
+    FullViewEngine fv;
+    const bool loaded = fv.load_profile(conf, &err) && fv.set_mode("auto", &err);
+    FeedConfig bfc;
+    bfc.socket = b.path;
+    bfc.video.level_bits = 0;
+    MapFeeds feeds(bfc, true, false, 10);
+    feeds.set_stream(true, false, Picture::Shown);
+    std::vector<uint8_t> spare;
+    const auto pump = [&](int64_t ms, const std::vector<uint8_t> *frame) {
+        for (int64_t t = 0; t < ms; t += 5) {
+            b.now += 5;
+            if (frame && t % 65 == 0) {
+                spare.assign(frame->begin(), frame->end());
+                spare[(size_t)((b.now / 65) % 130 + 60) * 1088] ^= 0x80;
+                feeds.offer(&spare, (uint64_t)b.now, b.now);
+            }
+            for (int round = 0; round < 400; round++) {
+                std::vector<pollfd> fds;
+                const size_t first = b.svc->poll_fds(&fds);
+                const int n = ::poll(fds.data(), fds.size(), 0);
+                b.port.tick(b.now);
+                b.svc->after_poll(fds, first, b.now);
+                const bool pending = feeds.cluster() && feeds.cluster()->wants_write();
+                feeds.poll(b.now);
+                if (round > 0 && n <= 0 && !pending)
+                    break;
+            }
+        }
+    };
+    const std::vector<uint8_t> f1 = atlas(1);
+    pump(200, &f1);
+    ok("subrect: the profile with a column cut loads", loaded && feeds.set_fullview(fv, &err));
+    if (!loaded) {
+        ::unlink(conf.c_str());
+        return;
+    }
+    pump(600, &f1);
+    const crs::Layer *band = nullptr;
+    for (const crs::Layer *x : b.svc->compositor().layers()) {
+        if (std::string(x->kind()) == "video" && x->params.klass != crs::Klass::Content)
+            band = x;
+    }
+    ok("subrect: the pod placed bottom-centre at the profile's rect",
+       band && band->params.rect.x == 760 && band->params.rect.y == 506 && band->params.rect.w == 400 &&
+           band->params.rect.h == 110);
+    ok("subrect: a cut atlas of the sub-rect's own size went and the pod shows",
+       band && band->params.visible && band->write_stats().bytes > 0);
+    /* The pod's own feathered edge: a 400x110 r8 bound as its u_mask, so the
+     * strip blends into the map and the bezel instead of reading as a box. */
+    crs::FakeGraph *bg = b.gpu.graph("panel");
+    bool feathered = false;
+    if (bg)
+        for (const auto &kv : bg->shown.buffers)
+            feathered = feathered || (kv.second.f == crs::TexFormat::R8 && kv.second.px.size() == 400u * 110);
+    ok("subrect: the pod carries its own 400x110 feather mask", feathered);
+    ::unlink(conf.c_str());
+}
+
+/* The speed window cut in the silhouette mask: the panel draws over the
+ * gauges without taking them over, so the hole is what lets the factory
+ * speed show through the map. Clear inside, feathered at its own edge, and
+ * never raising an alpha the mask already had. */
+static void mask_window()
+{
+    const uint32_t w = 200, h = 160;
+    std::vector<uint8_t> px((size_t)w * h, 255);
+    MapRect win;
+    win.x = 40;
+    win.y = 40;
+    win.w = 160;
+    win.h = 120;
+    mask_speed_window(&px, w, h, win);
+    ok("window: the interior is clear", px[(size_t)100 * w + 120] == 0 && px[(size_t)80 * w + 120] == 0);
+    ok("window: the edge keeps the mask's alpha", px[(size_t)100 * w + 40] == 255);
+    ok("window: the feather ramps between them", px[(size_t)52 * w + 120] == 145);
+    ok("window: the corners are rounded, not square", px[(size_t)44 * w + 44] == 255);
+    ok("window: outside is untouched",
+       px[0] == 255 && px[(size_t)39 * w + 120] == 255 && px[(size_t)100 * w + 39] == 255);
+    /* A mask edge that falls inside the window keeps its own softer alpha. */
+    px[(size_t)52 * w + 120] = 50;
+    mask_speed_window(&px, w, h, win);
+    ok("window: an alpha already lower is not raised", px[(size_t)52 * w + 120] == 50);
+    const std::vector<uint8_t> before = px;
+    MapRect none;
+    mask_speed_window(&px, w, h, none);
+    ok("window: an unset window leaves the mask alone", px == before);
+    mask_speed_window(&px, w, h + 1, win);
+    ok("window: a buffer of the wrong size is left alone", px == before);
+    /* A horizontal shear leans the hole into the parallelogram the factory
+     * speed backdrop uses: the top edge sits right of the bottom edge, so a
+     * column clear near the top is masked near the bottom and vice versa. */
+    std::vector<uint8_t> lean((size_t)w * h, 255);
+    mask_speed_window(&lean, w, h, win, 24);
+    ok("window: a positive skew leans the top edge right of the bottom",
+       lean[(size_t)70 * w + 185] == 0 && lean[(size_t)130 * w + 185] != 0 &&
+           lean[(size_t)130 * w + 75] == 0 && lean[(size_t)70 * w + 75] != 0);
+    /* The feather is tunable: a wider ramp pulls the clear core in, so a point
+     * mid-ramp at the default 28 (145) sits further out -- more opaque -- at 40,
+     * while the centre stays clear. */
+    std::vector<uint8_t> soft((size_t)w * h, 255);
+    mask_speed_window(&soft, w, h, win, 0, 40);
+    ok("window: a wider feather ramps over more pixels",
+       soft[(size_t)52 * w + 120] == 178 && soft[(size_t)100 * w + 120] == 0);
+}
+
 int main()
 {
     signal(SIGPIPE, SIG_IGN);
@@ -930,6 +1148,9 @@ int main()
     show_off();
     only_what_is_needed();
     road_band();
+    band_budget();
+    band_subrect();
+    mask_window();
     {   /* (its own scope: the names of the rest of main) */
     /* ---- MapFeeds: the cluster, and the HUD's copy when it is on ---- */
     Rig b(false, 6000, false, true, true);

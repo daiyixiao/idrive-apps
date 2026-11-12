@@ -124,6 +124,11 @@
       "mode": "0755"
     },
     {
+      "path": "car_evidence.sh",
+      "from": "patch/car_evidence.sh",
+      "mode": "0755"
+    },
+    {
       "path": "vehicles/G05.conf",
       "from": "vehicles/G05.conf",
       "mode": "0644"

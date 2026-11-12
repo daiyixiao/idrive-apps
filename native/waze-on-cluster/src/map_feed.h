@@ -57,6 +57,14 @@ namespace woc {
  * edges. A larger hud_width_pct is held to it. */
 const unsigned kHudMaxPct = 85;
 
+/* Cuts a feathered window in an r8 silhouette mask, in mask pixels: alpha 0
+ * inside, a `feather` px ramp at its edge, the rest untouched. The panel layer
+ * draws over the gauges without taking them over, so the window lets the
+ * KOMBI's own speed readout show through the map. An unset window, or a buffer
+ * that is not w x h, leaves the mask alone. */
+void mask_speed_window(std::vector<uint8_t> *px, uint32_t w, uint32_t h, const MapRect &win, int32_t skew = 0,
+                       uint32_t feather = 28);
+
 struct FeedConfig {
     std::string socket = "/dev/shm/cluster-render/render.sock";
     std::string target = "map";
@@ -280,6 +288,7 @@ private:
     struct BandSlot {
         RoadBand band;              /* the profile's geometry, or off */
         uint32_t layer = 0;
+        uint32_t mask_asset = 0;    /* its feathered r8 edge, bound as u_mask */
         cr::LayerOptions lo;
         std::vector<uint8_t> atlas; /* the cut strip, sent whole */
         size_t want = 0;            /* the layer's frame size, 0: unknown */

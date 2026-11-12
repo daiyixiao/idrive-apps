@@ -112,8 +112,11 @@ bool MapFeeds::set_fullview(const FullViewEngine &fullview, std::string *err)
     base_.target = t;
     if (changed && cluster_)
         rebuild_cluster();
+    /* The panel has a scene id of its own, so the HUD keeps running beside it.
+     * A car that refuses the panel's id falls back to the HUD's, and then the
+     * two take turns: cluster-render's status.txt names the id each one took. */
     if (hud_on_ && cluster_on_ && t != "map")
-        log_warn("hud: not while the map is on %s, which shares the HUD's scene id", t.c_str());
+        log_info("hud: on beside the %s target; status.txt names the scene id each took", t.c_str());
     follow();
     const std::string target_note = base_.fullview.enabled() ? ", target " + t : "";
     log_info("fullview: %s%s", base_.fullview.status_text().c_str(), target_note.c_str());

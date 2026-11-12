@@ -96,9 +96,9 @@ settings apply.
 
 ## The page
 
-One `LT_State_Wide` list in four sections, each under a header row
+One `LT_State_Wide` list in five sections, each under a header row
 (`LT_Label_Header_1Row`, which the controller passes over): General, HUD,
-CarPlay, Android Auto; then Restart head unit and the Restart row. CarPlay and Android Auto have the same rows with
+Full view, CarPlay, Android Auto; then Restart head unit and the Restart row. CarPlay and Android Auto have the same rows with
 the same words; no row repeats the header's name. Every info row reads
 `Name: Value`, the value starting with a capital (`Zoom: —` while there
 is none), every on/off setting is a checkbox, the choice of where the map
@@ -137,6 +137,12 @@ supported, HIGH F included.
 | | Position | `Position: Centre`, or how far the HUD map is moved: `Position: 20 px right, 10 px up` |
 | | Move left / Move right / Move up / Move down | 10 px a press, held inside the HUD; kept for the next start; greyed as the Size slider |
 | | Centre | puts it back in the middle; enabled while it is moved |
+| **Full view** | Cluster map | a drop-down of three: `Off` (FullView off, the map back in the stock central slot), `Original` (the stock central box) or `Full panel` (`panel-safe`, the whole panel at the car's measured size). A choice goes to the render at once and `patchd` keeps it for the next start. The engine's other modes (`central`, `center`, `panel-full`, `auto`) are not offered: they never matched the G08, and a page of near-identical rows only made the right one harder to pick |
+| | Position | `Position: Centre`, or how far the panel's map is moved: `Position: 20 px right, 10 px up` |
+| | Car | `Car: G08 (testing) · v2.0.0`: the car the engine resolved (`not recognised` for none), its compatibility in the engine's own word (`verified`, `testing`, `unverified`, `blocked`, `unknown`), the app's version, then any warning the engine raises |
+| | Move left / Move right / Move up / Move down | 20 px a press, held inside ±200 px. A press while `Off` also picks `Full panel`, otherwise it would have nothing visible to change |
+| | Centre | puts it back in the middle; enabled while it is moved |
+| | Reset full view | back to `Off`, 100 % and the middle; enabled while any of the three is not the default |
 | **CarPlay** | Status | `Status: <state>`, in the words above |
 | | Patch | applies the patch; enabled while it is off, unknown or out of date, the head unit is supported and no change is pending |
 | | Remove patch | reverts the patch, which turns the map off; enabled while something of the patch is on disk, also while it waits for a restart (`Patched after restart`), and no change runs; a patch waiting over the original is removed at once (`Not patched`), one waiting over a running patch leaves a removal that waits (`Removed after restart`) |
@@ -150,6 +156,12 @@ supported, HIGH F included.
 | | Hide phone's turn card | a checkbox, ticked while the turn card on disk is hidden, or as asked while its change runs: the phone's own turn card cropped off the map; `(after restart)` as for the zoom; enabled as Zoom out and Zoom in |
 | (the page's end) | Restart head unit | the Node State Manager's normal head-unit restart; shown while a written change, CarPlay's or Android Auto's, waits for the next head-unit start; enabled while nothing runs and the restart limit (one every 10 minutes) allows it |
 | | Restart | shown while it has something to say: `Restart: In progress`, `Restart: Failed, not accepted` (NSM did not take it), `Restart: Failed, the head unit stayed on`, `Restart: Failed, command failed`, each with `— possible in 8 min` while the limit holds, `Restart: Possible in 8 min` |
+
+The Full view's rows need only the render: online and reporting a mode, they
+act, and a `patchd` that is down costs the saving, not the control. The
+panel's size is the car's measured one (the profile's `map_rect` inside
+`safe_rect`), so the page has no size control; the engine still takes
+`scale_pct` from the command line.
 
 | | |
 |---|---|

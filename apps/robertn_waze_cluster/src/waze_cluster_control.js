@@ -123,6 +123,15 @@ const FULLVIEW_MODE_WORDS = {
     'stock': 'Original',
     'panel-safe': 'Full panel'
 };
+/* The engine's four compatibility words (fullview.cpp). A car under test on
+ * the road is not "unknown": that read as a failure while the map was up. */
+const FULLVIEW_COMPAT_WORDS = {
+    'unverified': 'unverified',
+    'testing': 'testing',
+    'verified': 'verified',
+    'blocked': 'blocked',
+    'unknown': 'unknown'
+};
 /* The full view's size and place: FULLVIEW_SCALE_STEP % a press from 50 to 300,
  * FULLVIEW_MOVE_PX a press within +-FULLVIEW_MOVE_MAX, as the render holds them.
  * An asked value shows until the render's status has it, FULLVIEW_ASKED_MS passed
@@ -662,8 +671,7 @@ class WazeClusterControl extends EventEmitter {
             return t('Car: {0}', '—');
         }
         const car = s.fullview_car && s.fullview_car !== 'unknown' ? s.fullview_car : t('not recognised');
-        const compat = s.fullview_compatibility === 'verified' ? t('verified')
-            : s.fullview_compatibility === 'unverified' ? t('unverified') : t('unknown');
+        const compat = t(FULLVIEW_COMPAT_WORDS[s.fullview_compatibility] || FULLVIEW_COMPAT_WORDS.unknown);
         const warn = s.fullview_warning ? ` — ${s.fullview_warning}` : '';
         return t('Car: {0} ({1}){2}', car, compat, warn);
     }
@@ -1303,5 +1311,5 @@ module.exports = {
     WazeClusterControl, LineSocket,
     RENDER_PATH, PATCH_PATH, PENDING_PATH, AA_PENDING_PATH, BOOT_ID_PATH,
     SIZE, SAFE, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS,
-    FULLVIEW_MODES, FULLVIEW_MODE_WORDS, FULLVIEW_SCALE_STEP, FULLVIEW_MOVE_PX
+    FULLVIEW_MODES, FULLVIEW_MODE_WORDS, FULLVIEW_COMPAT_WORDS, FULLVIEW_SCALE_STEP, FULLVIEW_MOVE_PX
 };

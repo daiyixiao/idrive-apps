@@ -1,5 +1,7 @@
 node_modules/
 .DS_Store
+__pycache__/
+*.pyc
 
 # builds: native/*/build/, the app's packages, release.js output
 native/*/build/

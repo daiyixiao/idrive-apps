@@ -134,9 +134,10 @@ int main()
         for (std::string id; std::getline(ss, id, ',');)
             shipped_allowed.push_back(std::strtoull(id.c_str(), nullptr, 0));
         p = panel(std::strtoull(shipped("panel_scene_id").c_str(), nullptr, 0));
-        ok("shipped: the panel on 0x10004f8, falling back to the HUD's 0x1000400, both allowed",
-           p.scene_id == 0x010004f8 && shipped("hud_scene_id") == "0x01000400" &&
-               std::find(shipped_allowed.begin(), shipped_allowed.end(), 0x010004f8) != shipped_allowed.end() &&
+        ok("shipped: the panel on the map's 0x10004f0, NOT the HUD's 0x1000400, falling back to 0x1000400, both allowed",
+           p.scene_id == 0x010004f0 && p.scene_id != std::strtoull(shipped("hud_scene_id").c_str(), nullptr, 0) &&
+               shipped("hud_scene_id") == "0x01000400" &&
+               std::find(shipped_allowed.begin(), shipped_allowed.end(), 0x010004f0) != shipped_allowed.end() &&
                fallback_rules(&p, shipped("panel_fallback_scene_id"), shipped_allowed, &err) &&
                p.fallback_scene_id == 0x01000400 && p.strike_limit == 2);
     }

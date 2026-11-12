@@ -376,7 +376,7 @@ cluster is offered, and what differs is in "iDrive 8".
 - **Mapping guard** (`src/guard.h`). A mapping the KOMBI cannot take can
   make it restart the cluster and the HUD (scene ids 7702 and 7703 did), and
   the service would map it again after every restart and every boot. Only
-  a guide hold, the HUD and the panel's own scene id (0x010004f8, "Scene
+  a guide hold, the HUD and the panel's own scene id (0x010004f0, "Scene
   ids") can be disabled; the map and a fallen-back panel only have their
   strikes logged, and the map's mapping in 0x100 with 0x010004f0, the one
   the car has shown for longest, is never disabled whatever the file says.
@@ -423,13 +423,15 @@ cluster is offered, and what differs is in "iDrive 8".
     service stops.
 - **Scene ids** come from `scene_ids_allowed`. Ids 7702 and 7703 made the
   KOMBI restart the cluster and the HUD. `map` has 0x010004f0, the guide
-  hold 0x010004f1, `hud` 0x01000400 and `panel` 0x010004f8, so all three
-  targets show at once (the panel's id with the HUD shown reported on one
-  car). No
-  stock content has 0x010004f8: neither HmiMain3D nor the KOMBI's
-  firmware names it, and the KOMBI's own scenes are 99 to 201.
+  hold 0x010004f1, `hud` 0x01000400 and `panel` 0x010004f0 — the map's id,
+  free while FullView owns the panel (the map target is idle), and not the
+  HUD's, so the panel and the HUD show at once. Upstream gave the panel
+  0x010004f8 (an id no stock content has: neither HmiMain3D nor the KOMBI's
+  firmware names it, and the KOMBI's own scenes are 99 to 201), reported on
+  one car; the G08 refuses it and falls back to the HUD's 0x01000400, which
+  hid the HUD, so the panel's first id is the map's here.
   - **Fallback.** The panel goes to `panel_fallback_scene_id`
-    (0x01000400), logged (`target panel: scene 0x10004f8 refused: …;
+    (0x01000400), logged (`target panel: scene 0x10004f0 refused: …;
     falling back to 0x1000400 until cluster-render restarts`), when the
     KOMBI refuses its id as unknown (E_DCSM_CONTENTID_UNKNOWN) or the
     mapping guard disables it after two strikes; a panel whose id the guard
@@ -1115,7 +1117,7 @@ Not verified, needs the car:
   - the take-overs' 1.5 s pace: five within 6 s;
   - what the HMI does after a take-over in views other than Map view;
   - heartbeat replies: the test unit does not answer heartbeat requests;
-  - 0x010004f8 on the panel with the HUD shown, on cars other than one;
+  - 0x010004f0 on the panel in 0x203 with the HUD shown (the G08 takes it for the map in 0x100);
   - 0x01000400 on a fallen-back panel while the HMI's speech dialog exists;
   - how a flush's duration and the heartbeat replies behave as the link
     fills, which sets `slow_flush_ms`;

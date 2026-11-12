@@ -287,8 +287,8 @@ async function main() {
         'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
         'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
-        'wocHeadFullview Full view', 'wocFullviewMode Cluster map: Off', 'wocFullviewStatus Size: \u2014 \u00b7 Position: \u2014',
-        'wocFullviewCar Car: \u2014', 'wocFullviewSmaller Smaller', 'wocFullviewLarger Larger', 'wocFullviewLeft Move left',
+        'wocHeadFullview Full view', 'wocFullviewMode Cluster map: Off', 'wocFullviewStatus Position: \u2014',
+        'wocFullviewCar Car: \u2014', 'wocFullviewLeft Move left',
         'wocFullviewRight Move right', 'wocFullviewUp Move up', 'wocFullviewDown Move down', 'wocFullviewCentre Centre',
         'wocFullviewReset Reset full view',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocEnable Patch', 'wocDisable Remove patch', 'wocWifi ', 'wocWifiHint ',
@@ -315,6 +315,8 @@ async function main() {
     assert.deepStrictEqual([widgets.wocShowOn, widgets.wocHudSize], ['LT_DropDownMenu_1Row_2Col3070', 'LT_Slider_LeftJustified_Fill_Steps'],
         'where the map shows: a drop-down of four; the HUD\'s size: a slider');
     assert.deepStrictEqual(components['62'].rows.map((r) => r.ItemText.value), ['Cluster', 'HUD (experimental)', 'Cluster and HUD (experimental)', 'Off']);
+    assert.deepStrictEqual(components['41'].rows.map((r) => r.ItemText.value), ['Off', 'Original', 'Full panel'],
+        'the full view offers three: the map as it is, the stock box, the panel at the car\'s measured size');
     assert.deepStrictEqual(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => components['52'].rows[0][k].value), [0, HUD_SIZE_STEPS, HUD_SIZE_STEPS],
         'the slider: one step for each 5 %');
     /* every info row reads "Name: Value" */
@@ -361,8 +363,7 @@ async function main() {
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
         assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocDisable', 'wocEnable',
-            'wocFullviewCentre', 'wocFullviewDown', 'wocFullviewLarger', 'wocFullviewLeft', 'wocFullviewReset', 'wocFullviewRight',
-            'wocFullviewSmaller', 'wocFullviewUp',
+            'wocFullviewCentre', 'wocFullviewDown', 'wocFullviewLeft', 'wocFullviewReset', 'wocFullviewRight', 'wocFullviewUp',
             'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp',
             'wocLogs', 'wocLogsSave', 'wocProfile', 'wocRestart'],
             'bound buttons and checkbox');

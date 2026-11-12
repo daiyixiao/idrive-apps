@@ -14,7 +14,8 @@
 #   fullview-profile.sh restore [backup]    # put a backup (default: the newest) back
 #
 # Overrides: WOC_LOCAL_CONF, WOC_PROFILE_DIR, WOC_SOURCE_DIR (where the
-# vehicles/*.conf ship, default: this script's ../vehicles). Run deliberately,
+# vehicles/*.conf ship; default: vehicles/ beside this script as the kit lays
+# it out, or ../vehicles from patch/ in the source tree). Run deliberately,
 # with the car parked and on stable power; the render reads the profile at
 # its next start, so a restart of the render (or the unit) applies it.
 set -eu
@@ -22,7 +23,17 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 LOCAL_CONF=${WOC_LOCAL_CONF:-/var/opt/waze-on-cluster/waze-on-cluster.local.conf}
 PROFILE_DIR=${WOC_PROFILE_DIR:-/var/opt/waze-on-cluster/vehicles}
-SOURCE_DIR=${WOC_SOURCE_DIR:-"$HERE/../vehicles"}
+# The kit puts this script at the component root with vehicles/ beside it; the
+# source tree keeps it in patch/, one level below vehicles/. Picking ../vehicles
+# unconditionally made `install G08` on the unit look for a directory that is
+# not there.
+if [ -n "${WOC_SOURCE_DIR:-}" ]; then
+    SOURCE_DIR=$WOC_SOURCE_DIR
+elif [ -d "$HERE/vehicles" ]; then
+    SOURCE_DIR="$HERE/vehicles"
+else
+    SOURCE_DIR="$HERE/../vehicles"
+fi
 
 now() { date +%Y%m%d-%H%M%S; }
 
@@ -47,8 +58,24 @@ conf_set() {
 }
 
 backups() {
-    # the profile file's backups, newest first
-    ls -1t "$PROFILE_DIR"/.*.bak-* 2>/dev/null || true
+    # The profile file's backups, newest first, ordered by the timestamp in the
+    # name: cp -p keeps the source's mtime, so ls -t ordered these by how old
+    # the profile was, not by when the backup was taken.
+    ls -1 "$PROFILE_DIR"/.*.bak-* 2>/dev/null | sort -r || true
+}
+
+backup_path() {
+    # A free timestamped name. Two runs in the same second used to share one
+    # name, and cp -p then overwrote the only backup with the file being
+    # replaced -- `restore` handed back the new profile, not the old one.
+    base="$PROFILE_DIR/.$1.conf.bak-$(now)"
+    p=$base
+    n=1
+    while [ -e "$p" ]; do
+        p="$base-$n"
+        n=$((n + 1))
+    done
+    printf '%s\n' "$p"
 }
 
 case "${1:-}" in
@@ -71,8 +98,9 @@ case "${1:-}" in
         mkdir -p "$PROFILE_DIR"
         dst="$PROFILE_DIR/$name.conf"
         if [ -f "$dst" ]; then
-            cp -p "$dst" "$PROFILE_DIR/.$name.conf.bak-$(now)"
-            echo "backup: $PROFILE_DIR/.$name.conf.bak-$(now)"
+            bak=$(backup_path "$name")
+            cp -p "$dst" "$bak"
+            echo "backup: $bak"
         fi
         cp -p "$src" "$dst"
         # A profile may ship a silhouette mask beside the conf (shape_mask,
@@ -113,7 +141,7 @@ case "${1:-}" in
         [ -n "$pick" ] || pick=$(backups | head -1 || true)
         [ -n "$pick" ] || { echo "error: no backup of '$name' found in $PROFILE_DIR" >&2; exit 1; }
         [ -f "$pick" ] || { echo "error: backup '$pick' not found" >&2; exit 2; }
-        cp -p "$PROFILE_DIR/$name.conf" "$PROFILE_DIR/.$name.conf.bak-$(now)" 2>/dev/null || true
+        cp -p "$PROFILE_DIR/$name.conf" "$(backup_path "$name")" 2>/dev/null || true
         mv "$pick" "$PROFILE_DIR/$name.conf"
         echo "restored: $PROFILE_DIR/$name.conf (from $pick)"
         ;;

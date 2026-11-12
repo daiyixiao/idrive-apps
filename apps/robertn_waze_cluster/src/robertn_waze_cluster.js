@@ -605,8 +605,8 @@ class WazeClusterApp extends OnlineApp {
         this._write(HUD_POS_NAME, c.hudPositionText());
         Object.values(HUD_MOVE_NAMES).forEach((n) => this._setEnabled(n, adjust));
         this._setEnabled(HUD_CENTRE_NAME, c.canCentreHud());
-        /* the full view: the mode, its size and place, and the engine's word
-         * on the car; the buttons greyed while the engine is off */
+        /* the full view: the mode, its place, and the engine's word on the
+         * car; the buttons greyed until the render reports a mode */
         const full = c.canChangeFullview();
         this._write(HEAD_FULLVIEW_NAME, t('Full view'));
         this._writeCell(FULLVIEW_MODE_NAME, 'HeaderText', t('Cluster map'), 'Text');

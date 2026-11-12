@@ -132,40 +132,23 @@ int main()
     rect_is(testing_car.plan(1920, 720, 1088, 480).rect, 217, 87, 1504, 520,
             "G20 auto uses the shared G08 panel quad");
 
-    /* The bottom strip ships on all six iDrive 7 profiles with the same
-     * numbers: they share the panel geometry, and the strip comes from the
-     * phone's own 1088x480 frame, not from the car. */
+    /* The settled "perfect" outline shows the stock CarPlay box: the whole
+     * phone frame (no src_crop) centre-cropped by fit=cover into the bezier
+     * quad, the factory speed readout left showing through a hole cut in the
+     * mask. No profile draws a road band / ETA pod -- a strip over the bar
+     * read as a hard black box on the glass, and the renderer clips the panel
+     * atlas to its silhouette anyway, so every band slot stays off. */
     for (const char *car : {"G05", "G08", "G20", "G28", "G30", "G38"}) {
-        FullViewEngine banded;
-        check(banded.load_profile(source_root() + "vehicles/" + car + ".conf", &err),
-              std::string(car) + " loads with the road band: " + err);
-        check(banded.set_mode("auto", &err), std::string(car) + " auto parses: " + err);
-        const RoadBand &band = banded.plan(1920, 720, 1088, 480).bands.v[0];
-        check(band.enabled && band.src_y == 400 && band.src_h == 80 && band.x == 400 && band.y == 615 &&
-                  band.w == 1120 && band.h == 82 && band.fps == 5,
-              std::string(car) + " ships the road band: rows 400..479 onto 400,615 1120x82 at 5 fps");
-    }
-
-    /* The top strip is the one nobody has read yet: the phone's own status
-     * line lives there, and a rect or a row guessed wrong is a black band over
-     * the map. So it goes on the car that can be photographed, and the other
-     * five wait for what that one shows. */
-    FullViewEngine g08_bands;
-    check(g08_bands.load_profile(source_root() + "vehicles/G08.conf", &err), "G08 loads with its second band: " + err);
-    check(g08_bands.set_mode("auto", &err), "G08 auto parses with its second band");
-    const RoadBand &g08_top = g08_bands.plan(1920, 720, 1088, 480).bands.v[1];
-    check(g08_top.enabled && g08_top.src_y == 0 && g08_top.src_h == 72 && g08_top.x == 400 && g08_top.y == 12 &&
-                  g08_top.w == 1120 && g08_top.h == 72 && g08_top.fps == 2,
-          "G08 ships the frame's top rows 0..71 onto 400,12 1120x72 at 2 fps, above its quad at y=87");
-    check(!g08_bands.plan(1920, 720, 1088, 480).bands.v[2].enabled, "G08 leaves the third slot off");
-    for (const char *car : {"G05", "G20", "G28", "G30", "G38"}) {
-        FullViewEngine one_band;
-        check(one_band.load_profile(source_root() + "vehicles/" + car + ".conf", &err) &&
-                  one_band.set_mode("auto", &err),
-              std::string(car) + " loads for its band count: " + err);
-        check(!one_band.plan(1920, 720, 1088, 480).bands.v[1].enabled &&
-                  !one_band.plan(1920, 720, 1088, 480).bands.v[2].enabled,
-              std::string(car) + " keeps its keys ready and its extra strips off until G08 has read them");
+        FullViewEngine whole;
+        check(whole.load_profile(source_root() + "vehicles/" + car + ".conf", &err),
+              std::string(car) + " loads the whole-frame profile: " + err);
+        check(whole.set_mode("auto", &err), std::string(car) + " auto parses: " + err);
+        const auto p = whole.plan(1920, 720, 1088, 480);
+        check(!p.crop.enabled(),
+              std::string(car) + " keeps the whole frame: no src_crop, fit=cover centre-crops it");
+        check(p.fit == 1, std::string(car) + " asks for a centre crop, not a stretched frame");
+        check(!p.bands.v[0].enabled && !p.bands.v[1].enabled && !p.bands.v[2].enabled,
+              std::string(car) + " ships no road band: the speed is a mask hole, not a strip");
     }
 
     /* Three strips, each with its own rows, its own place and its own
@@ -298,6 +281,32 @@ int main()
               err == "band_src_y and band_src_h must both be even",
           "an odd band row is refused");
 
+    /* The column cut (src_x/src_w): x even, w a multiple of four, 0 = whole
+     * width; a valid one travels to the plan that cuts the atlas. */
+    const std::string col_band_path = source_root() + "build/host/fullview-col-band.conf";
+    std::ofstream col_band(col_band_path);
+    col_band << "car_code = COL\ncompatibility = testing\nband = 1\nband_src_y = 400\nband_src_h = 80\n"
+                "band_src_x = 1\nband_src_w = 144\nband_rect = 860,487,200,110\n";
+    col_band.close();
+    FullViewEngine col_band_load;
+    check(!col_band_load.load_profile(col_band_path, &err) &&
+              err == "band_src_x must be even and band_src_w a multiple of four (0: whole width)",
+          "an odd band column is refused");
+    col_band.open(col_band_path);
+    col_band << "car_code = COL\ncompatibility = testing\nband = 1\nband_src_y = 400\nband_src_h = 80\n"
+                "band_src_x = 0\nband_src_w = 146\nband_rect = 860,487,200,110\n";
+    col_band.close();
+    check(!col_band_load.load_profile(col_band_path, &err) &&
+              err == "band_src_x must be even and band_src_w a multiple of four (0: whole width)",
+          "a band column width not a multiple of four is refused");
+    col_band.open(col_band_path);
+    col_band << "car_code = COL\ncompatibility = testing\nband = 1\nband_src_y = 400\nband_src_h = 80\n"
+                "band_src_x = 0\nband_src_w = 144\nband_rect = 860,487,200,110\n";
+    col_band.close();
+    check(col_band_load.load_profile(col_band_path, &err) && col_band_load.set_mode("panel-safe", &err) &&
+              col_band_load.plan(1920, 720, 1088, 480).bands.v[0].src_w == 144,
+          "a valid column cut loads and travels with the plan: " + err);
+
     const std::string bare_band_path = source_root() + "build/host/fullview-bare-band.conf";
     std::ofstream bare_band(bare_band_path);
     bare_band << "car_code = BARE\ncompatibility = testing\nband = 1\nband_src_y = 400\nband_src_h = 80\n";
@@ -409,7 +418,7 @@ int main()
     check(g08.profile().shape.set() && g08.profile().shape.top_rx == 220 &&
               g08.profile().shape.top_ry == 220 && g08.profile().shape.bottom_rx == 220 &&
               g08.profile().shape.bottom_ry == 220 && g08.profile().shape.arch == 40,
-          "G08 carries the fallback dome: rx = ry = half height - arch");
+          "G08 carries the capsule ends: rx = ry = half height - arch");
     check(g08.set_mode("panel-safe", &err), "G08 panel-safe parses");
     const FullViewPlan g08_safe = g08.plan(1920, 720, 1088, 480);
     rect_is(g08_safe.rect, 217, 87, 1504, 520, "G08 panel-safe starts at its own map area");
@@ -429,6 +438,45 @@ int main()
           "G08 resolves shape_mask beside the profile: " + g08.profile().shape_mask);
     check(g08.profile().shape_mask_w == 1504 && g08.profile().shape_mask_h == 520,
           "G08 carries the mask's own 1504x520 size");
+    /* The speed window: mask pixels, carried to the plan that uploads the
+     * mask, and refused where it cannot be cut. */
+    check(g08.profile().speed_window.set() && g08.profile().speed_window.x == 133 &&
+              g08.profile().speed_window.y == 213 && g08.profile().speed_window.w == 280 &&
+              g08.profile().speed_window.h == 173,
+          "G08 carries the speed window over the factory readout, in mask pixels");
+    check(g08_safe.speed_window.set(), "the G08 plan carries the speed window to the mask upload");
+    check(g08.profile().speed_window_skew == 24 && g08_safe.speed_window_skew == 24,
+          "G08 leans the speed window into a parallelogram, carried to the mask upload");
+    check(g08.profile().speed_window_feather == 32 && g08_safe.speed_window_feather == 32,
+          "G08 softens the speed window's edge, carried to the mask upload");
+    const std::string win_path = source_root() + "build/host/fullview-speed-window.conf";
+    FullViewEngine win;
+    std::ofstream win_conf(win_path);
+    win_conf << "car_code = WIN\ncompatibility = verified\nspeed_window = 10,10,64,64\n";
+    win_conf.close();
+    check(!win.load_profile(win_path, &err), "a speed window without a mask is refused: " + err);
+    win_conf.open(win_path);
+    win_conf << "car_code = WIN\ncompatibility = verified\nshape_mask = masks/G08-mask-1504x520.r8\n"
+                "shape_mask_size = 1504x520\nspeed_window = 1500,500,100,100\n";
+    win_conf.close();
+    check(!win.load_profile(win_path, &err), "a speed window outside the mask is refused: " + err);
+    win_conf.open(win_path);
+    win_conf << "car_code = WIN\ncompatibility = verified\nshape_mask = masks/G08-mask-1504x520.r8\n"
+                "shape_mask_size = 1504x520\nspeed_window = 10,10,32,32\n";
+    win_conf.close();
+    check(!win.load_profile(win_path, &err), "a speed window too small for the feather is refused: " + err);
+    win_conf.open(win_path);
+    win_conf << "car_code = WIN\ncompatibility = verified\nshape_mask = masks/G08-mask-1504x520.r8\n"
+                "shape_mask_size = 1504x520\nspeed_window = 243,251,166,129\nspeed_window_feather = 99\n";
+    win_conf.close();
+    check(!win.load_profile(win_path, &err), "a speed-window feather past 64 is refused: " + err);
+    win_conf.open(win_path);
+    win_conf << "car_code = WIN\ncompatibility = verified\nshape_mask = masks/G08-mask-1504x520.r8\n"
+                "shape_mask_size = 1504x520\nspeed_window = 243,251,166,129\n";
+    win_conf.close();
+    check(win.load_profile(win_path, &err), "a speed window inside the mask loads: " + err);
+    check(win.set_mode("panel-safe", &err) && win.plan(1920, 720, 1088, 480).speed_window.w == 166,
+          "the window travels with the panel-safe plan");
     check(g08.set_mode("panel-full", &err), "G08 panel-full parses");
     /* The G08's allowed area IS the panel's quad now, so panel-full and
      * panel-safe land on the same rect: panel-full can only grow past it on a

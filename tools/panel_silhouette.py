@@ -1,29 +1,24 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build the G08 cluster's closed outer silhouette as a cubic Bezier path.
+"""Build the G08 cluster's closed outer silhouette.
 
-The outline is one continuously-curved closed contour, mirrored about the
-vertical centre line so the two halves are exactly symmetric:
+The settled outline is the 3.1:1 closed cubic Bezier the tuner
+(docs/fullview/G08-shape-tuner.html) draws: apex on the centre line, one flat
+bottom run across the middle, C1 at every joint, mirrored exactly about the
+vertical centre line. It is NOT an ellipse and NOT the capsule SDF.
 
-  top centre   ->  right shoulder (widest point)   nearly flat at the centre,
-                                                   rising into a wide circular
-                                                   transition
-  widest point ->  bottom right corner             the flank falls away and
-                                                   levels out
-  bottom right ->  bottom left                     one dead-level straight run,
-                                                   full width, no notch, no sill
-  bottom left  ->  widest point -> top centre      the mirror image
+The r8 mask ALONE is what shows on the glass: map_feed.cpp uploads it as the
+map layer's alpha and, when a mask is present, sends no shape_* radii, so
+kit/shape_mask.h returns the texture directly -- its `m * tex` product only
+runs on the unmasked fallback, where tex = 1. The capsule SDF (--shape sdf)
+is that fallback, cluster_mask() evaluated when the mask is missing or
+unreadable, not the shipped outline.
 
-Because the flank arrives at the bottom corner with a horizontal tangent and
-the bottom run is horizontal too, the two bottom corners are C1 continuous:
-there is no corner, just a curve that flattens into a straight line.
-
-Outputs an SVG with a transparent background, a preview PNG, and optionally an
-8-bit mask rasterised at the exact quad size used on the panel.
-
-    python tools/panel_silhouette.py            # write svg + preview
+    python tools/panel_silhouette.py            # write svg + preview (bezier)
     python tools/panel_silhouette.py --check    # assert the invariants only
-    python tools/panel_silhouette.py --mask 1440x520   # also write an r8 mask
+    python tools/panel_silhouette.py --mask 1504x520   # also write an r8 mask
+    python tools/panel_silhouette.py --shape sdf       # capsule fallback, kept
+                                                       # for the old shape tuner
 """
 
 import argparse
@@ -120,8 +115,8 @@ def sample(seg, steps=48):
             cur = p[0]
             pts.append(cur)
         elif cmd == "L":
-            pts.append(p[0])
-            cur = p[0]
+            pts.extend(p)
+            cur = p[-1]
         elif cmd == "C":
             p0 = cur
             p1, p2, p3 = p
@@ -140,6 +135,108 @@ def sample(seg, steps=48):
     return pts
 
 
+# The capsule fallback, in quad pixels: G08.conf shape_arch 40, end radius
+# (h/2 - 40) -- 220 on the car's 520 px quad, the speedometer inner ring.
+# arch is an absolute pixel pull-in, exactly the tuner's slider: it does not
+# scale with the quad height.
+ARCH_DEFAULT = 40.0
+RND_DEFAULT = 100.0
+
+
+def sdf_params(qh, arch=None, rnd=RND_DEFAULT):
+    """(arch, end radius) in the pixels of a quad qh tall, clamped like the
+    tuner: arch below half height, radius a fraction of (half height - arch)."""
+    a = ARCH_DEFAULT if arch is None else float(arch)
+    a = min(a, max(qh / 2.0 - 2.0, 0.0))
+    hb = max(qh / 2.0 - a, 1.0)
+    r = max(1.0, min(hb * rnd / 100.0, hb))
+    return a, r
+
+
+def cluster_mask(px, py, hx, hy, r, arch):
+    """Scalar port of kit/shape_mask.h cluster_mask() with rx = ry = r.
+    px/py are panel pixels relative to the quad centre; returns 0..1."""
+    import math as _m
+    a = min(arch, max(hy - 2.0, 0.0))
+    by = max(hy - a, 1.0)
+    r = min(max(r, 0.5), by)
+    qx = (abs(px) - (hx - r)) / r
+    qy = (abs(py) - (by - r)) / r
+    d = (_m.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - 1.0) * r
+    m = min(max(0.5 - d, 0.0), 1.0)
+    e = a + r
+    if e - r > 0.5 and r > 0.5:
+        cx = hx - r
+        R = (cx * cx + e * e - r * r) / (2.0 * (e - r))
+        xt = min(cx * R / max(R - r, 1e-3), hx)
+        if abs(px) <= xt:
+            sag = px * px / (R + _m.sqrt(max(R * R - px * px, 0.0)))
+            m = max(m, min(max(0.5 - (abs(py) - (hy - sag)), 0.0), 1.0))
+    return m
+
+
+def sdf_array(qw, qh, r, arch, ss):
+    """The same SDF evaluated on the supersampled pixel grid, as uint8."""
+    import numpy as np
+    w, h = qw * ss, qh * ss
+    hx, hy = w / 2.0, h / 2.0
+    a = min(arch * ss, max(hy - 2.0, 0.0))
+    rr = min(max(r * ss, 0.5), max(hy - a, 1.0))
+    px = np.abs(np.arange(w, dtype=np.float64) + 0.5 - hx)[None, :]
+    py = np.abs(np.arange(h, dtype=np.float64) + 0.5 - hy)[:, None]
+    by = max(hy - a, 1.0)
+    qx = (px - (hx - rr)) / rr
+    qy = (py - (by - rr)) / rr
+    d = (np.hypot(np.maximum(qx, 0), np.maximum(qy, 0))
+         + np.minimum(np.maximum(qx, qy), 0) - 1.0) * rr
+    m = np.clip(0.5 - d, 0.0, 1.0)
+    e = a + rr
+    if e - rr > 0.5 and rr > 0.5:
+        cx = hx - rr
+        R = (cx * cx + e * e - rr * rr) / (2.0 * (e - rr))
+        xt = min(cx * R / max(R - rr, 1e-3), hx)
+        sag = px * px / (R + np.sqrt(np.maximum(R * R - px * px, 0.0)))
+        arc = np.clip(0.5 - (py - (hy - sag)), 0.0, 1.0)
+        m = np.where(px <= xt, np.maximum(m, arc), m)
+    return (m * 255.0 + 0.5).astype(np.uint8)
+
+
+def build_sdf(w, h, r, arch, steps=800):
+    """The capsule as a sampled closed polyline, for SVG/preview/checks.
+    Columns are symmetric (i and steps-i) so the mirror check is exact."""
+    hx, hy = w / 2.0, h / 2.0
+
+    def edge_y(px, above):
+        s = -1.0 if above else 1.0
+        f = lambda y: cluster_mask(px, s * y, hx, hy, r, arch) - 0.5
+        if f(hy) >= 0:
+            return hy
+        lo, hi = 0.0, hy
+        for _ in range(40):
+            mid = (lo + hi) / 2.0
+            if f(mid) >= 0:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2.0
+
+    top, bot = [], []
+    for i in range(steps + 1):
+        x = w * i / float(steps)
+        px = x - hx
+        top.append((x, hy - edge_y(px, True)))
+        bot.append((x, hy + edge_y(px, False)))
+    # Traced like the bezier -- top centre -> right end -> bottom -> left end
+    # -> top centre -- so point i and point n-i are exact mirrors.
+    half = steps // 2
+    seg = [("M", [top[half]])]
+    seg.append(("L", top[half + 1:]))
+    seg.append(("L", list(reversed(bot))))
+    seg.append(("L", top[:half]))
+    seg.append(("Z", []))
+    return seg
+
+
 def svg(path_d, w=W, h=H, fill="#ffffff", stroke=None, aspect=None):
     """Transparent-background SVG holding just this one contour."""
     body = '  <path d="%s"\n        fill="%s"' % (path_d, fill or "none")
@@ -151,7 +248,7 @@ def svg(path_d, w=W, h=H, fill="#ffffff", stroke=None, aspect=None):
         '<svg xmlns="http://www.w3.org/2000/svg" '
         'width="%s" height="%s" viewBox="0 0 %.1f %.1f" '
         'preserveAspectRatio="%s">\n' % (w, h, W, H, aspect or "none")
-        + "  <title>G08 cluster silhouette (%.2f:1, closed cubic Bezier)</title>\n" % ASPECT
+        + "  <title>G08 cluster silhouette (%.2f:1, closed contour)</title>\n" % ASPECT
         + body
         + "</svg>\n"
     )
@@ -191,12 +288,18 @@ FEATHER_DEFAULT = 40.0
 BOTTOM_FEATHER_DEFAULT = 28.0
 
 
-def mask(seg, path_out, qw, qh, holes=(), ss=4, feather=0.0, bottom_feather=0.0):
+def mask(seg, path_out, qw, qh, holes=(), ss=4, feather=0.0, bottom_feather=0.0,
+         sdf=None):
     """8-bit alpha mask at the quad's real pixel size (0 = fully transparent).
 
     holes are cut back to 0 in quad pixels, so whatever the stock panel scene
     draws there -- the gear indicator, a warning lamp -- shows through instead
     of being covered by the map. Each is (x, y, w, h, radius).
+
+    sdf: (end radius, arch) in quad pixels. When given, the fill is the
+        shader's own capsule SDF evaluated per supersampled pixel instead of
+        the bezier polygon -- the same outline cluster_mask() draws, so the
+        renderer's m * tex product stays that outline.
 
     feather: width of the soft transition along the Bezier outline, in quad
         pixels. Blurring a step edge is symmetric, so the 0.5 iso-contour --
@@ -213,10 +316,13 @@ def mask(seg, path_out, qw, qh, holes=(), ss=4, feather=0.0, bottom_feather=0.0)
     import numpy as np
     from PIL import Image, ImageDraw, ImageFilter
 
-    im = Image.new("L", (qw * ss, qh * ss), 0)
-    d = ImageDraw.Draw(im)
-    sx, sy = qw * ss / W, qh * ss / H
-    d.polygon([(x * sx, y * sy) for x, y in sample(seg, 128)], fill=255)
+    if sdf is not None:
+        im = Image.fromarray(sdf_array(qw, qh, sdf[0], sdf[1], ss), "L")
+    else:
+        im = Image.new("L", (qw * ss, qh * ss), 0)
+        d = ImageDraw.Draw(im)
+        sx, sy = qw * ss / W, qh * ss / H
+        d.polygon([(x * sx, y * sy) for x, y in sample(seg, 128)], fill=255)
     for hx, hy, hw, hh, hr in holes:
         if hx < 0 or hy < 0 or hw <= 0 or hh <= 0 or hx + hw > qw or hy + hh > qh:
             raise SystemExit("hole %d,%d %dx%d is not inside the %dx%d quad"
@@ -353,6 +459,38 @@ def checks(seg):
     return problems, got, (left, right, top, max(ys))
 
 
+def checks_sdf(seg):
+    """Invariants of the capsule: closed, mirror-exact, full quad extent,
+    top/bottom apex on the centre line, ends reaching the vertical edges."""
+    pts = sample(seg, 1)
+    problems = []
+    if math.dist(pts[0], pts[-1]) > 1e-6:
+        problems.append("contour is not closed")
+    n = len(pts) - 1
+    worst = 0.0
+    for i in range(n):
+        mx, my = W - pts[i][0], pts[i][1]
+        j = n - i
+        if 0 <= j < n:
+            worst = max(worst, math.dist((mx, my), pts[j]))
+    if worst > 1e-6 * W:
+        problems.append("mirror error %.4f units" % worst)
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    got = (max(xs) - min(xs)) / (max(ys) - min(ys))
+    if abs(got - ASPECT) > 0.005:
+        problems.append("aspect %.3f, wanted %.2f" % (got, ASPECT))
+    if abs(min(xs)) > 1e-6 or abs(max(xs) - W) > 1e-6:
+        problems.append("outline does not reach the full width")
+    if abs(min(ys)) > 1e-6 or abs(max(ys) - H) > 1e-6:
+        problems.append("outline does not reach the full height")
+    at_centre = [p for p in pts if abs(p[0] - W / 2) < 1e-6]
+    if not at_centre or min(p[1] for p in at_centre) > 1e-6 \
+            or max(p[1] for p in at_centre) < H - 1e-6:
+        problems.append("top/bottom apex not on the centre line")
+    return problems, got, (min(xs), max(xs), min(ys), max(ys))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--svg", default="docs/fullview/G08-silhouette.svg")
@@ -373,6 +511,16 @@ def main():
     ap.add_argument("--bottom-feather", type=float, default=BOTTOM_FEATHER_DEFAULT,
                     help="width of the extra fade at the bottom edge in quad pixels "
                          "(default %(default)s; 0 = hard bottom)")
+    ap.add_argument("--shape", choices=("sdf", "bezier"), default="bezier",
+                    help="bezier: the settled 3.1:1 closed contour (default); "
+                         "sdf: the capsule fallback cluster_mask() draws when no "
+                         "mask is present, kept for the old shape tuner")
+    ap.add_argument("--arch", type=float, default=None,
+                    help="capsule edge pull-in at the ends, in absolute quad "
+                         "pixels (default 40, the tuner's settled value)")
+    ap.add_argument("--rnd", type=float, default=RND_DEFAULT,
+                    help="end roundness %% of (half height - arch), 100 = true "
+                         "semicircle ends (default %(default)s)")
     ap.add_argument("--bottom-out", type=float, default=X_BOTTOM_OUT)
     ap.add_argument("--widest", type=float, default=Y_WIDEST)
     ap.add_argument("--k-top", type=float, default=K_TOP)
@@ -385,10 +533,20 @@ def main():
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
 
-    seg = build(a.bottom_out, a.k_top, a.k_flank, a.k_corner, a.widest)
-    problems, aspect, box = checks(seg)
+    if a.shape == "bezier":
+        seg = build(a.bottom_out, a.k_top, a.k_flank, a.k_corner, a.widest)
+        problems, aspect, box = checks(seg)
+        sdf_q = None
+    else:
+        qh = int(a.mask.lower().split("x")[1]) if a.mask else 520
+        arch_q, r_q = sdf_params(qh, a.arch, a.rnd)
+        sdf_q = (r_q, arch_q)
+        seg = build_sdf(W, H, r_q * H / qh, arch_q * H / qh)
+        problems, aspect, box = checks_sdf(seg)
     path_d = to_svg_path(seg)
 
+    print("shape         %s" % ("capsule SDF (fallback), arch %.1f px, end R %.1f px"
+                                % (sdf_q[1], sdf_q[0]) if sdf_q else "settled 3.1:1 closed bezier"))
     print("aspect        %.4f : 1   (target %.2f)" % (aspect, ASPECT))
     print("bbox          x %.0f..%.0f   y %.0f..%.0f" % box)
     print("path commands %d, anchors %d, d length %d chars"
@@ -398,8 +556,9 @@ def main():
         for p in problems:
             print("  - " + p)
     else:
-        print("checks        closed, mirror-exact, aspect, apex-at-centre,")
-        print("              flat bottom run, C1 tangents: all OK")
+        print("checks        closed, mirror-exact, aspect, full extent,")
+        print("              centre apex: all OK" if a.shape == "sdf" else
+              "              flat bottom run, C1 tangents: all OK")
 
     if a.check:
         raise SystemExit(1 if problems else 0)
@@ -435,7 +594,7 @@ def main():
         base = os.path.join(a.mask_dir, "G08-mask-%dx%d" % (qw, qh))
         os.makedirs(a.mask_dir, exist_ok=True)
         im = mask(seg, base + ".png", qw, qh, holes,
-                  feather=a.feather, bottom_feather=a.bottom_feather)
+                  feather=a.feather, bottom_feather=a.bottom_feather, sdf=sdf_q)
         with open(base + ".r8", "wb") as f:
             f.write(im.tobytes())
         print("wrote         %s  (%dx%d, %d bytes, feather %.0f px, bottom fade %.0f px)"
