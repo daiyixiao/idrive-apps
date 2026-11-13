@@ -4,13 +4,17 @@
 # fullview-profile.sh — install, remove or restore a FullView vehicle profile
 # on the head unit: copy the profile into the render's profile directory and
 # point fullview_profile at it in waze-on-cluster.local.conf. Every overwrite
-# keeps a timestamped backup; remove/restore put the previous file back and
-# clear the pointer, so the stock map is one command away.
+# keeps a timestamped backup; remove/restore put the previous file back, so
+# the stock map is one command away.
+#
+# The render ships fullview_profile = ID7, the universal iDrive 7 profile, so
+# a store install needs none of this. These commands are for the car that
+# wants its own numbers (install) or no FullView at all (remove).
 #
 #   fullview-profile.sh list
 #   fullview-profile.sh status
 #   fullview-profile.sh install <name>      # vehicles/<name>.conf -> the unit's profile dir
-#   fullview-profile.sh remove              # unset fullview_profile, restore the last backup
+#   fullview-profile.sh remove              # fullview_profile = none, restore the last backup
 #   fullview-profile.sh restore [backup]    # put a backup (default: the newest) back
 #
 # Overrides: WOC_LOCAL_CONF, WOC_PROFILE_DIR, WOC_SOURCE_DIR (where the
@@ -88,7 +92,12 @@ case "${1:-}" in
     status)
         echo "local conf:      $LOCAL_CONF"
         echo "profile dir:     $PROFILE_DIR"
-        echo "fullview_profile=$(conf_get)"
+        ptr=$(conf_get)
+        if [ -z "$ptr" ]; then
+            echo "fullview_profile=(unset; the render's shipped default applies)"
+        else
+            echo "fullview_profile=$ptr"
+        fi
         backups | head -3 | sed 's/^/backup:          /' || true
         ;;
     install)
@@ -117,8 +126,8 @@ case "${1:-}" in
         ;;
     remove)
         name=$(conf_get)
-        if [ -z "$name" ]; then
-            echo "fullview_profile is not set; nothing to remove"
+        if [ -z "$name" ] || [ "$name" = "none" ]; then
+            echo "no profile installed; already on the stock map"
             exit 0
         fi
         dst="$PROFILE_DIR/$name.conf"
@@ -130,11 +139,14 @@ case "${1:-}" in
             rm -f "$dst"
             echo "removed: $dst (no backup to restore)"
         fi
-        conf_set ""
-        echo "fullview_profile cleared; FullView is off at the render's next start."
+        # "none", not an empty value: clearing the line would hand the render
+        # back to the shipped ID7 default and the panel would stay on.
+        conf_set "none"
+        echo "fullview_profile = none; the stock map at the render's next start."
         ;;
     restore)
         name=$(conf_get)
+        [ "$name" != "none" ] || name=
         [ -n "$name" ] || name=${2:-}
         [ -n "$name" ] || { echo "error: no profile installed and none named; usage: fullview-profile.sh restore [name]" >&2; exit 2; }
         pick=${2:-}

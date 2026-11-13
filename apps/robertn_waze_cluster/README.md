@@ -8,7 +8,7 @@ shell is needed.
 Install it from the catalog of
 [idrive-apps](https://github.com/robertnisipeanu/idrive-apps)
 through the [mgu Store](https://github.com/robertnisipeanu/mgu-store). It requires
-waze-on-cluster 2.0.0, which brings the cluster renderer and writes the
+waze-on-cluster 2.0.1, which brings the cluster renderer and writes the
 CarPlay patch, and the Android Auto patch where the car supports it, as it
 installs; one head-unit start activates them. After that
 the map is on the cluster whenever CarPlay streams it, whether or not this
@@ -139,7 +139,7 @@ supported, HIGH F included.
 | | Centre | puts it back in the middle; enabled while it is moved |
 | **Full view** | Cluster map | a drop-down of three: `Off` (FullView off, the map back in the stock central slot), `Original` (the stock central box) or `Full panel` (`panel-safe`, the whole panel at the car's measured size). A choice goes to the render at once and `patchd` keeps it for the next start. The engine's other modes (`central`, `center`, `panel-full`, `auto`) are not offered: they never matched the G08, and a page of near-identical rows only made the right one harder to pick |
 | | Position | `Position: Centre`, or how far the panel's map is moved: `Position: 20 px right, 10 px up` |
-| | Car | `Car: G08 (testing) · v2.0.0`: the car the engine resolved (`not recognised` for none), its compatibility in the engine's own word (`verified`, `testing`, `unverified`, `blocked`, `unknown`), the app's version, then any warning the engine raises |
+| | Car | `Car: ID7 (testing) · v2.0.1`: the profile the engine resolved (`ID7`, the universal iDrive 7 default; `not recognised` when none is loaded), its compatibility in the engine's own word (`verified`, `testing`, `unverified`, `blocked`, `unknown`), the app's version, then any warning the engine raises |
 | | Move left / Move right / Move up / Move down | 20 px a press, held inside ±200 px. A press while `Off` also picks `Full panel`, otherwise it would have nothing visible to change |
 | | Centre | puts it back in the middle; enabled while it is moved |
 | | Reset full view | back to `Off`, 100 % and the middle; enabled while any of the three is not the default |

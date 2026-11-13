@@ -138,7 +138,7 @@ int main()
      * mask. No profile draws a road band / ETA pod -- a strip over the bar
      * read as a hard black box on the glass, and the renderer clips the panel
      * atlas to its silhouette anyway, so every band slot stays off. */
-    for (const char *car : {"G05", "G08", "G20", "G28", "G30", "G38"}) {
+    for (const char *car : {"ID7", "G05", "G08", "G20", "G28", "G30", "G38"}) {
         FullViewEngine whole;
         check(whole.load_profile(source_root() + "vehicles/" + car + ".conf", &err),
               std::string(car) + " loads the whole-frame profile: " + err);
@@ -150,6 +150,22 @@ int main()
         check(!p.bands.v[0].enabled && !p.bands.v[1].enabled && !p.bands.v[2].enabled,
               std::string(car) + " ships no road band: the speed is a mask hole, not a strip");
     }
+
+    /* The universal default. A store install runs no script, so the profile
+     * the shipped conf names has to reach the panel by itself under auto:
+     * shipping the pointer empty left the engine on the built-in defaults,
+     * i.e. a plain rectangle with the car reported as unknown. ID7 claims the
+     * platform rather than guessing a chassis, and carries the G08 quad. */
+    FullViewEngine universal;
+    check(universal.load_profile(woc::resolve_profile_path(source_root() + "vehicles", "ID7"), &err),
+          "the default ID7 profile loads through the resolver: " + err);
+    check(universal.profile().car_code == "ID7", "the default reports the platform, not a guessed car");
+    check(universal.profile().compatibility == "testing",
+          "the default is marked testing, which is what auto accepts");
+    check(universal.set_mode("auto", &err), "the default mode auto parses: " + err);
+    check(universal.target_name() == "panel", "auto on the default takes the whole-panel slot");
+    rect_is(universal.plan(1920, 720, 1088, 480).rect, 217, 87, 1504, 520,
+            "the default draws the calibrated quad with no car selection");
 
     /* Three strips, each with its own rows, its own place and its own
      * refresh: what the phone's frame carries at the top and the bottom is
@@ -441,7 +457,7 @@ int main()
     /* The speed window: mask pixels, carried to the plan that uploads the
      * mask, and refused where it cannot be cut. */
     check(g08.profile().speed_window.set() && g08.profile().speed_window.x == 133 &&
-              g08.profile().speed_window.y == 213 && g08.profile().speed_window.w == 280 &&
+              g08.profile().speed_window.y == 203 && g08.profile().speed_window.w == 280 &&
               g08.profile().speed_window.h == 173,
           "G08 carries the speed window over the factory readout, in mask pixels");
     check(g08_safe.speed_window.set(), "the G08 plan carries the speed window to the mask upload");

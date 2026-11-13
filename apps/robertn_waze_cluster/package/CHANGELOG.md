@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 2.0.1
+
+FullView works straight after a store install, with no car to pick. The
+tool now ships `fullview_profile` pointing at `ID7.conf` — the universal
+iDrive 7 profile carrying the real-car calibrated G08 geometry — and
+`fullview_mode = auto`. Before, the pointer shipped empty and the mode
+`off`, and only `fullview-profile.sh install` ever wrote it, which the
+store flow does not run: a fresh install fell back to the built-in
+rectangle and the app reported the car as not recognised. The default is
+a path into the component's own `current/vehicles/`, because
+`fullview_dir` is the persistent directory only that script populates;
+it therefore also follows the installed version instead of keeping an old
+copy. The profile reports the platform (`ID7`), not a guessed chassis.
+The per-car profiles stay as optional overrides. `fullview-profile.sh
+remove` now writes `fullview_profile = none`, and an empty or `none`
+pointer forces the stock map even when the app remembers a panel mode, so
+the rollback is reliable. The factory speed readout's window moved up
+10 px to clear the digits in both Normal and Sport.
+
 ## 2.0.0
 
 Start of the 2.0 line. The app, waze-on-cluster and cluster-render all

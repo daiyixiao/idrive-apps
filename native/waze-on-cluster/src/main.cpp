@@ -273,15 +273,24 @@ int serve(Config cfg)
     FullViewEngine fullview;
     {
         std::string err;
-        const std::string profile_path = resolve_profile_path(cfg.str("fullview_dir"), cfg.str("fullview_profile"));
-        if (!fullview.load_profile(profile_path, &err)) {
+        /* No profile means the stock map, and that has to beat the mode
+         * map.state.conf remembers from the app: load_map_state above runs
+         * first, so a remembered panel-safe otherwise re-enabled the engine
+         * on the built-in defaults -- a plain rectangle -- after the profile
+         * was removed or failed to read. "none" is the explicit stock switch
+         * fullview-profile.sh remove writes; clearing the key cannot express
+         * it any more, because the shipped default (ID7) would take over. */
+        const std::string profile_name = cfg.str("fullview_profile");
+        const bool stock_only = profile_name.empty() || profile_name == "none";
+        const std::string profile_path =
+            stock_only ? std::string() : resolve_profile_path(cfg.str("fullview_dir"), profile_name);
+        bool loaded = fullview.load_profile(profile_path, &err);
+        if (!loaded) {
             /* A bad profile must not take the map down with it: the engine
              * stays off and the stock map shows. */
             log_error("fullview: %s", err.c_str());
-            std::string off_err;
-            fullview.set_mode("off", &off_err);
         }
-        if (!fullview.set_mode(cfg.str("fullview_mode"), &err)) {
+        if (!fullview.set_mode(loaded && !stock_only ? cfg.str("fullview_mode") : "off", &err)) {
             log_warn("fullview disabled: %s", err.c_str());
         } else {
             long v = 0;

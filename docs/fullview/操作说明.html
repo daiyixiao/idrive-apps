@@ -207,19 +207,29 @@
     <li>车辆停放、供电稳定；补丁类操作后需主机重启生效。</li>
   </ul>
 
-  <h3>2.2 安装车型配置（一键）</h3>
-  <p>FullView 的车适配全部来自车型配置文件（Profile）。安装脚本会把指定车型配置复制到主机并指向它，全程带时间戳备份：</p>
-  <pre><span class="c"># 在主机上（patch/fullview-profile.sh 已随包发布）</span>
-sh fullview-profile.sh list           <span class="c"># 查看可用车型：G20 G28 G30 G38 G05 G08</span>
-sh fullview-profile.sh install G20    <span class="c"># 安装 G20 车型配置（自动备份已有文件）</span>
-sh fullview-profile.sh status         <span class="c"># 查看当前指向与备份</span></pre>
+  <h3>2.2 车型配置：默认通用，无需选择</h3>
+  <p>FullView 的车适配来自车型配置文件（Profile）。<strong>装上即生效，不需要指定车型</strong>：本组件只装在 iDrive 7 主机上（manifest 的 <code>mguHmi</code> 为 <code>ID7</code>），而目前只有一套实测校准的几何，因此出厂配置直接指向通用配置 <code>ID7</code>，模式为 <code>auto</code>：</p>
+  <pre><span class="c"># waze-on-cluster.conf 出厂默认（随包发布，无需改动）</span>
+fullview_profile = /var/opt/waze-on-cluster/current/vehicles/ID7.conf
+fullview_mode = auto</pre>
+  <p><code>ID7.conf</code> 用的就是 G08 实车校准的那套数值（quad <code>217,87,1504,520</code> + 同一张贝塞尔遮罩 + 速度窗挖孔）。它的身份写的是平台而不是 chassis，所以应用状态行显示 <code>ID7</code>，不会谎报成某一款车，也不再是「未识别」。<code>auto</code> 只对标记 <code>verified</code> / <code>testing</code> 的配置开面板，未校准的配置仍停在原厂地图槽。</p>
+  <div class="callout"><b>为什么默认写成完整路径</b><code>fullview_dir</code>（<code>/var/opt/waze-on-cluster/vehicles</code>）是<strong>持久目录</strong>，只有 <code>fullview-profile.sh install</code> 会往里复制文件；商店安装不跑脚本，那里是空的。默认因此直接指向组件自带的 <code>current/vehicles/ID7.conf</code>——它随包发布、必然存在，而且升级组件后自动跟着换成新版本的几何，不会留旧值。裸名（如 <code>G20</code>）仍在 <code>fullview_dir</code> 里解析，专属配置照旧可用。</div>
+  <div class="callout warn"><b>为什么以前是矩形</b>出厂的 <code>fullview_profile</code> 为空、<code>fullview_mode = off</code>，而这个指针只有 <code>fullview-profile.sh install</code> 会写——应用商店的安装流程不跑这个脚本，于是渲染端没有配置可用，退回内置默认几何（一个矩形），应用把车型报成「未识别」。现在默认值自带通用配置，商店装上就是校准好的造型。</div>
+
+  <h4>可选：换成某款车的专属配置</h4>
+  <p>只有当某台车确实需要自己的数值时才需要这一步。脚本会把指定配置复制到主机并指向它，全程带时间戳备份：</p>
+  <pre><span class="c"># 在主机上（fullview-profile.sh 已随包发布）</span>
+sh fullview-profile.sh list           <span class="c"># 查看可用配置：ID7 G05 G08 G20 G28 G30 G38</span>
+sh fullview-profile.sh install G20    <span class="c"># 指向 G20 专属配置（自动备份已有文件）</span>
+sh fullview-profile.sh status         <span class="c"># 查看当前指向与备份</span>
+sh fullview-profile.sh remove         <span class="c"># 回到原厂地图（写入 fullview_profile = none）</span></pre>
   <p>也可以手工编辑主机上的 <code>/var/opt/waze-on-cluster/waze-on-cluster.local.conf</code>：</p>
   <pre>fullview_profile = G20
 fullview_dir = /var/opt/waze-on-cluster/vehicles</pre>
-  <div class="callout warn"><b>注意</b><code>fullview_profile</code> 支持裸名（自动补 <code>.conf</code>）或带路径的完整文件名。配置读取失败时 FullView 自动停用并以错误日志告警——<strong>普通地图显示不受影响</strong>。</div>
+  <div class="callout warn"><b>注意</b><code>fullview_profile</code> 支持裸名（自动补 <code>.conf</code>）或带路径的完整文件名；<code>none</code>（或空值）表示不用任何配置，即原厂地图——它会压过应用记住的模式，所以 <code>remove</code> 是可靠的回退。把这一行<strong>删掉</strong>不等于关闭：那样会落回出厂的 <code>ID7</code> 默认。配置读取失败时 FullView 自动停用并以错误日志告警——<strong>普通地图显示不受影响</strong>。</div>
 
   <h3>2.3 启用</h3>
-  <p>重启渲染进程或主机后，在车机应用 <b>Waze Cluster</b> 主页的 <b>Full view</b> 分区选择模式即可。所有设置在应用内调节，无需再编辑配置文件。</p>
+  <p>重启渲染进程或主机后即为通用造型。要改动时在车机应用 <b>Waze Cluster</b> 主页的 <b>Full view</b> 分区选择模式即可。所有设置在应用内调节，无需再编辑配置文件。</p>
 </section>
 
 <section id="s3">
@@ -308,7 +318,7 @@ fullview_offset_y = 60</pre>
   <table>
     <tr><th>操作</th><th>命令</th><th>效果</th></tr>
     <tr><td>停用 FullView</td><td>应用内模式选 <b>Off</b></td><td>引擎停用，其余功能不变</td></tr>
-    <tr><td>移除车型配置</td><td><code>sh fullview-profile.sh remove</code></td><td>清除指向，自动还原最近备份的原文件</td></tr>
+    <tr><td>移除车型配置</td><td><code>sh fullview-profile.sh remove</code></td><td>写入 <code>fullview_profile = none</code>（回到原厂地图），自动还原最近备份的原文件</td></tr>
     <tr><td>还原指定备份</td><td><code>sh fullview-profile.sh restore</code></td><td>恢复某份带时间戳的备份</td></tr>
     <tr><td>卸载底层补丁</td><td>应用内 <b>Remove patch</b> 或 <code>woc-patch.sh revert</code></td><td>恢复原项目自带的可验证备份，回到原厂状态</td></tr>
   </table>
