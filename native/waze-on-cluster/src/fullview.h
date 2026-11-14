@@ -131,6 +131,7 @@ struct SpeedPod {
     uint32_t digits = 3;        /* seven-segment digits, right aligned */
     uint32_t fps = 5;           /* refresh cap */
     bool unit = true;           /* small km/h beside the digits */
+    bool liquid = false;        /* liquid glass: capsule, lens rim, specular */
 };
 
 /* The phone's maneuver card and its arrival-time bar, lifted out of the

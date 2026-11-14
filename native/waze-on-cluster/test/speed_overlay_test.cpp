@@ -127,6 +127,36 @@ int main()
     check(!speed_overlay_draw(frame.data(), 1088, 480, cover, pod(226, 116), &with_frame, &with_frame_alpha),
           "an invalid pod draws nothing");
 
+    /* Liquid glass: the alpha is poured into a capsule whose ramp feather
+     * sets, and the picture gains a specular streak over the top third and
+     * a pooled shadow at the bottom. */
+    SpeedOverlaySpec liq = pod();
+    liq.liquid = true;
+    std::vector<uint8_t> latlas, lalpha;
+    check(speed_overlay_draw(nullptr, 0, 0, empty, liq, &latlas, &lalpha),
+          "the liquid glass draws without a decoded frame");
+    check(lalpha.size() == alpha.size(), "liquid keeps the alpha one byte a pixel");
+    check(lalpha[(size_t)(liq.h / 2) * liq.w + liq.w / 2] == liq.alpha, "the capsule is opaque in the middle");
+    check(lalpha[(size_t)(liq.h / 2) * liq.w] == 0, "the capsule's left tip stays clear");
+    check(lalpha[0] == 0 && lalpha[(size_t)liq.h * liq.w - 1] == 0, "the capsule's corners stay clear");
+    check(lalpha[(size_t)(liq.h / 2) * liq.w + liq.feather * 3] == liq.alpha,
+          "the edge ramp ends within the feather");
+    check(lalpha[(size_t)(liq.h / 4) * liq.w + 4] == 0, "above the caps the capsule is not there");
+    std::vector<uint8_t> lwith, lwith_alpha;
+    check(speed_overlay_draw(frame.data(), 1088, 480, cover, liq, &lwith, &lwith_alpha),
+          "the liquid glass draws over a decoded frame");
+    check(differs(latlas, lwith), "the map shows through the liquid glass too");
+    /* the streak and the pool are sampled clear of the glyphs, which mix
+     * their own white into both glasses */
+    const size_t streak_i = (size_t)(liq.h * 9 / 40) * liq.w + 30;
+    const size_t pool_i = (size_t)(liq.h * 3 / 4) * liq.w + 30;
+    check(lwith[streak_i] > with_frame[streak_i], "the specular streak brightens the top third");
+    check(lwith[streak_i] > lwith[pool_i], "the streak's top outruns the pooled shadow");
+    SpeedOverlaySpec liq_off = pod();
+    std::vector<uint8_t> off_alpha;
+    speed_overlay_draw(nullptr, 0, 0, empty, liq_off, &latlas, &off_alpha);
+    check(differs(off_alpha, lalpha), "liquid off keeps the old rounded-rect glass");
+
     /* The shared value: fresh, stale, and the bench override. */
     SpeedStore &store = SpeedStore::instance();
     store.set_test(-1);

@@ -248,18 +248,24 @@ void make_alpha(const SpeedOverlaySpec &spec, std::vector<uint8_t> *alpha)
 {
     const uint32_t w = spec.w, h = spec.h;
     alpha->assign((size_t)w * h, 0);
-    const uint32_t r = std::min<uint32_t>(spec.feather ? spec.feather : 1, std::min(w, h) / 2);
+    /* Liquid glass is poured into a capsule: the corner radius is half the
+     * shorter side, and feather only sets how wide the edge ramp is. The
+     * smoke glass keeps feather as both the corner radius and the ramp. */
+    const uint32_t cap = std::min<uint32_t>(spec.liquid ? std::min(w, h) / 2
+                                                        : (spec.feather ? spec.feather : 1),
+                                            std::min(w, h) / 2);
+    const uint32_t ramp = spec.liquid ? std::min<uint32_t>(spec.feather ? spec.feather : 1, cap) : cap;
     const int32_t cx = (int32_t)w / 2, cy = (int32_t)h / 2;
-    const int32_t ex = (int32_t)w / 2 - (int32_t)r;
-    const int32_t ey = (int32_t)h / 2 - (int32_t)r;
+    const int32_t ex = (int32_t)w / 2 - (int32_t)cap;
+    const int32_t ey = (int32_t)h / 2 - (int32_t)cap;
     for (uint32_t y = 0; y < h; y++) {
         for (uint32_t x = 0; x < w; x++) {
             const int32_t qx = std::abs((int32_t)x - cx) - ex;
             const int32_t qy = std::abs((int32_t)y - cy) - ey;
             const double q = std::sqrt((double)std::max(qx, 0) * std::max(qx, 0) +
                                        (double)std::max(qy, 0) * std::max(qy, 0));
-            const double d = (double)r - q - std::min(std::max(qx, qy), 0);
-            const double t = std::min(std::max(d, 0.0), (double)r) / (double)r;
+            const double d = (double)cap - q - std::min(std::max(qx, qy), 0);
+            const double t = std::min(std::max(d, 0.0), (double)ramp) / (double)ramp;
             /* The glass shape is fixed, so this r8 is uploaded once when the
              * layer is made. Bringing the digits up to full alpha here would
              * freeze the last reading into the mask and leave a bright ghost
@@ -423,11 +429,28 @@ bool speed_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h, cons
     std::vector<uint8_t> up((size_t)cw * ch, 128), vp((size_t)cw * ch, 128);
     if (have_frame) {
         const double sx = (double)win.w / w, sy = (double)win.h / h;
+        const double lens = spec.liquid ? (double)win.x + (double)win.w / 2.0 : 0.0;
+        const double lensy = spec.liquid ? (double)win.y + (double)win.h / 2.0 : 0.0;
         for (uint32_t y = 0; y < h; y++) {
             for (uint32_t x = 0; x < w; x++) {
                 const double fx = (double)win.x + ((double)x + 0.5) * sx - 0.5;
                 const double fy = (double)win.y + ((double)y + 0.5) * sy - 0.5;
-                yp[(size_t)y * w + x] = sample_y(src, src_w, src_h, fx, fy);
+                double v = sample_y(src, src_w, src_h, fx, fy);
+                if (spec.liquid) {
+                    /* the lens rim: the map itself zoomed 12%, felt only in
+                     * the outer ring and eased in, so the bend hugs the
+                     * edge instead of smearing the middle */
+                    const double nx = ((double)x + 0.5) / w * 2.0 - 1.0;
+                    const double ny = ((double)y + 0.5) / h * 2.0 - 1.0;
+                    const double e0 = std::max(std::abs(nx), std::abs(ny));
+                    if (e0 > 0.86) {
+                        const double e = std::min((e0 - 0.86) / 0.14, 1.0);
+                        const double k = e * e * (1.0 - 1.0 / 1.12);
+                        v = v * (1.0 - e) +
+                            sample_y(src, src_w, src_h, fx + (lens - fx) * k, fy + (lensy - fy) * k) * e;
+                    }
+                }
+                yp[(size_t)y * w + x] = (uint8_t)std::lround(v);
             }
         }
         const double cx = (double)(win.x / 2), cy = (double)(win.y / 2);
@@ -453,19 +476,56 @@ bool speed_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h, cons
 
     /* glass: a cool white that lets the blurred map through, brighter at the
      * top, with a lit rim. Chroma is pulled towards neutral, not removed. */
-    for (uint32_t y = 0; y < h; y++) {
-        const double tint = 0.30 + 0.14 * (1.0 - (double)y / (double)(h - 1));
-        for (uint32_t x = 0; x < w; x++) {
-            const size_t i = (size_t)y * w + x;
-            int v = (int)(yp[i] * (1.0 - tint) + 226.0 * tint);
-            if (y < 2)
-                v += (2 - y) * 18;
-            yp[i] = sat(v);
+    if (spec.liquid) {
+        /* liquid glass: a flat bright tint; a specular streak sweeping the
+         * top third; an inner shadow pooling at the bottom; a Fresnel rim
+         * reading bright above and faint below. The capsule SDF here is the
+         * same shape make_alpha pours the alpha into. */
+        const uint32_t r = std::min(w, h) / 2;
+        const int32_t cx = (int32_t)w / 2, cy = (int32_t)h / 2;
+        const int32_t ex = (int32_t)w / 2 - (int32_t)r;
+        const int32_t ey = (int32_t)h / 2 - (int32_t)r;
+        for (uint32_t y = 0; y < h; y++) {
+            const double ny = ((double)y + 0.5) / h * 2.0 - 1.0;
+            const double streak = std::pow(std::max(1.0 - std::abs(ny + 0.55) / 0.45, 0.0), 1.6) * 0.30;
+            const double pool = std::pow(std::max((ny - 0.35) / 0.65, 0.0), 1.4) * 0.16;
+            for (uint32_t x = 0; x < w; x++) {
+                const size_t i = (size_t)y * w + x;
+                double v = yp[i] * 0.55 + 228.0 * 0.45;
+                v += streak * 76.0;
+                v -= pool * 46.0;
+                const int32_t qx = std::abs((int32_t)x - cx) - ex;
+                const int32_t qy = std::abs((int32_t)y - cy) - ey;
+                const double q = std::sqrt((double)std::max(qx, 0) * std::max(qx, 0) +
+                                           (double)std::max(qy, 0) * std::max(qy, 0));
+                const double d = (double)r - q - std::min(std::max(qx, qy), 0);
+                if (d < 7.0) {
+                    const double rim = (7.0 - std::max(d, 0.0)) / 7.0;
+                    const double top = 0.45 + 0.55 * (1.0 - (double)y / (double)(h - 1));
+                    v += rim * 56.0 * top;
+                }
+                yp[i] = sat((int)std::lround(v));
+            }
         }
-    }
-    for (size_t i = 0; i < up.size(); i++) {
-        up[i] = sat(128 + ((int)up[i] - 128) / 2 + 3);
-        vp[i] = sat(128 + ((int)vp[i] - 128) / 2 - 2);
+        for (size_t i = 0; i < up.size(); i++) {
+            up[i] = sat(128 + ((int)up[i] - 128) / 3 + 2);
+            vp[i] = sat(128 + ((int)vp[i] - 128) / 3 - 1);
+        }
+    } else {
+        for (uint32_t y = 0; y < h; y++) {
+            const double tint = 0.30 + 0.14 * (1.0 - (double)y / (double)(h - 1));
+            for (uint32_t x = 0; x < w; x++) {
+                const size_t i = (size_t)y * w + x;
+                int v = (int)(yp[i] * (1.0 - tint) + 226.0 * tint);
+                if (y < 2)
+                    v += (2 - y) * 18;
+                yp[i] = sat(v);
+            }
+        }
+        for (size_t i = 0; i < up.size(); i++) {
+            up[i] = sat(128 + ((int)up[i] - 128) / 2 + 3);
+            vp[i] = sat(128 + ((int)vp[i] - 128) / 2 - 2);
+        }
     }
 
     std::vector<uint8_t> digits;

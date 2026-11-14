@@ -155,7 +155,7 @@ int main()
         check(!p.speed_window.set(), std::string(car) + " leaves the silhouette uncut");
         check(p.speed_pod.enabled && p.speed_pod.rect.set() &&
                   p.speed_pod.rect.x == 376 && p.speed_pod.rect.y == 318 &&
-                  p.speed_pod.rect.w == 228 && p.speed_pod.rect.h == 116,
+                  p.speed_pod.rect.w == 228 && p.speed_pod.rect.h == 116 && p.speed_pod.liquid,
               std::string(car) + " draws the shrunken 228x116 liquid-glass speed pod");
         /* One geometry for the whole platform: the inner arc is not a G08
          * special case. Every iDrive 7 profile must carry the same quad and
@@ -171,19 +171,19 @@ int main()
               std::string(car) + " sends no bitmap silhouette in arc mode");
         /* The two guidance pods. The fullscreen quad is 1632x720 at (144,0),
          * exactly 1.5x the 1088x480 frame, so a pod's inner rect must be the
-         * phone's own card scaled 1.5x and placed at quad + src*1.5. Anything
-         * else leaves the faded original visible as a double image. */
-        check(p.info_pods.on() == 2, std::string(car) + " ships both guidance pods");
+         * phone's own card scaled 1.5x and placed at quad + src*1.5. The
+         * pods ship off: like the upstream reference, the whole frame is the
+         * display, and AMAP moves its cards between layouts, so a fixed
+         * repaint rect paints stale pixels over the real card. Each profile
+         * keeps its measured geometry (G08 the lane-level 3D one, the rest
+         * the 2D one) for a re-enable with a fresh layout. */
+        check(p.info_pods.on() == 0, std::string(car) + " ships both guidance pods off");
         const InfoPod &turn = p.info_pods.v[0];
-        check(turn.enabled && turn.rect.x == 586 && turn.rect.y == 4 && turn.rect.w == 376 &&
-                  turn.rect.h == 124 && turn.src.x == 300 && turn.src.y == 8 && turn.src.w == 240 &&
-                  turn.src.h == 72,
-              std::string(car) + " lifts the maneuver card from the frame's top-left");
+        check(!turn.enabled && turn.rect.set() && turn.src.set(),
+              std::string(car) + " keeps the maneuver pod measured but off");
         const InfoPod &eta = p.info_pods.v[1];
-        check(eta.enabled && eta.rect.x == 1312 && eta.rect.y == 4 && eta.rect.w == 292 &&
-                  eta.rect.h == 94 && eta.src.x == 784 && eta.src.y == 8 && eta.src.w == 184 &&
-                  eta.src.h == 52,
-              std::string(car) + " lifts the arrival time from the frame's top-right");
+        check(!eta.enabled && eta.rect.set() && eta.src.set(),
+              std::string(car) + " keeps the arrival pod measured but off");
         check(turn.rect.w - 2 * turn.inset == turn.src.w * 3 / 2 &&
                   turn.rect.h - 2 * turn.inset == turn.src.h * 3 / 2 &&
                   eta.rect.w - 2 * eta.inset == eta.src.w * 3 / 2 &&
@@ -514,6 +514,8 @@ int main()
               g08_safe.speed_pod.alpha == 214 && g08_safe.speed_pod.fps == 5 &&
               g08_safe.speed_pod.unit,
           "the G08 plan carries the pod's glass and digit settings to the overlay layer");
+    check(g08.profile().speed_pod.liquid && g08_safe.speed_pod.liquid,
+          "the speed glass pours into the liquid capsule");
     const std::string win_path = source_root() + "build/host/fullview-speed-window.conf";
     FullViewEngine win;
     std::ofstream win_conf(win_path);

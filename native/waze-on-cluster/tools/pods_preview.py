@@ -134,6 +134,16 @@ def draw_pod(panel, frame, pr, src, cfg, label):
 
 def draw_speed(panel, pr, cfg):
     x, y, w, h = pr
+    if cfg.get("liquid"):
+        # liquid glass: capsule alpha, brighter flat tint, a specular streak
+        import liquid_speed_preview
+        under = panel.crop((x, y, x + w, y + h)).convert("RGB")
+        glass = liquid_speed_preview.liquid_glass(under, w, h)
+        d = ImageDraw.Draw(glass)
+        d.text((36, 8), "68", font=font(76), fill=(26, 34, 46, 255))
+        d.text((152, 70), "km/h", font=font(18), fill=(52, 66, 86, 255))
+        panel.alpha_composite(glass, (x, y))
+        return
     alpha = rounded_alpha(w, h, cfg.get("feather", 14), cfg.get("alpha", 214))
     glass = Image.new("RGBA", (w, h), (206, 216, 230, 255))
     d = ImageDraw.Draw(glass)
@@ -179,7 +189,8 @@ def main():
     if k.get("speed_pod", "0") == "1":
         draw_speed(panel, rect(k["speed_pod_rect"]),
                    {"feather": int(k.get("speed_pod_feather", 14)),
-                    "alpha": int(k.get("speed_pod_alpha", 214))})
+                    "alpha": int(k.get("speed_pod_alpha", 214)),
+                    "liquid": k.get("speed_pod_liquid", "0") in ("1", "true", "yes", "on")})
         print("speed     rect %s" % k["speed_pod_rect"])
 
     out = os.path.join(a.out, "pods-preview.png")

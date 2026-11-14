@@ -735,6 +735,7 @@ void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uin
     spec.alpha = (uint8_t)pod.alpha;
     spec.digits = pod.digits;
     spec.unit = pod.unit;
+    spec.liquid = pod.liquid;
     spec.kmh = -1;
     if (!speed_spec_valid(spec)) {
         log_warn("render: speed pod %ux%u is not a usable video frame; left out", spec.w, spec.h);
@@ -1263,6 +1264,7 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
         spec.alpha = (uint8_t)pod_.pod.alpha;
         spec.digits = pod_.pod.digits;
         spec.unit = pod_.pod.unit;
+        spec.liquid = pod_.pod.liquid;
         spec.kmh = SpeedStore::instance().get(now_ms);
         if (speed_overlay_draw(atlas->data(), cfg_.video.w, cfg_.video.h, pod_.window, spec, &pod_.atlas,
                                &pod_.alpha)) {

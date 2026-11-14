@@ -207,6 +207,7 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("speed_pod_digits", "3");
     cfg.define("speed_pod_fps", "5");
     cfg.define("speed_pod_unit", "1");
+    cfg.define("speed_pod_liquid", "0");
     for (unsigned i = 0; i < kMaxInfoPods; i++) {
         cfg.define(pod_key(i).c_str(), "0");
         cfg.define(pod_key(i, "_rect").c_str(), "");
@@ -389,6 +390,12 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             else
                 p.speed_pod.unit = (v == 1);
         }
+        long liquid = 0;
+        if (!whole(cfg.str("speed_pod_liquid"), 0, 1, &liquid)) {
+            *err = "speed_pod_liquid is out of range";
+            return false;
+        }
+        p.speed_pod.liquid = (liquid == 1);
     }
     /* The phone's maneuver card and arrival time: two glass pods, each with
      * its own rect on the panel and its own source rect in the decoded frame.
@@ -403,7 +410,10 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             return false;
         }
         ip.enabled = (v == 1);
-        if (!ip.enabled)
+        /* A disabled pod still parses its measured geometry when the conf
+         * carries it, so switching it back on is a one-line push; a
+         * disabled pod without geometry (the bare template) stays as it is. */
+        if (!ip.enabled && cfg.str(pod_key(i, "_rect").c_str()).empty())
             continue;
         const char *why = parse_map_rect(cfg.str(pod_key(i, "_rect").c_str()), &ip.rect);
         if (why) {
