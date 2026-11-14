@@ -55,7 +55,12 @@ function watch(someipBuilders, control, log, options) {
         if (stopped) return;
         const value = current === null ? -1 : current;
         writeShared(value);
-        control.render.send({ cmd: 'speed', kmh: String(value) });
+        /* The socket is closed whenever the page is hidden. A send on a
+         * closed socket must never take the timer (or the process) down:
+         * the shared file above is what keeps the pod fed while hidden. */
+        try {
+            control.render.send({ cmd: 'speed', kmh: String(value) });
+        } catch (_) {}
     };
 
     const tick = () => {
@@ -90,8 +95,12 @@ function watch(someipBuilders, control, log, options) {
         .catch((err) => log && log.warn(`vehicle speed unavailable from ${IFACE}: ${err && err.message}`))
         .then(() => { if (!stopped) send(); });
 
+    /* Do NOT unref this timer. With the page hidden the control socket is
+     * closed, and an unref'd interval is the last handle keeping the app's
+     * event loop alive: Node then exits and the shared file stops being
+     * written, which is exactly the "always dashes" failure on the car.
+     * stop() clears it on shutdown, so this does not block a clean exit. */
     timer = setInterval(tick, pollMs);
-    if (timer && typeof timer.unref === 'function') timer.unref();
 
     return {
         stop() {

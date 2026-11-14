@@ -284,14 +284,17 @@ async function main() {
         .matchAll(/<component id="(\d+)" type="(\w+)"(?: widget="(\w+)")?/g)].map((m) => [m[1], m[2], m[3]]);
     /* application.xml orders the rows; uiDescription holds them by id */
     const shipped = (d) => (d.type === 'dropDownMenu' ? `${d.cells.HeaderText.value}: ${d.rows[d.cells.SelectedItem.value].ItemText.value}`
-        : d.type === 'slider' ? d.rows[0].TextDescription.value : d.rows[0].Text.value);
+        : d.type === 'slider' ? d.rows[0].TextDescription.value
+            : d.rows[0].Graphic ? d.rows[0].Graphic.value : d.rows[0].Text.value);
     const main = xmlIds('1').map(([id]) => [id, components[id].type, components[id].name, shipped(components[id])]);
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
         'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
         'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
-        'wocHeadFullview Full view', 'wocFullviewMode Cluster map: Off', 'wocFullviewStatus Position: \u2014',
+        'wocHeadFullview Full view', 'wocFullviewPreview pr_immersive.png',
+        'wocModeImmersive Immersive fullscreen', 'wocModeStandard Standard view', 'wocModeOem OEM display',
+        'wocFullviewMode Cluster map: Off', 'wocFullviewStatus Position: \u2014',
         'wocFullviewCar Car: \u2014', 'wocFullviewLeft Move left',
         'wocFullviewRight Move right', 'wocFullviewUp Move up', 'wocFullviewDown Move down', 'wocFullviewCentre Centre',
         'wocFullviewReset Reset full view',
@@ -324,11 +327,12 @@ async function main() {
     assert.deepStrictEqual(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => components['52'].rows[0][k].value), [0, HUD_SIZE_STEPS, HUD_SIZE_STEPS],
         'the slider: one step for each 5 %');
     /* every info row reads "Name: Value" */
-    assert(main.filter(([, type, name]) => type === 'label' && !/^wocHead|^(wocRestartStatus|wocWifi|wocWifiHint)$/.test(name))
+    assert(main.filter(([, type, name]) => type === 'label' &&
+        !/^wocHead|^(wocRestartStatus|wocWifi|wocWifiHint|wocFullviewPreview)$/.test(name))
         .every(([, , , text]) => /^[A-Z][A-Za-z ]+: [A-Z\u2014]/.test(text)), 'info rows as Name: Value');
     const hidden = Object.values(components).filter((d) => d.properties.Visible.value !== 1).map((d) => d.name);
-    assert.deepStrictEqual(hidden, ['wocWifi', 'wocWifiHint', 'wocRestart', 'wocRestartStatus'],
-        'every row ships shown but CarPlay Wi-Fi, its line and the restart\'s two');
+    assert.deepStrictEqual(hidden, ['wocWifi', 'wocWifiHint', 'wocRestart', 'wocRestartStatus', 'wocFullviewMode'],
+        'every row ships shown but CarPlay Wi-Fi, its line, the restart\'s two and the superseded mode drop-down');
     assert(/<component id="34" type="button" widget="LT_Button_1Row">\s*<property id="2" value="0"\/>/.test(XML), 'application.xml: the restart, hidden');
     ['29', '30'].forEach((id) => assert(new RegExp(`<component id="${id}" type="label" widget="LT_Label_1Row">\\s*<property id="2" value="0"\\/>\\s*` +
         '<property id="3" value="0"\\/>').test(XML), `application.xml: ${components[id].name}, hidden and unfocusable`));
@@ -369,7 +373,7 @@ async function main() {
         assert.deepStrictEqual(bound, ['wocAaCard', 'wocAaDisable', 'wocAaEnable', 'wocAaZoomIn', 'wocAaZoomOut', 'wocCapture', 'wocDisable', 'wocEnable',
             'wocFullviewCentre', 'wocFullviewDown', 'wocFullviewLeft', 'wocFullviewReset', 'wocFullviewRight', 'wocFullviewUp',
             'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp',
-            'wocLogs', 'wocLogsSave', 'wocProfile', 'wocRestart'],
+            'wocLogs', 'wocLogsSave', 'wocModeImmersive', 'wocModeOem', 'wocModeStandard', 'wocProfile', 'wocRestart'],
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
         console.log('ok   a page opened while the map is up shows it');
@@ -685,7 +689,7 @@ async function main() {
          * in place. */
         assert.deepStrictEqual([...shownOrHidden].sort(), ['wocRestart', 'wocRestartStatus', 'wocWifi', 'wocWifiHint'],
             'only CarPlay Wi-Fi, its line and the restart\'s rows are shown and hidden');
-        Object.values(components).filter((d) => !/^(wocRestart|wocWifi)/.test(d.name) && d.type !== 'title')
+        Object.values(components).filter((d) => !/^(wocRestart|wocWifi|wocFullviewMode)/.test(d.name) && d.type !== 'title')
             .forEach((d) => assert.strictEqual(byName[d.name].visible, true, `${d.name} stays on the page`));
         ['wocEnable', 'wocDisable', 'wocAaEnable', 'wocAaDisable', 'wocAaZoomOut', 'wocAaZoomIn', 'wocAaCard', 'wocGuide', 'wocShowOn', 'wocProfile', 'wocHudSize',
             'wocHudLeft', 'wocHudCentre', 'wocHudKeep']

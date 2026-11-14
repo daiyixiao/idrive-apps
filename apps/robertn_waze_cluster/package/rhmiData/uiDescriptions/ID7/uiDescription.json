@@ -457,12 +457,100 @@
             }
           ]
         },
+        "95": {
+          "type": "label",
+          "name": "wocFullviewPreview",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 0,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Graphic": {
+                "value": "pr_immersive.png",
+                "type": "ResourceId"
+              }
+            }
+          ]
+        },
+        "96": {
+          "type": "button",
+          "name": "wocModeImmersive",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Immersive fullscreen",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "97": {
+          "type": "button",
+          "name": "wocModeStandard",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "Standard view",
+                "type": "Text"
+              }
+            }
+          ]
+        },
+        "98": {
+          "type": "button",
+          "name": "wocModeOem",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "OEM display",
+                "type": "Text"
+              }
+            }
+          ]
+        },
         "41": {
           "type": "dropDownMenu",
           "name": "wocFullviewMode",
           "properties": {
             "Visible": {
-              "value": 1,
+              "value": 0,
               "type": "UInt"
             },
             "Focusable": {

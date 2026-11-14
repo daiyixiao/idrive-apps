@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Robert Nisipeanu
+[Unit]
+Description=waze-on-cluster: read-only vehicle speed for the fullscreen speed pod
+After=local-fs.target
+RequiresMountsFor=/var/opt
+
+[Service]
+User=root
+Group=root
+RuntimeDirectory=waze-on-cluster-speed
+RuntimeDirectoryMode=0755
+# The reader forks a worker that drops to the installed OAP app's uid so it
+# can use that app's SOME/IP permissions. /dev/shm is shared with the
+# waze-on-cluster service (hmi_5000), which polls the sample once a second.
+ExecStart=/usr/bin/node /var/opt/waze-on-cluster/current/woc_speed_source.js
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=full
+PrivateTmp=no
+
+[Install]
+WantedBy=multi-user.target

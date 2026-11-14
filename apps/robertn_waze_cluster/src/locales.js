@@ -3536,7 +3536,10 @@ module.exports = [
    "testing": "实车测试中",
    "blocked": "已阻止",
    "unknown": "未知",
-   "Keep HUD map over BMW's pop-ups": "HUD 地图保持在 BMW 弹窗之上"
+   "Keep HUD map over BMW's pop-ups": "HUD 地图保持在 BMW 弹窗之上",
+   "Immersive fullscreen": "沉浸全屏",
+   "Standard view": "标准视图",
+   "OEM display": "原厂显示"
   }
  },
  {

@@ -129,8 +129,8 @@ int main()
     check(testing_car.set_mode("auto", &err), "auto parses for G20");
     check(testing_car.resolved_mode() == FullViewMode::PanelSafe && testing_car.target_name() == "panel",
           "auto enables the panel for a testing profile");
-    rect_is(testing_car.plan(1920, 720, 1088, 480).rect, 217, 87, 1504, 520,
-            "G20 auto uses the shared G08 panel quad");
+    rect_is(testing_car.plan(1920, 720, 1088, 480).rect, 144, 0, 1632, 720,
+            "G20 auto uses the ID7-wide inner-arc quad");
 
     /* The settled outline shows the stock CarPlay box: the whole phone frame
      * (no src_crop) centre-cropped by fit=cover into the bezier quad. The
@@ -156,6 +156,18 @@ int main()
                   p.speed_pod.rect.x == 376 && p.speed_pod.rect.y == 318 &&
                   p.speed_pod.rect.w == 228 && p.speed_pod.rect.h == 116,
               std::string(car) + " draws the shrunken 228x116 liquid-glass speed pod");
+        /* One geometry for the whole platform: the inner arc is not a G08
+         * special case. Every iDrive 7 profile must carry the same quad and
+         * the same arc parameters, or a store install (ID7.conf) and a car
+         * selected later would draw two different pictures. */
+        rect_is(p.rect, 144, 0, 1632, 720,
+                std::string(car) + " uses the ID7-wide 1632x720 quad");
+        check(whole.profile().shape.top_rx == 374 && whole.profile().shape.top_ry == 354 &&
+                  whole.profile().shape.bottom_rx == 408 && whole.profile().shape.bottom_ry == 168 &&
+                  whole.profile().shape.arch == 400,
+              std::string(car) + " carries the ID7 inner-arc parameters");
+        check(whole.profile().shape_mask.empty(),
+              std::string(car) + " sends no bitmap silhouette in arc mode");
     }
 
     /* The universal default. A store install runs no script, so the profile
@@ -171,8 +183,8 @@ int main()
           "the default is marked testing, which is what auto accepts");
     check(universal.set_mode("auto", &err), "the default mode auto parses: " + err);
     check(universal.target_name() == "panel", "auto on the default takes the whole-panel slot");
-    rect_is(universal.plan(1920, 720, 1088, 480).rect, 217, 87, 1504, 520,
-            "the default draws the calibrated quad with no car selection");
+    rect_is(universal.plan(1920, 720, 1088, 480).rect, 144, 0, 1632, 720,
+            "the default draws the inner-arc quad with no car selection");
 
     /* Three strips, each with its own rows, its own place and its own
      * refresh: what the phone's frame carries at the top and the bottom is

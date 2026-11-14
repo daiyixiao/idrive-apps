@@ -101,6 +101,27 @@ const FULLVIEW_CAR_NAME = 'wocFullviewCar';
 const FULLVIEW_MOVE_NAMES = { left: 'wocFullviewLeft', right: 'wocFullviewRight', up: 'wocFullviewUp', down: 'wocFullviewDown' };
 const FULLVIEW_CENTRE_NAME = 'wocFullviewCentre';
 const FULLVIEW_RESET_NAME = 'wocFullviewReset';
+/* The ParkReel-style mode picker: one large preview and three explicit
+ * choices instead of a drop-down. The pictures ship in the RHMI resource
+ * bundle and are addressed by static ResourceId, so they survive an install
+ * at any path. The engine's three modes map onto the reference app's
+ * immersive / standard / oem. */
+const FULLVIEW_PREVIEW_NAME = 'wocFullviewPreview';
+const MODE_BUTTONS = {
+    'panel-safe': 'wocModeImmersive',
+    'stock': 'wocModeStandard',
+    'off': 'wocModeOem'
+};
+const MODE_WORDS = {
+    'panel-safe': 'Immersive fullscreen',
+    'stock': 'Standard view',
+    'off': 'OEM display'
+};
+const MODE_PREVIEWS = {
+    'panel-safe': 'pr_immersive.png',
+    'stock': 'pr_standard.png',
+    'off': 'pr_oem.png'
+};
 const CAPTURE_NAME = 'wocCapture';
 const CAPTURE_STATUS = 'wocCaptureStatus';
 const LOGS_NAME = 'wocLogs';
@@ -181,10 +202,17 @@ class WazeClusterApp extends OnlineApp {
             .then(() => this._setupLanguage())
             .then(() => this._registerEntryPoints())
             .then(() => {
-                // A foreground start declares itself ACTIVE before initialized()
-                // reports the first app status, so the manager keeps it running.
-                if (foregroundStart) {
+                // The shared speed file this app writes every 2 s is the
+                // in-app redundancy for the fullscreen speed pod; it has to
+                // keep running after the driver leaves the settings page.
+                // Declare ACTIVE for every start reason, not only a foreground
+                // one, so the manager does not stop the process while hidden.
+                // (waze-on-cluster-speed.service is the primary, standalone
+                // feed -- see native/waze-on-cluster/tools/woc_speed_source.js.)
+                try {
                     this.registerActive();
+                } catch (e) {
+                    logger.warn(`registerActive failed: ${e && e.message}`);
                 }
                 return this.initialized();
             })
@@ -219,8 +247,9 @@ class WazeClusterApp extends OnlineApp {
             AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME,
             HEAD_FULLVIEW_NAME, FULLVIEW_MODE_NAME, FULLVIEW_STATUS_NAME, FULLVIEW_CAR_NAME, FULLVIEW_CENTRE_NAME,
-            FULLVIEW_RESET_NAME]
+            FULLVIEW_RESET_NAME, FULLVIEW_PREVIEW_NAME]
             .concat(Object.values(HUD_MOVE_NAMES), Object.values(FULLVIEW_MOVE_NAMES),
+                Object.values(MODE_BUTTONS),
                 [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
@@ -286,6 +315,18 @@ class WazeClusterApp extends OnlineApp {
             this._control.setFullviewMode(FULLVIEW_MODES[ev && ev.row]);
             this._render();
         }));
+        /* One button per mode, as in the reference settings app. The preview
+         * follows the engine's own mode (not the press), so a rejected change
+         * never leaves the picture showing the wrong layout. */
+        Object.keys(MODE_BUTTONS).forEach((mode) => {
+            this._bind(MODE_BUTTONS[mode], () => {
+                if (this._control.canChooseFullviewMode()) {
+                    this._control.setFullviewMode(mode);
+                    this._render();
+                }
+                return Promise.resolve();
+            });
+        });
         Object.keys(FULLVIEW_MOVE_NAMES).forEach((dir) => this._bind(FULLVIEW_MOVE_NAMES[dir], () => this._control.moveFullview(dir)));
         this._bind(FULLVIEW_CENTRE_NAME, () => this._control.centreFullview());
         this._bind(FULLVIEW_RESET_NAME, () => this._control.resetFullview());
@@ -524,6 +565,22 @@ class WazeClusterApp extends OnlineApp {
         }
     }
 
+    /* The mode preview is a static resource in the RHMI bundle. A rejected
+     * mode change must not leave the picture out of step with the engine,
+     * so this always follows fullviewMode(), never the button press. */
+    _setPreview(mode) {
+        const file = MODE_PREVIEWS[mode] || MODE_PREVIEWS.off;
+        const key = `preview:${FULLVIEW_PREVIEW_NAME}`;
+        if (this._written[key] === file) return;
+        this._written[key] = file;
+        Promise.resolve(this._components[FULLVIEW_PREVIEW_NAME]
+            .setValue(0, 'Graphic', file, 'ResourceId'))
+            .catch((err) => {
+                delete this._written[key];
+                logger.warn(`${FULLVIEW_PREVIEW_NAME} render failed: ${err && err.message}`);
+            });
+    }
+
     /* Shows or hides a component unless it already holds that state. */
     _setVisibleComp(name, visible) {
         const key = `visible:${name}`;
@@ -612,7 +669,20 @@ class WazeClusterApp extends OnlineApp {
         /* the full view: the mode, its place, and the engine's word on the
          * car; the buttons greyed until the render reports a mode */
         const full = c.canChangeFullview();
-        this._write(HEAD_FULLVIEW_NAME, t('Full view'));
+        this._write(HEAD_FULLVIEW_NAME, t('Cluster map'));
+        /* ParkReel-style picker: one picture of the chosen layout and three
+         * explicit buttons. The old drop-down stays driven but hidden, so
+         * nothing in the control layer has to know the page changed. */
+        /* The drop-down ships hidden (uiDescription Visible = 0). It cannot
+         * be hidden from here: the SDK's DropDown has no setVisible, only
+         * setProperty, and calling one would throw and abort the whole
+         * _render(). Static visibility is the safe way to retire it. */
+        Object.keys(MODE_BUTTONS).forEach((mode) => {
+            const name = MODE_BUTTONS[mode];
+            this._write(name, t(MODE_WORDS[mode]));
+            this._setEnabled(name, c.canChooseFullviewMode() && mode !== c.fullviewMode());
+        });
+        this._setPreview(c.fullviewMode());
         this._writeCell(FULLVIEW_MODE_NAME, 'HeaderText', t('Cluster map'), 'Text');
         FULLVIEW_MODES.forEach((m, row) =>
             this._writeCell(FULLVIEW_MODE_NAME, 'ItemText', t(FULLVIEW_MODE_WORDS[m]), 'Text', row));
