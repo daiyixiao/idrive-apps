@@ -2085,6 +2085,17 @@ function oneShot(which) {
     var result = {};
     hookDeadline = Date.now() + HOOK_DEADLINE_MS;
     function finish(code) {
+        /* Optional phone-rendered trip cards: the adapter asks the phone for
+         * the maps:/car/instrumentcluster scene, so the turn card and the
+         * arrival time arrive inside the safe area, drawn by the phone.
+         * Never alters the fake-target tests, never restarts CarPlay here,
+         * and an unsupported adapter is a log line, not an install failure. */
+        if (code === 0 && !result.conflict && TARGET === '/usr/bin/carplay') {
+            try {
+                result.tripCards = require('./trip_cards').setup(which);
+                log('trip cards: ' + result.tripCards.state + ' \u2014 ' + result.tripCards.reason);
+            } catch (e) { log('trip cards: setup unavailable; existing projection retained: ' + e.message); }
+        }
         lock.release();
         /* After the removal nothing of this tool is left to remove the links:
          * one that holds nothing goes now; one left (a process runs it, or
