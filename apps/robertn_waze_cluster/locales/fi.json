@@ -6,10 +6,6 @@
     "fi_FI"
   ],
   "words": {
-    "Patch": "Asenna korjaus",
-    "Remove patch": "Poista korjaus",
-    "Zoom out": "Loitonna",
-    "Zoom in": "Lähennä",
     "General": "Yleiset",
     "Logs": "Lokit",
     "Restart head unit": "Käynnistä pääyksikkö uudelleen",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Ääni voi katkeilla. Laita iPhonen Wi-Fi pois ja takaisin päälle.",
     "Own settings for this driver": "Omat asetukset tälle kuljettajalle",
     "Full view": "Koko näkymä",
-    "Cluster map": "Mittariston kartta",
     "Original": "Alkuperäinen",
     "Full panel": "Koko paneeli",
-    "Reset full view": "Palauta koko näkymä",
     "Mode: {0}": "Tila: {0}",
     "Car: {0}": "Auto: {0}",
     "Car: {0} ({1}){2}": "Auto: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "testauksessa",
     "blocked": "estetty",
     "unknown": "tuntematon",
-    "Keep HUD map over BMW's pop-ups": "Pidä HUD-kartta BMW:n ponnahdusikkunoiden päällä"
+    "Keep HUD map over BMW's pop-ups": "Pidä HUD-kartta BMW:n ponnahdusikkunoiden päällä",
+    "Immersive fullscreen": "Koko näytön kattava",
+    "Standard view": "Vakionäkymä",
+    "OEM display": "Tehdasnäkymä"
   }
 }

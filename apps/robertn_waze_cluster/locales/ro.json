@@ -6,10 +6,6 @@
     "ro_RO"
   ],
   "words": {
-    "Patch": "Aplicare patch",
-    "Remove patch": "Eliminare patch",
-    "Zoom out": "Micșorare",
-    "Zoom in": "Mărire",
     "General": "General",
     "Logs": "Jurnale",
     "Restart head unit": "Repornire unitate",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Sunetul se poate întrerupe. Pe iPhone, dezactivați și reactivați Wi-Fi.",
     "Own settings for this driver": "Setări proprii pentru acest șofer",
     "Full view": "Vizualizare completă",
-    "Cluster map": "Harta pe bord",
     "Original": "Original",
     "Full panel": "Panou complet",
-    "Reset full view": "Resetează vizualizarea completă",
     "Mode: {0}": "Mod: {0}",
     "Car: {0}": "Mașină: {0}",
     "Car: {0} ({1}){2}": "Mașină: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "în testare",
     "blocked": "blocat",
     "unknown": "necunoscut",
-    "Keep HUD map over BMW's pop-ups": "Păstrare hartă pe HUD peste ferestrele pop-up BMW"
+    "Keep HUD map over BMW's pop-ups": "Păstrare hartă pe HUD peste ferestrele pop-up BMW",
+    "Immersive fullscreen": "Ecran complet fără margini",
+    "Standard view": "Vizualizare standard",
+    "OEM display": "Afișare de origine"
   }
 }

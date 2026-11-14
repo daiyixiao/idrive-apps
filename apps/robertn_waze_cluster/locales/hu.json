@@ -6,10 +6,6 @@
     "hu_HU"
   ],
   "words": {
-    "Patch": "Javítás alkalmazása",
-    "Remove patch": "Javítás eltávolítása",
-    "Zoom out": "Kicsinyítés",
-    "Zoom in": "Nagyítás",
     "General": "Általános",
     "Logs": "Naplók",
     "Restart head unit": "Fejegység újraindítása",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "A hang akadozhat. Az iPhone-on kapcsolja ki, majd be a Wi-Fi-t.",
     "Own settings for this driver": "Saját beállítások ennek a vezetőnek",
     "Full view": "Teljes nézet",
-    "Cluster map": "Műszerfal térkép",
     "Original": "Eredeti",
     "Full panel": "Teljes panel",
-    "Reset full view": "Teljes nézet visszaállítása",
     "Mode: {0}": "Mód: {0}",
     "Car: {0}": "Autó: {0}",
     "Car: {0} ({1}){2}": "Autó: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "tesztelés alatt",
     "blocked": "letiltva",
     "unknown": "ismeretlen",
-    "Keep HUD map over BMW's pop-ups": "Térkép megtartása a HUD-on a BMW felugró ablakai felett"
+    "Keep HUD map over BMW's pop-ups": "Térkép megtartása a HUD-on a BMW felugró ablakai felett",
+    "Immersive fullscreen": "Keret nélküli teljes képernyő",
+    "Standard view": "Szokásos nézet",
+    "OEM display": "Gyári kijelzés"
   }
 }

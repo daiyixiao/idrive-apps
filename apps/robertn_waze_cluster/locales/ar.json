@@ -6,10 +6,6 @@
     "ar_AE"
   ],
   "words": {
-    "Patch": "تطبيق التصحيح",
-    "Remove patch": "إزالة التصحيح",
-    "Zoom out": "تصغير",
-    "Zoom in": "تكبير",
     "General": "عام",
     "Logs": "السجلات",
     "Restart head unit": "إعادة تشغيل الوحدة الرئيسية",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "قد ينقطع الصوت. على iPhone، أوقف Wi-Fi ثم شغّله.",
     "Own settings for this driver": "إعدادات خاصة لهذا السائق",
     "Full view": "عرض كامل",
-    "Cluster map": "خريطة لوحة العدادات",
     "Original": "أصلي",
     "Full panel": "اللوحة الكاملة",
-    "Reset full view": "إعادة ضبط العرض الكامل",
     "Mode: {0}": "الوضع: {0}",
     "Car: {0}": "السيارة: {0}",
     "Car: {0} ({1}){2}": "السيارة: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "قيد الاختبار",
     "blocked": "محظور",
     "unknown": "غير معروف",
-    "Keep HUD map over BMW's pop-ups": "إبقاء خريطة HUD فوق النوافذ المنبثقة من BMW"
+    "Keep HUD map over BMW's pop-ups": "إبقاء خريطة HUD فوق النوافذ المنبثقة من BMW",
+    "Immersive fullscreen": "الشاشة الكاملة الغامرة",
+    "Standard view": "العرض القياسي",
+    "OEM display": "شاشة المصنع"
   }
 }

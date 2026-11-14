@@ -6,10 +6,6 @@
     "sl_SI"
   ],
   "words": {
-    "Patch": "Uveljavi popravek",
-    "Remove patch": "Odstrani popravek",
-    "Zoom out": "Pomanjšaj",
-    "Zoom in": "Povečaj",
     "General": "Splošno",
     "Logs": "Dnevniki",
     "Restart head unit": "Znova zaženi enoto",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Zvok se lahko prekinja. Na iPhonu izklopite in vklopite Wi-Fi.",
     "Own settings for this driver": "Lastne nastavitve za tega voznika",
     "Full view": "Celoten pogled",
-    "Cluster map": "Zemljevid na armaturi",
     "Original": "Izvirno",
     "Full panel": "Celotna plošča",
-    "Reset full view": "Ponastavi celoten pogled",
     "Mode: {0}": "Način: {0}",
     "Car: {0}": "Vozilo: {0}",
     "Car: {0} ({1}){2}": "Vozilo: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "v preizkušanju",
     "blocked": "blokirano",
     "unknown": "neznano",
-    "Keep HUD map over BMW's pop-ups": "Ohrani zemljevid na HUD nad pojavnimi okni BMW"
+    "Keep HUD map over BMW's pop-ups": "Ohrani zemljevid na HUD nad pojavnimi okni BMW",
+    "Immersive fullscreen": "Celozaslonski brez robov",
+    "Standard view": "Standardni prikaz",
+    "OEM display": "Tovarniški prikaz"
   }
 }

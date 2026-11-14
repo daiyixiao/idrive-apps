@@ -6,10 +6,6 @@
     "tr_TR"
   ],
   "words": {
-    "Patch": "Yamala",
-    "Remove patch": "Yamayı kaldır",
-    "Zoom out": "Uzaklaştır",
-    "Zoom in": "Yakınlaştır",
     "General": "Genel",
     "Logs": "Günlükler",
     "Restart head unit": "Ana üniteyi yeniden başlat",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Ses kesilebilir. iPhone'unuzda Wi-Fi'yi kapatıp açın.",
     "Own settings for this driver": "Bu sürücüye özel ayarlar",
     "Full view": "Tam görünüm",
-    "Cluster map": "Gösterge paneli haritası",
     "Original": "Özgün",
     "Full panel": "Tam panel",
-    "Reset full view": "Tam görünümü sıfırla",
     "Mode: {0}": "Mod: {0}",
     "Car: {0}": "Araç: {0}",
     "Car: {0} ({1}){2}": "Araç: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "test aşamasında",
     "blocked": "engellendi",
     "unknown": "bilinmiyor",
-    "Keep HUD map over BMW's pop-ups": "HUD haritasını BMW açılır pencerelerinin üstünde tut"
+    "Keep HUD map over BMW's pop-ups": "HUD haritasını BMW açılır pencerelerinin üstünde tut",
+    "Immersive fullscreen": "Kenarsız tam ekran",
+    "Standard view": "Standart görünüm",
+    "OEM display": "Fabrika görünümü"
   }
 }

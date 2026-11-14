@@ -6,10 +6,6 @@
     "it_IT"
   ],
   "words": {
-    "Patch": "Applica patch",
-    "Remove patch": "Rimuovi patch",
-    "Zoom out": "Riduci zoom",
-    "Zoom in": "Aumenta zoom",
     "General": "Generale",
     "Logs": "Log",
     "Restart head unit": "Riavvia sistema",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "L'audio potrebbe interrompersi. Sull'iPhone, disattiva e riattiva il Wi-Fi.",
     "Own settings for this driver": "Impostazioni proprie per questo conducente",
     "Full view": "Vista completa",
-    "Cluster map": "Mappa del quadro strumenti",
     "Original": "Originale",
     "Full panel": "Pannello completo",
-    "Reset full view": "Ripristina vista completa",
     "Mode: {0}": "Modalità: {0}",
     "Car: {0}": "Auto: {0}",
     "Car: {0} ({1}){2}": "Auto: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "in prova",
     "blocked": "bloccata",
     "unknown": "sconosciuta",
-    "Keep HUD map over BMW's pop-ups": "Mantieni la mappa sull'HUD sopra i pop-up BMW"
+    "Keep HUD map over BMW's pop-ups": "Mantieni la mappa sull'HUD sopra i pop-up BMW",
+    "Immersive fullscreen": "Schermo intero senza bordi",
+    "Standard view": "Vista standard",
+    "OEM display": "Visualizzazione di serie"
   }
 }

@@ -6,10 +6,6 @@
     "pl_PL"
   ],
   "words": {
-    "Patch": "Zastosuj poprawkę",
-    "Remove patch": "Usuń poprawkę",
-    "Zoom out": "Oddal",
-    "Zoom in": "Przybliż",
     "General": "Ogólne",
     "Logs": "Logi",
     "Restart head unit": "Uruchom ponownie jednostkę główną",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Dźwięk może się przerywać. Na iPhonie wyłącz i włącz Wi-Fi.",
     "Own settings for this driver": "Własne ustawienia dla tego kierowcy",
     "Full view": "Widok pełny",
-    "Cluster map": "Mapa na zegarach",
     "Original": "Oryginalny",
     "Full panel": "Pełny panel",
-    "Reset full view": "Przywróć widok pełny",
     "Mode: {0}": "Tryb: {0}",
     "Car: {0}": "Samochód: {0}",
     "Car: {0} ({1}){2}": "Samochód: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "w testach",
     "blocked": "zablokowany",
     "unknown": "nieznany",
-    "Keep HUD map over BMW's pop-ups": "Zachowaj mapę na HUD nad wyskakującymi oknami BMW"
+    "Keep HUD map over BMW's pop-ups": "Zachowaj mapę na HUD nad wyskakującymi oknami BMW",
+    "Immersive fullscreen": "Pełny ekran bez ramki",
+    "Standard view": "Widok standardowy",
+    "OEM display": "Wyświetlanie fabryczne"
   }
 }

@@ -8,10 +8,6 @@
     "zh_yue_Hant_CN"
   ],
   "words": {
-    "Patch": "套用修補",
-    "Remove patch": "移除修補",
-    "Zoom out": "縮小",
-    "Zoom in": "放大",
     "General": "一般",
     "Logs": "記錄檔",
     "Restart head unit": "重新啟動主機",
@@ -97,10 +93,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "音訊可能中斷。請在 iPhone 上關閉再開啟 Wi-Fi。",
     "Own settings for this driver": "此駕駛的專屬設定",
     "Full view": "全螢幕視圖",
-    "Cluster map": "儀錶板地圖",
     "Original": "原廠",
     "Full panel": "全螢幕面板",
-    "Reset full view": "恢復全螢幕預設",
     "Mode: {0}": "模式：{0}",
     "Car: {0}": "車型：{0}",
     "Car: {0} ({1}){2}": "車型：{0}（{1}）{2}",
@@ -110,6 +104,9 @@
     "testing": "實車測試中",
     "blocked": "已封鎖",
     "unknown": "未知",
-    "Keep HUD map over BMW's pop-ups": "HUD 地圖保持在 BMW 彈出視窗之上"
+    "Keep HUD map over BMW's pop-ups": "HUD 地圖保持在 BMW 彈出視窗之上",
+    "Immersive fullscreen": "全螢幕地圖",
+    "Standard view": "標準檢視",
+    "OEM display": "原廠顯示"
   }
 }

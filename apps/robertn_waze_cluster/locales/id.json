@@ -6,10 +6,6 @@
     "id_ID"
   ],
   "words": {
-    "Patch": "Terapkan patch",
-    "Remove patch": "Hapus patch",
-    "Zoom out": "Perkecil",
-    "Zoom in": "Perbesar",
     "General": "Umum",
     "Logs": "Log",
     "Restart head unit": "Mulai ulang head unit",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Audio mungkin terputus. Di iPhone Anda, matikan lalu nyalakan Wi-Fi.",
     "Own settings for this driver": "Pengaturan sendiri untuk pengemudi ini",
     "Full view": "Tampilan penuh",
-    "Cluster map": "Peta klaster",
     "Original": "Asli",
     "Full panel": "Panel penuh",
-    "Reset full view": "Atur ulang tampilan penuh",
     "Mode: {0}": "Mode: {0}",
     "Car: {0}": "Mobil: {0}",
     "Car: {0} ({1}){2}": "Mobil: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "dalam pengujian",
     "blocked": "diblokir",
     "unknown": "tidak diketahui",
-    "Keep HUD map over BMW's pop-ups": "Pertahankan peta di HUD di atas pop-up BMW"
+    "Keep HUD map over BMW's pop-ups": "Pertahankan peta di HUD di atas pop-up BMW",
+    "Immersive fullscreen": "Layar penuh tanpa tepi",
+    "Standard view": "Tampilan standar",
+    "OEM display": "Tampilan pabrikan"
   }
 }

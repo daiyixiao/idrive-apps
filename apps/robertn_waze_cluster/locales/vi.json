@@ -6,10 +6,6 @@
     "vi_VN"
   ],
   "words": {
-    "Patch": "Áp dụng bản vá",
-    "Remove patch": "Gỡ bản vá",
-    "Zoom out": "Thu nhỏ",
-    "Zoom in": "Phóng to",
     "General": "Chung",
     "Logs": "Nhật ký",
     "Restart head unit": "Khởi động lại hệ thống",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Âm thanh có thể bị ngắt. Trên iPhone, hãy tắt rồi bật lại Wi-Fi.",
     "Own settings for this driver": "Cài đặt riêng cho người lái này",
     "Full view": "Chế độ toàn màn hình",
-    "Cluster map": "Bản đồ trên bảng đồng hồ",
     "Original": "Nguyên bản",
     "Full panel": "Toàn bảng",
-    "Reset full view": "Đặt lại toàn màn hình",
     "Mode: {0}": "Chế độ: {0}",
     "Car: {0}": "Xe: {0}",
     "Car: {0} ({1}){2}": "Xe: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "đang thử nghiệm",
     "blocked": "bị chặn",
     "unknown": "không rõ",
-    "Keep HUD map over BMW's pop-ups": "Giữ bản đồ trên HUD phía trên cửa sổ bật lên của BMW"
+    "Keep HUD map over BMW's pop-ups": "Giữ bản đồ trên HUD phía trên cửa sổ bật lên của BMW",
+    "Immersive fullscreen": "Toàn màn hình không viền",
+    "Standard view": "Xem chuẩn",
+    "OEM display": "Hiển thị gốc"
   }
 }

@@ -8,10 +8,6 @@
     "nl_BE"
   ],
   "words": {
-    "Patch": "Patchen",
-    "Remove patch": "Patch verwijderen",
-    "Zoom out": "Uitzoomen",
-    "Zoom in": "Inzoomen",
     "General": "Algemeen",
     "Logs": "Logs",
     "Restart head unit": "Headunit herstarten",
@@ -97,10 +93,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Het geluid kan wegvallen. Zet Wi-Fi op je iPhone uit en weer aan.",
     "Own settings for this driver": "Eigen instellingen voor deze bestuurder",
     "Full view": "Volledig beeld",
-    "Cluster map": "Kaart op instrumentenpaneel",
     "Original": "Origineel",
     "Full panel": "Volledig paneel",
-    "Reset full view": "Volledig beeld herstellen",
     "Mode: {0}": "Modus: {0}",
     "Car: {0}": "Auto: {0}",
     "Car: {0} ({1}){2}": "Auto: {0} ({1}){2}",
@@ -110,6 +104,9 @@
     "testing": "in test",
     "blocked": "geblokkeerd",
     "unknown": "onbekend",
-    "Keep HUD map over BMW's pop-ups": "Kaart in HUD boven BMW-pop-ups houden"
+    "Keep HUD map over BMW's pop-ups": "Kaart in HUD boven BMW-pop-ups houden",
+    "Immersive fullscreen": "Volledig scherm zonder rand",
+    "Standard view": "Standaardweergave",
+    "OEM display": "Fabrieksweergave"
   }
 }

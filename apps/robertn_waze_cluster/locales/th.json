@@ -6,10 +6,6 @@
     "th_TH"
   ],
   "words": {
-    "Patch": "ใช้แพตช์",
-    "Remove patch": "ลบแพตช์",
-    "Zoom out": "ซูมออก",
-    "Zoom in": "ซูมเข้า",
     "General": "ทั่วไป",
     "Logs": "ล็อก",
     "Restart head unit": "รีสตาร์ทเฮดยูนิต",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "เสียงอาจขาดหาย ให้ปิดแล้วเปิด Wi-Fi บน iPhone",
     "Own settings for this driver": "การตั้งค่าเฉพาะสำหรับผู้ขับขี่คนนี้",
     "Full view": "มุมมองเต็ม",
-    "Cluster map": "แผนที่บนหน้าปัด",
     "Original": "แบบเดิม",
     "Full panel": "แผงเต็ม",
-    "Reset full view": "รีเซ็ตมุมมองเต็ม",
     "Mode: {0}": "โหมด: {0}",
     "Car: {0}": "รถ: {0}",
     "Car: {0} ({1}){2}": "รถ: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "อยู่ระหว่างทดสอบ",
     "blocked": "ถูกบล็อก",
     "unknown": "ไม่ทราบ",
-    "Keep HUD map over BMW's pop-ups": "คงแผนที่บน HUD ไว้เหนือป๊อปอัปของ BMW"
+    "Keep HUD map over BMW's pop-ups": "คงแผนที่บน HUD ไว้เหนือป๊อปอัปของ BMW",
+    "Immersive fullscreen": "เต็มหน้าจอขอบกลม",
+    "Standard view": "ภาพมาตรฐาน",
+    "OEM display": "ภาพจากโรงงาน"
   }
 }

@@ -6,10 +6,6 @@
     "el_GR"
   ],
   "words": {
-    "Patch": "Εφαρμογή διόρθωσης",
-    "Remove patch": "Κατάργηση διόρθωσης",
-    "Zoom out": "Σμίκρυνση",
-    "Zoom in": "Μεγέθυνση",
     "General": "Γενικά",
     "Logs": "Αρχεία καταγραφής",
     "Restart head unit": "Επανεκκίνηση μονάδας",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Ο ήχος μπορεί να διακόπτεται. Στο iPhone, απενεργοποιήστε και ενεργοποιήστε ξανά το Wi-Fi.",
     "Own settings for this driver": "Δικές ρυθμίσεις για αυτόν τον οδηγό",
     "Full view": "Πλήρης προβολή",
-    "Cluster map": "Χάρτης πίνακα οργάνων",
     "Original": "Αρχικό",
     "Full panel": "Πλήρης οθόνη",
-    "Reset full view": "Επαναφορά πλήρους προβολής",
     "Mode: {0}": "Λειτουργία: {0}",
     "Car: {0}": "Όχημα: {0}",
     "Car: {0} ({1}){2}": "Όχημα: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "υπό δοκιμή",
     "blocked": "αποκλεισμένο",
     "unknown": "άγνωστο",
-    "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW"
+    "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW",
+    "Immersive fullscreen": "Πλήρης οθόνη χωρίς πλαίσια",
+    "Standard view": "Τυπική προβολή",
+    "OEM display": "Προβολή κατασκευαστή"
   }
 }

@@ -289,15 +289,12 @@ async function main() {
     const main = xmlIds('1').map(([id]) => [id, components[id].type, components[id].name, shipped(components[id])]);
     assert.deepStrictEqual(main.map(([id, type, name, text]) => (type === 'title' ? name : `${name} ${text}`)), [
         'wocTitle',
-        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', 'wocMap Cluster map: Off', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
+        'wocHeadGeneral General', 'wocShowOn Show on: Cluster', 'wocProfile Own settings for this driver', "wocGuide Hide BMW's turn box", 'wocLogs Logs',
         'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
         'wocHeadFullview Full view',
         'wocModeImmersive Immersive fullscreen', 'wocModeStandard Standard view', 'wocModeOem OEM display',
-        'wocFullviewMode Cluster map: Off', 'wocFullviewStatus Position: \u2014',
-        'wocFullviewCar Car: \u2014', 'wocFullviewLeft Move left',
-        'wocFullviewRight Move right', 'wocFullviewUp Move up', 'wocFullviewDown Move down', 'wocFullviewCentre Centre',
-        'wocFullviewReset Reset full view',
+        'wocFullviewCar Car: \u2014',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocWifi ', 'wocWifiHint ',
                 'wocRestart Restart head unit', 'wocRestartStatus '],
         'the main page: four sections, in order');
@@ -320,8 +317,6 @@ async function main() {
     assert.deepStrictEqual([widgets.wocShowOn, widgets.wocHudSize], ['LT_DropDownMenu_1Row_2Col3070', 'LT_Slider_LeftJustified_Fill_Steps'],
         'where the map shows: a drop-down of four; the HUD\'s size: a slider');
     assert.deepStrictEqual(components['62'].rows.map((r) => r.ItemText.value), ['Cluster', 'HUD (experimental)', 'Cluster and HUD (experimental)', 'Off']);
-    assert.deepStrictEqual(components['41'].rows.map((r) => r.ItemText.value), ['Off', 'Original', 'Full panel'],
-        'the full view offers three: the map as it is, the stock box, the panel at the car\'s measured size');
     assert.deepStrictEqual(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => components['52'].rows[0][k].value), [0, HUD_SIZE_STEPS, HUD_SIZE_STEPS],
         'the slider: one step for each 5 %');
     /* every info row reads "Name: Value" */
@@ -329,8 +324,8 @@ async function main() {
         !/^wocHead|^(wocRestartStatus|wocWifi|wocWifiHint)$/.test(name))
         .every(([, , , text]) => /^[A-Z][A-Za-z ]+: [A-Z\u2014]/.test(text)), 'info rows as Name: Value');
     const hidden = Object.values(components).filter((d) => d.properties.Visible.value !== 1).map((d) => d.name);
-    assert.deepStrictEqual(hidden, ['wocWifi', 'wocWifiHint', 'wocRestart', 'wocRestartStatus', 'wocFullviewMode'],
-        'every row ships shown but CarPlay Wi-Fi, its line, the restart\'s two and the superseded mode drop-down');
+    assert.deepStrictEqual(hidden, ['wocWifi', 'wocWifiHint', 'wocRestart', 'wocRestartStatus'],
+        'every row ships shown but CarPlay Wi-Fi, its line and the restart\'s two');
     assert(/<component id="34" type="button" widget="LT_Button_1Row">\s*<property id="2" value="0"\/>/.test(XML), 'application.xml: the restart, hidden');
     ['29', '30'].forEach((id) => assert(new RegExp(`<component id="${id}" type="label" widget="LT_Label_1Row">\\s*<property id="2" value="0"\\/>\\s*` +
         '<property id="3" value="0"\\/>').test(XML), `application.xml: ${components[id].name}, hidden and unfocusable`));
@@ -365,11 +360,10 @@ async function main() {
         runSource();
         OnlineApp.instance._profiles._pollMs = 20;
         const status = byName.wocStatus;
-        await until('page shows the map', () => byName.wocMap.text === `Cluster map: Showing ${RENDER_PAGE} — ${RENDER_FPS}` && status.text === 'Status: Patched');
+        await until('page shows the map', () => status.text === 'Status: Patched');
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
         assert.deepStrictEqual(bound, ['wocCapture',
-            'wocFullviewCentre', 'wocFullviewDown', 'wocFullviewLeft', 'wocFullviewReset', 'wocFullviewRight', 'wocFullviewUp',
             'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp',
             'wocLogs', 'wocLogsSave', 'wocModeImmersive', 'wocModeOem', 'wocModeStandard', 'wocProfile', 'wocRestart'],
             'bound buttons and checkbox');
@@ -428,7 +422,7 @@ async function main() {
         assert.deepStrictEqual(render.received, [], 'nothing sent');
         showOn.pick(1);
         await until('the HUD alone', () => render.hud === 1 && render.cluster === 0 && showOn.shown() === 'Show on: HUD (experimental)' &&
-            byName.wocHud.text === 'HUD map: Showing' && byName.wocMap.text === 'Cluster map: Off' && byName.wocGuide.enabled === false);
+            byName.wocHud.text === 'HUD map: Showing' && byName.wocGuide.enabled === false);
         await until('the size and position enabled', () => hudRows().every((e) => e === true));
         assert.deepStrictEqual(render.received, [{ cmd: 'hud', on: '1' }, { cmd: 'cluster', on: '0' }], 'the HUD on, then the cluster off');
         await until('saved', () => patch.count('hud') === 1 && patch.count('cluster') === 1);
@@ -484,7 +478,7 @@ async function main() {
         render.received.length = 0;
         /* Off: the map on neither, both rows Off, the HUD's rows and the turn box greyed, saved; both again, Off from
          * both, Cluster again */
-        const offShown = () => showOn.shown() === 'Show on: Off' && byName.wocMap.text === 'Cluster map: Off' &&
+        const offShown = () => showOn.shown() === 'Show on: Off' &&
             byName.wocHud.text === 'HUD map: Off' && byName.wocGuide.enabled === false && hudRows().every((e) => e === false) &&
             byName.wocHudCentre.enabled === false && showOn.enabled === true;
         const saves = () => patch.received.filter((m) => /^(cluster|hud)$/.test(m.cmd)).length;
@@ -514,7 +508,7 @@ async function main() {
         await sleep(450);
         showOn.pick(0);
         await until('the cluster from off', () => render.cluster === 1 && render.hud === 0 && showOn.shown() === 'Show on: Cluster' &&
-            byName.wocGuide.enabled === true && /^Cluster map: Showing/.test(byName.wocMap.text));
+            byName.wocGuide.enabled === true);
         render.received.length = 0;
         /* the render on neither (its own configuration): Off shown, a choice to make */
         render.cluster = 0;
@@ -579,14 +573,14 @@ async function main() {
         render.stream(false);
         patch.announce('patched', 'high', null);
         byName.ST_OnlineApps_WazeCluster.emit('visible', { visible: true });
-        await until('page reads the current state', () => status.text === 'Status: Patched' && byName.wocMap.text === 'Cluster map: Waiting for the phone');
+        await until('page reads the current state', () => status.text === 'Status: Patched');
         console.log('ok   a page opened again reads the render\'s current state');
 
         /* The patch the install wrote, from the daemon: its line, Patch
          * greyed, Remove patch and the restart offered. */
         patch.pending = 'apply';
         patch.announce('unknown', 'high', 'patch written; takes effect at the next head-unit start', 'deferred');
-        await until('pending on screen', () => status.text === 'Status: Patched after restart' && byName.wocMap.text === 'Cluster map: Waiting for the phone' &&
+        await until('pending on screen', () => status.text === 'Status: Patched after restart' &&
             byName.wocRestart.visible === true && byName.wocRestart.enabled === true);
         console.log('ok   a pending patch from the daemon: its line and the restart offered');
 
@@ -648,13 +642,13 @@ async function main() {
          * in place. */
         assert.deepStrictEqual([...shownOrHidden].sort(), ['wocRestart', 'wocRestartStatus', 'wocWifi', 'wocWifiHint'],
             'only CarPlay Wi-Fi, its line and the restart\'s rows are shown and hidden');
-        Object.values(components).filter((d) => !/^(wocRestart|wocWifi|wocFullviewMode)/.test(d.name) && d.type !== 'title')
+        Object.values(components).filter((d) => !/^(wocRestart|wocWifi)/.test(d.name) && d.type !== 'title')
             .forEach((d) => assert.strictEqual(byName[d.name].visible, true, `${d.name} stays on the page`));
         ['wocGuide', 'wocShowOn', 'wocProfile', 'wocHudSize',
             'wocHudLeft', 'wocHudCentre', 'wocHudKeep']
             .forEach((n) => assert.deepStrictEqual([...byName[n].enabledSeen].sort(), [false, true], `${n} greyed and enabled in place`));
         const valueRow = /^[A-Z][A-Za-z ]+: [A-Z0-9\u2014]/;
-        ['wocStatus', 'wocMap', 'wocHud', 'wocHudSize', 'wocHudPos', 'wocRestartStatus']
+        ['wocStatus', 'wocHud', 'wocHudSize', 'wocHudPos', 'wocRestartStatus']
             .forEach((n) => assert(valueRow.test(byName[n].text), `${n}: "${byName[n].text}" as Name: Value`));
         console.log('ok   no row came or went but CarPlay Wi-Fi, its line and the restart\'s; the buttons were greyed and enabled in place; ' +
             'info rows as Name: Value');
@@ -748,19 +742,19 @@ async function main() {
         de.words = { General: 'Allgemein', 'Save logs': 'Logs speichern',
             'Status: {0}': 'Zustand: {0}', 'Saved logs: {0}': 'Gespeicherte Logs: {0}', "Hide BMW's turn box": 'BMW-Abbiegebox ausblenden',
             'HUD map: {0}': 'Karte im HUD: {0}', 'Show on': 'Anzeigen auf', 'HUD (experimental)': 'HUD (experimentell)', 'Move left': 'Nach links' };
-        const before = ['wocStatus', 'wocMap', 'wocLogsStatus', 'wocHud'].map((n) => byName[n].text);
+        const before = ['wocStatus', 'wocLogsStatus', 'wocHud', 'wocHudPos'].map((n) => byName[n].text);
         displayLanguage('DEUTSCH');
         await until('German', () => byName.wocHeadGeneral.text === 'Allgemein' && byName.wocLogsSave.text === 'Logs speichern' &&
             byName.wocGuide.text === 'BMW-Abbiegebox ausblenden' && byName.wocStatus.text === before[0].replace(/^Status:/, 'Zustand:') &&
             byName.wocLogsStatus.text.startsWith('Gespeicherte Logs: ') &&
-            byName.wocHud.text === before[3].replace(/^HUD map:/, 'Karte im HUD:') && byName.wocShowOn.cells.HeaderText === 'Anzeigen auf' &&
+            byName.wocHud.text === before[2].replace(/^HUD map:/, 'Karte im HUD:') && byName.wocShowOn.cells.HeaderText === 'Anzeigen auf' &&
             byName.wocShowOn.cells['1:ItemText'] === 'HUD (experimentell)' && byName.wocShowOn.cells['0:ItemText'] === 'Cluster' &&
             byName.wocHudLeft.text === 'Nach links');
-        assert.strictEqual(byName.wocMap.text, before[1], 'a word German lacks: its English');
+        assert.strictEqual(byName.wocHudPos.text, before[3], 'a word German lacks: its English');
         displayLanguage('ENGLISCH__US');
         await until('English again', () => byName.wocHeadGeneral.text === 'General' &&
             byName.wocLogsSave.text === 'Save logs' && byName.wocGuide.text === "Hide BMW's turn box" && byName.wocStatus.text === before[0] &&
-            byName.wocHud.text === before[3] && byName.wocHudLeft.text === 'Move left');
+            byName.wocHud.text === before[2] && byName.wocHudLeft.text === 'Move left');
         de.words = deWords;
         console.log('ok   a display language change writes every row again in its words, English for a word it lacks');
         await lserver.close();

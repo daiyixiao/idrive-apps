@@ -59,7 +59,7 @@ const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
 const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 const i18n = require('./i18n.js');
-const { WazeClusterControl, ZOOM_STEP, SHOWN_ON, FULLVIEW_MODES, FULLVIEW_MODE_WORDS } = require('./waze_cluster_control.js');
+const { WazeClusterControl, ZOOM_STEP, SHOWN_ON } = require('./waze_cluster_control.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { qrPng } = require('./qr.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
@@ -69,7 +69,6 @@ const logger = logging.getSDKLogger();
 
 const STATE_NAME = 'ST_OnlineApps_WazeCluster';
 const STATUS_NAME = 'wocStatus';
-const MAP_NAME = 'wocMap';
 const RESTART_NAME = 'wocRestart';
 const RESTART_STATUS_NAME = 'wocRestartStatus';
 const WIFI_NAME = 'wocWifi';
@@ -86,12 +85,7 @@ const HUD_POS_NAME = 'wocHudPos';
 const HUD_MOVE_NAMES = { left: 'wocHudLeft', right: 'wocHudRight', up: 'wocHudUp', down: 'wocHudDown' };
 const HUD_CENTRE_NAME = 'wocHudCentre';
 const HEAD_FULLVIEW_NAME = 'wocHeadFullview';
-const FULLVIEW_MODE_NAME = 'wocFullviewMode';
-const FULLVIEW_STATUS_NAME = 'wocFullviewStatus';
 const FULLVIEW_CAR_NAME = 'wocFullviewCar';
-const FULLVIEW_MOVE_NAMES = { left: 'wocFullviewLeft', right: 'wocFullviewRight', up: 'wocFullviewUp', down: 'wocFullviewDown' };
-const FULLVIEW_CENTRE_NAME = 'wocFullviewCentre';
-const FULLVIEW_RESET_NAME = 'wocFullviewReset';
 /* The mode picker: three explicit choices instead of a drop-down. The
  * engine's three modes are immersive / standard / oem; no preview picture.
  */
@@ -226,11 +220,10 @@ class WazeClusterApp extends OnlineApp {
         if (!this._state || !this._logsState) {
             return Promise.reject(new Error(`uiDescription has no ${STATE_NAME} or ${LOGS_STATE}`));
         }
-        const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, WIFI_NAME, WIFI_HINT_NAME, RESTART_NAME, GUIDE_NAME,
+        const names = [STATUS_NAME, RESTART_STATUS_NAME, WIFI_NAME, WIFI_HINT_NAME, RESTART_NAME, GUIDE_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME,
-            HEAD_FULLVIEW_NAME, FULLVIEW_MODE_NAME, FULLVIEW_STATUS_NAME, FULLVIEW_CAR_NAME, FULLVIEW_CENTRE_NAME,
-            FULLVIEW_RESET_NAME]
-            .concat(Object.values(HUD_MOVE_NAMES), Object.values(FULLVIEW_MOVE_NAMES),
+            HEAD_FULLVIEW_NAME, FULLVIEW_CAR_NAME]
+            .concat(Object.values(HUD_MOVE_NAMES),
                 Object.values(MODE_BUTTONS),
                 [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
@@ -278,14 +271,6 @@ class WazeClusterApp extends OnlineApp {
         });
         Object.keys(HUD_MOVE_NAMES).forEach((dir) => this._bind(HUD_MOVE_NAMES[dir], () => this._control.moveHud(dir)));
         this._bind(HUD_CENTRE_NAME, () => this._control.centreHud());
-        /* The full view: the HMI moves the drop-down's choice itself; the
-         * control's state, as asked and then as the render says, decides
-         * what it shows, as for Show on. */
-        this._components[FULLVIEW_MODE_NAME].on('action', (ev) => this._press(FULLVIEW_MODE_NAME, () => {
-            delete this._written[`cell:${FULLVIEW_MODE_NAME}:SelectedItem`];
-            this._control.setFullviewMode(FULLVIEW_MODES[ev && ev.row]);
-            this._render();
-        }));
         /* One button per mode, as in the reference settings app. The preview
          * follows the engine's own mode (not the press), so a rejected change
          * never leaves the picture showing the wrong layout. */
@@ -298,9 +283,6 @@ class WazeClusterApp extends OnlineApp {
                 return Promise.resolve();
             });
         });
-        Object.keys(FULLVIEW_MOVE_NAMES).forEach((dir) => this._bind(FULLVIEW_MOVE_NAMES[dir], () => this._control.moveFullview(dir)));
-        this._bind(FULLVIEW_CENTRE_NAME, () => this._control.centreFullview());
-        this._bind(FULLVIEW_RESET_NAME, () => this._control.resetFullview());
         this._bind(CAPTURE_NAME, () => this._control.capture());
         this._bind(LOGS_NAME, () => Promise.resolve(rhmi.openState(LOGS_STATE))
             .catch((err) => logger.warn(`openState ${LOGS_STATE} failed: ${err && err.message}`)));
@@ -566,7 +548,6 @@ class WazeClusterApp extends OnlineApp {
             [HUD_MOVE_NAMES.down, t('Move down')], [HUD_CENTRE_NAME, t('Centre')],
             [RESTART_NAME, t('Restart head unit')]].forEach(([name, text]) => this._write(name, text));
         this._write(STATUS_NAME, c.statusText());
-        this._write(MAP_NAME, c.mapText());
         this._write(CAPTURE_NAME, c.captureButtonText());
         this._write(CAPTURE_STATUS, c.captureText());
         [[CAPTURE_NAME, c.canCapture()], [RESTART_NAME, c.canRestart()]]
@@ -612,41 +593,17 @@ class WazeClusterApp extends OnlineApp {
         this._write(HUD_POS_NAME, c.hudPositionText());
         Object.values(HUD_MOVE_NAMES).forEach((n) => this._setEnabled(n, adjust));
         this._setEnabled(HUD_CENTRE_NAME, c.canCentreHud());
-        /* the full view: the mode, its place, and the engine's word on the
-         * car; the buttons greyed until the render reports a mode */
-        const full = c.canChangeFullview();
-        this._write(HEAD_FULLVIEW_NAME, t('Cluster map'));
-        /* ParkReel-style picker: one picture of the chosen layout and three
-         * explicit buttons. The old drop-down stays driven but hidden, so
-         * nothing in the control layer has to know the page changed. */
-        /* The drop-down ships hidden (uiDescription Visible = 0). It cannot
-         * be hidden from here: the SDK's DropDown has no setVisible, only
-         * setProperty, and calling one would throw and abort the whole
-         * _render(). Static visibility is the safe way to retire it. */
+        /* the full view: three explicit mode buttons and the engine's word
+         * on the car; the buttons greyed until the render reports a mode */
+        this._write(HEAD_FULLVIEW_NAME, t('Full view'));
         Object.keys(MODE_BUTTONS).forEach((mode) => {
             const name = MODE_BUTTONS[mode];
             this._write(name, t(MODE_WORDS[mode]));
             this._setEnabled(name, c.canChooseFullviewMode() && mode !== c.fullviewMode());
         });
-        this._writeCell(FULLVIEW_MODE_NAME, 'HeaderText', t('Cluster map'), 'Text');
-        FULLVIEW_MODES.forEach((m, row) =>
-            this._writeCell(FULLVIEW_MODE_NAME, 'ItemText', t(FULLVIEW_MODE_WORDS[m]), 'Text', row));
-        const fvMode = c.fullviewMode();
-        const fvRow = fvMode === null ? -1 : FULLVIEW_MODES.indexOf(fvMode);
-        this._writeCell(FULLVIEW_MODE_NAME, 'SelectedItem', Math.max(fvRow, 0), 'UInt');
-        this._setEnabled(FULLVIEW_MODE_NAME, c.canChooseFullviewMode());
-        /* The panel keeps the car's measured size: only its place is adjustable. */
-        this._write(FULLVIEW_STATUS_NAME, c.fullviewPositionText());
         /* the app's own version, next to the car the engine resolved */
         const version = this._packageJson && this._packageJson.version;
         this._write(FULLVIEW_CAR_NAME, version ? `${c.fullviewStatusText()} \u00b7 v${version}` : c.fullviewStatusText());
-        [[FULLVIEW_MOVE_NAMES.left, t('Move left')], [FULLVIEW_MOVE_NAMES.right, t('Move right')],
-            [FULLVIEW_MOVE_NAMES.up, t('Move up')], [FULLVIEW_MOVE_NAMES.down, t('Move down')],
-            [FULLVIEW_CENTRE_NAME, t('Centre')], [FULLVIEW_RESET_NAME, t('Reset full view')]]
-            .forEach(([name, text]) => this._write(name, text));
-        Object.values(FULLVIEW_MOVE_NAMES).forEach((n) => this._setEnabled(n, full));
-        this._setEnabled(FULLVIEW_CENTRE_NAME, c.canCentreFullview());
-        this._setEnabled(FULLVIEW_RESET_NAME, c.canResetFullview());
     }
 
     _renderLogs() {

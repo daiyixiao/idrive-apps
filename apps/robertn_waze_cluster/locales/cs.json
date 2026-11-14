@@ -6,10 +6,6 @@
     "cs_CZ"
   ],
   "words": {
-    "Patch": "Použít opravu",
-    "Remove patch": "Odebrat opravu",
-    "Zoom out": "Oddálit",
-    "Zoom in": "Přiblížit",
     "General": "Obecné",
     "Logs": "Protokoly",
     "Restart head unit": "Restartovat hlavní jednotku",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Zvuk se může přerušovat. Na iPhonu vypněte a zapněte Wi-Fi.",
     "Own settings for this driver": "Vlastní nastavení pro tohoto řidiče",
     "Full view": "Celé zobrazení",
-    "Cluster map": "Mapa na přístrojovém panelu",
     "Original": "Původní",
     "Full panel": "Celý panel",
-    "Reset full view": "Obnovit výchozí zobrazení",
     "Mode: {0}": "Režim: {0}",
     "Car: {0}": "Vozidlo: {0}",
     "Car: {0} ({1}){2}": "Vozidlo: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "v testování",
     "blocked": "blokováno",
     "unknown": "neznámé",
-    "Keep HUD map over BMW's pop-ups": "Ponechat mapu na HUD přes vyskakovací okna BMW"
+    "Keep HUD map over BMW's pop-ups": "Ponechat mapu na HUD přes vyskakovací okna BMW",
+    "Immersive fullscreen": "Celou obrazovkou bez okrajů",
+    "Standard view": "Standardní zobrazení",
+    "OEM display": "Výrobní zobrazení"
   }
 }

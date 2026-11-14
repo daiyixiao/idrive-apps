@@ -6,10 +6,6 @@
     "da_DK"
   ],
   "words": {
-    "Patch": "Anvend patch",
-    "Remove patch": "Fjern patch",
-    "Zoom out": "Zoom ud",
-    "Zoom in": "Zoom ind",
     "General": "Generelt",
     "Logs": "Logfiler",
     "Restart head unit": "Genstart hovedenhed",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Lyden kan falde ud. Slå Wi-Fi fra og til på din iPhone.",
     "Own settings for this driver": "Egne indstillinger for denne fører",
     "Full view": "Fuld visning",
-    "Cluster map": "Kort på instrumentbrættet",
     "Original": "Original",
     "Full panel": "Fuld panel",
-    "Reset full view": "Nulstil fuld visning",
     "Mode: {0}": "Tilstand: {0}",
     "Car: {0}": "Bil: {0}",
     "Car: {0} ({1}){2}": "Bil: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "under test",
     "blocked": "blokeret",
     "unknown": "ukendt",
-    "Keep HUD map over BMW's pop-ups": "Behold kort i HUD over BMW's pop-ups"
+    "Keep HUD map over BMW's pop-ups": "Behold kort i HUD over BMW's pop-ups",
+    "Immersive fullscreen": "Fuldskærm uden kanter",
+    "Standard view": "Standardvisning",
+    "OEM display": "Fabriksvisning"
   }
 }

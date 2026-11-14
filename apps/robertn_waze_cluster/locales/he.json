@@ -6,10 +6,6 @@
     "he_IL"
   ],
   "words": {
-    "Patch": "החלת תיקון",
-    "Remove patch": "הסרת תיקון",
-    "Zoom out": "הקטנה",
-    "Zoom in": "הגדלה",
     "General": "כללי",
     "Logs": "יומנים",
     "Restart head unit": "הפעלה מחדש של המערכת",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "השמע עלול להיקטע. ב-iPhone, כבו את ה-Wi-Fi והפעילו אותו מחדש.",
     "Own settings for this driver": "הגדרות נפרדות לנהג זה",
     "Full view": "תצוגה מלאה",
-    "Cluster map": "מפת לוח המחוונים",
     "Original": "מקורי",
     "Full panel": "פאנל מלא",
-    "Reset full view": "איפוס תצוגה מלאה",
     "Mode: {0}": "מצב: {0}",
     "Car: {0}": "רכב: {0}",
     "Car: {0} ({1}){2}": "רכב: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "בבדיקה",
     "blocked": "חסום",
     "unknown": "לא ידוע",
-    "Keep HUD map over BMW's pop-ups": "השארת המפה ב-HUD מעל החלונות הקופצים של BMW"
+    "Keep HUD map over BMW's pop-ups": "השארת המפה ב-HUD מעל החלונות הקופצים של BMW",
+    "Immersive fullscreen": "מסך מלא ללא גבולות",
+    "Standard view": "תצוגה רגילה",
+    "OEM display": "תצוגת יצרן"
   }
 }

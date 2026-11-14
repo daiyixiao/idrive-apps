@@ -6,10 +6,6 @@
     "ja_JP"
   ],
   "words": {
-    "Patch": "パッチを適用",
-    "Remove patch": "パッチを解除",
-    "Zoom out": "縮小",
-    "Zoom in": "拡大",
     "General": "一般",
     "Logs": "ログ",
     "Restart head unit": "ヘッドユニットを再起動",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "音声が途切れることがあります。iPhoneでWi-Fiをオフにしてからオンにしてください。",
     "Own settings for this driver": "このドライバー専用の設定",
     "Full view": "全画面表示",
-    "Cluster map": "メーターパネルの地図",
     "Original": "標準",
     "Full panel": "全パネル",
-    "Reset full view": "全画面表示をリセット",
     "Mode: {0}": "モード：{0}",
     "Car: {0}": "車種：{0}",
     "Car: {0} ({1}){2}": "車種：{0}（{1}）{2}",
@@ -108,6 +102,9 @@
     "testing": "テスト中",
     "blocked": "ブロック",
     "unknown": "不明",
-    "Keep HUD map over BMW's pop-ups": "HUDの地図をBMWのポップアップより優先"
+    "Keep HUD map over BMW's pop-ups": "HUDの地図をBMWのポップアップより優先",
+    "Immersive fullscreen": "フルスクリーン表示",
+    "Standard view": "標準表示",
+    "OEM display": "純正表示"
   }
 }

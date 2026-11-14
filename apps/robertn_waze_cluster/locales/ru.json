@@ -6,10 +6,6 @@
     "ru_RU"
   ],
   "words": {
-    "Patch": "Применить патч",
-    "Remove patch": "Удалить патч",
-    "Zoom out": "Отдалить",
-    "Zoom in": "Приблизить",
     "General": "Общее",
     "Logs": "Журналы",
     "Restart head unit": "Перезапустить устройство",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Звук может прерываться. На iPhone выключите и снова включите Wi-Fi.",
     "Own settings for this driver": "Свои настройки для этого водителя",
     "Full view": "Полный вид",
-    "Cluster map": "Карта на приборной панели",
     "Original": "Исходный",
     "Full panel": "Полная панель",
-    "Reset full view": "Сбросить полный вид",
     "Mode: {0}": "Режим: {0}",
     "Car: {0}": "Автомобиль: {0}",
     "Car: {0} ({1}){2}": "Автомобиль: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "в испытаниях",
     "blocked": "заблокировано",
     "unknown": "неизвестно",
-    "Keep HUD map over BMW's pop-ups": "Оставлять карту на HUD поверх всплывающих окон BMW"
+    "Keep HUD map over BMW's pop-ups": "Оставлять карту на HUD поверх всплывающих окон BMW",
+    "Immersive fullscreen": "Полный экран без рамок",
+    "Standard view": "Стандартный вид",
+    "OEM display": "Штатный экран"
   }
 }

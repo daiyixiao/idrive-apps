@@ -6,10 +6,6 @@
     "sk_SK"
   ],
   "words": {
-    "Patch": "Použiť opravu",
-    "Remove patch": "Odstrániť opravu",
-    "Zoom out": "Oddialiť",
-    "Zoom in": "Priblížiť",
     "General": "Všeobecné",
     "Logs": "Záznamy",
     "Restart head unit": "Reštartovať jednotku",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Zvuk sa môže prerušovať. Na iPhone vypnite a zapnite Wi-Fi.",
     "Own settings for this driver": "Vlastné nastavenia pre tohto vodiča",
     "Full view": "Celé zobrazenie",
-    "Cluster map": "Mapa na prístrojovom paneli",
     "Original": "Pôvodné",
     "Full panel": "Celý panel",
-    "Reset full view": "Obnoviť celé zobrazenie",
     "Mode: {0}": "Režim: {0}",
     "Car: {0}": "Vozidlo: {0}",
     "Car: {0} ({1}){2}": "Vozidlo: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "v testovaní",
     "blocked": "blokované",
     "unknown": "neznáme",
-    "Keep HUD map over BMW's pop-ups": "Ponechať mapu na HUD nad kontextovými oknami BMW"
+    "Keep HUD map over BMW's pop-ups": "Ponechať mapu na HUD nad kontextovými oknami BMW",
+    "Immersive fullscreen": "Celou obrazovkou bez okrajov",
+    "Standard view": "Štandardné zobrazenie",
+    "OEM display": "Výrobné zobrazenie"
   }
 }

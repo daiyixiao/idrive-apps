@@ -10,10 +10,6 @@ module.exports = [
    "ar_AE"
   ],
   "words": {
-   "Patch": "تطبيق التصحيح",
-   "Remove patch": "إزالة التصحيح",
-   "Zoom out": "تصغير",
-   "Zoom in": "تكبير",
    "General": "عام",
    "Logs": "السجلات",
    "Restart head unit": "إعادة تشغيل الوحدة الرئيسية",
@@ -99,10 +95,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "قد ينقطع الصوت. على iPhone، أوقف Wi-Fi ثم شغّله.",
    "Own settings for this driver": "إعدادات خاصة لهذا السائق",
    "Full view": "عرض كامل",
-   "Cluster map": "خريطة لوحة العدادات",
    "Original": "أصلي",
    "Full panel": "اللوحة الكاملة",
-   "Reset full view": "إعادة ضبط العرض الكامل",
    "Mode: {0}": "الوضع: {0}",
    "Car: {0}": "السيارة: {0}",
    "Car: {0} ({1}){2}": "السيارة: {0} ({1}){2}",
@@ -112,7 +106,10 @@ module.exports = [
    "testing": "قيد الاختبار",
    "blocked": "محظور",
    "unknown": "غير معروف",
-   "Keep HUD map over BMW's pop-ups": "إبقاء خريطة HUD فوق النوافذ المنبثقة من BMW"
+   "Keep HUD map over BMW's pop-ups": "إبقاء خريطة HUD فوق النوافذ المنبثقة من BMW",
+   "Immersive fullscreen": "الشاشة الكاملة الغامرة",
+   "Standard view": "العرض القياسي",
+   "OEM display": "شاشة المصنع"
   }
  },
  {
@@ -124,10 +121,6 @@ module.exports = [
    "cs_CZ"
   ],
   "words": {
-   "Patch": "Použít opravu",
-   "Remove patch": "Odebrat opravu",
-   "Zoom out": "Oddálit",
-   "Zoom in": "Přiblížit",
    "General": "Obecné",
    "Logs": "Protokoly",
    "Restart head unit": "Restartovat hlavní jednotku",
@@ -213,10 +206,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Zvuk se může přerušovat. Na iPhonu vypněte a zapněte Wi-Fi.",
    "Own settings for this driver": "Vlastní nastavení pro tohoto řidiče",
    "Full view": "Celé zobrazení",
-   "Cluster map": "Mapa na přístrojovém panelu",
    "Original": "Původní",
    "Full panel": "Celý panel",
-   "Reset full view": "Obnovit výchozí zobrazení",
    "Mode: {0}": "Režim: {0}",
    "Car: {0}": "Vozidlo: {0}",
    "Car: {0} ({1}){2}": "Vozidlo: {0} ({1}){2}",
@@ -226,7 +217,10 @@ module.exports = [
    "testing": "v testování",
    "blocked": "blokováno",
    "unknown": "neznámé",
-   "Keep HUD map over BMW's pop-ups": "Ponechat mapu na HUD přes vyskakovací okna BMW"
+   "Keep HUD map over BMW's pop-ups": "Ponechat mapu na HUD přes vyskakovací okna BMW",
+   "Immersive fullscreen": "Celou obrazovkou bez okrajů",
+   "Standard view": "Standardní zobrazení",
+   "OEM display": "Výrobní zobrazení"
   }
  },
  {
@@ -238,10 +232,6 @@ module.exports = [
    "da_DK"
   ],
   "words": {
-   "Patch": "Anvend patch",
-   "Remove patch": "Fjern patch",
-   "Zoom out": "Zoom ud",
-   "Zoom in": "Zoom ind",
    "General": "Generelt",
    "Logs": "Logfiler",
    "Restart head unit": "Genstart hovedenhed",
@@ -327,10 +317,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Lyden kan falde ud. Slå Wi-Fi fra og til på din iPhone.",
    "Own settings for this driver": "Egne indstillinger for denne fører",
    "Full view": "Fuld visning",
-   "Cluster map": "Kort på instrumentbrættet",
    "Original": "Original",
    "Full panel": "Fuld panel",
-   "Reset full view": "Nulstil fuld visning",
    "Mode: {0}": "Tilstand: {0}",
    "Car: {0}": "Bil: {0}",
    "Car: {0} ({1}){2}": "Bil: {0} ({1}){2}",
@@ -340,7 +328,10 @@ module.exports = [
    "testing": "under test",
    "blocked": "blokeret",
    "unknown": "ukendt",
-   "Keep HUD map over BMW's pop-ups": "Behold kort i HUD over BMW's pop-ups"
+   "Keep HUD map over BMW's pop-ups": "Behold kort i HUD over BMW's pop-ups",
+   "Immersive fullscreen": "Fuldskærm uden kanter",
+   "Standard view": "Standardvisning",
+   "OEM display": "Fabriksvisning"
   }
  },
  {
@@ -352,10 +343,6 @@ module.exports = [
    "de_DE"
   ],
   "words": {
-   "Patch": "Patchen",
-   "Remove patch": "Patch entfernen",
-   "Zoom out": "Verkleinern",
-   "Zoom in": "Vergrößern",
    "General": "Allgemein",
    "Logs": "Protokolle",
    "Restart head unit": "Headunit neu starten",
@@ -441,10 +428,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Der Ton kann aussetzen. Am iPhone WLAN aus- und wieder einschalten.",
    "Own settings for this driver": "Eigene Einstellungen für diesen Fahrer",
    "Full view": "Vollbild",
-   "Cluster map": "Kartenanzeige im Kombiinstrument",
    "Original": "Original",
    "Full panel": "Ganzes Display",
-   "Reset full view": "Vollbild zurücksetzen",
    "Mode: {0}": "Modus: {0}",
    "Car: {0}": "Fahrzeug: {0}",
    "Car: {0} ({1}){2}": "Fahrzeug: {0} ({1}){2}",
@@ -454,7 +439,10 @@ module.exports = [
    "testing": "in Erprobung",
    "blocked": "gesperrt",
    "unknown": "unbekannt",
-   "Keep HUD map over BMW's pop-ups": "Karte im HUD vor BMW-Pop-ups behalten"
+   "Keep HUD map over BMW's pop-ups": "Karte im HUD vor BMW-Pop-ups behalten",
+   "Immersive fullscreen": "Vollbild ohne Ränder",
+   "Standard view": "Standardansicht",
+   "OEM display": "Serienanzeige"
   }
  },
  {
@@ -466,10 +454,6 @@ module.exports = [
    "el_GR"
   ],
   "words": {
-   "Patch": "Εφαρμογή διόρθωσης",
-   "Remove patch": "Κατάργηση διόρθωσης",
-   "Zoom out": "Σμίκρυνση",
-   "Zoom in": "Μεγέθυνση",
    "General": "Γενικά",
    "Logs": "Αρχεία καταγραφής",
    "Restart head unit": "Επανεκκίνηση μονάδας",
@@ -555,10 +539,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Ο ήχος μπορεί να διακόπτεται. Στο iPhone, απενεργοποιήστε και ενεργοποιήστε ξανά το Wi-Fi.",
    "Own settings for this driver": "Δικές ρυθμίσεις για αυτόν τον οδηγό",
    "Full view": "Πλήρης προβολή",
-   "Cluster map": "Χάρτης πίνακα οργάνων",
    "Original": "Αρχικό",
    "Full panel": "Πλήρης οθόνη",
-   "Reset full view": "Επαναφορά πλήρους προβολής",
    "Mode: {0}": "Λειτουργία: {0}",
    "Car: {0}": "Όχημα: {0}",
    "Car: {0} ({1}){2}": "Όχημα: {0} ({1}){2}",
@@ -568,7 +550,10 @@ module.exports = [
    "testing": "υπό δοκιμή",
    "blocked": "αποκλεισμένο",
    "unknown": "άγνωστο",
-   "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW"
+   "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW",
+   "Immersive fullscreen": "Πλήρης οθόνη χωρίς πλαίσια",
+   "Standard view": "Τυπική προβολή",
+   "OEM display": "Προβολή κατασκευαστή"
   }
  },
  {
@@ -580,10 +565,6 @@ module.exports = [
    "es_MX"
   ],
   "words": {
-   "Patch": "Aplicar parche",
-   "Remove patch": "Eliminar parche",
-   "Zoom out": "Alejar",
-   "Zoom in": "Acercar",
    "General": "General",
    "Logs": "Registros",
    "Restart head unit": "Reiniciar unidad principal",
@@ -669,10 +650,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "El audio puede cortarse. En tu iPhone, desactiva y vuelve a activar el Wi-Fi.",
    "Own settings for this driver": "Configuración propia para este conductor",
    "Full view": "Vista completa",
-   "Cluster map": "Mapa del cuadro de instrumentos",
    "Original": "Original",
    "Full panel": "Panel completo",
-   "Reset full view": "Restablecer vista completa",
    "Mode: {0}": "Modo: {0}",
    "Car: {0}": "Coche: {0}",
    "Car: {0} ({1}){2}": "Coche: {0} ({1}){2}",
@@ -682,7 +661,10 @@ module.exports = [
    "testing": "en pruebas",
    "blocked": "bloqueado",
    "unknown": "desconocido",
-   "Keep HUD map over BMW's pop-ups": "Mantener mapa en el HUD sobre ventanas emergentes de BMW"
+   "Keep HUD map over BMW's pop-ups": "Mantener mapa en el HUD sobre ventanas emergentes de BMW",
+   "Immersive fullscreen": "Pantalla completa sin bordes",
+   "Standard view": "Vista estándar",
+   "OEM display": "Pantalla de fábrica"
   }
  },
  {
@@ -694,10 +676,6 @@ module.exports = [
    "es_ES"
   ],
   "words": {
-   "Patch": "Aplicar parche",
-   "Remove patch": "Eliminar parche",
-   "Zoom out": "Alejar",
-   "Zoom in": "Acercar",
    "General": "General",
    "Logs": "Registros",
    "Restart head unit": "Reiniciar unidad principal",
@@ -783,10 +761,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "El audio puede cortarse. En tu iPhone, desactiva y vuelve a activar la Wi-Fi.",
    "Own settings for this driver": "Ajustes propios para este conductor",
    "Full view": "Vista completa",
-   "Cluster map": "Mapa del cuadro de instrumentos",
    "Original": "Original",
    "Full panel": "Panel completo",
-   "Reset full view": "Restablecer vista completa",
    "Mode: {0}": "Modo: {0}",
    "Car: {0}": "Coche: {0}",
    "Car: {0} ({1}){2}": "Coche: {0} ({1}){2}",
@@ -796,7 +772,10 @@ module.exports = [
    "testing": "en pruebas",
    "blocked": "bloqueado",
    "unknown": "desconocido",
-   "Keep HUD map over BMW's pop-ups": "Mantener mapa en el HUD sobre ventanas emergentes de BMW"
+   "Keep HUD map over BMW's pop-ups": "Mantener mapa en el HUD sobre ventanas emergentes de BMW",
+   "Immersive fullscreen": "Pantalla completa sin bordes",
+   "Standard view": "Vista estándar",
+   "OEM display": "Pantalla de fábrica"
   }
  },
  {
@@ -808,10 +787,6 @@ module.exports = [
    "fi_FI"
   ],
   "words": {
-   "Patch": "Asenna korjaus",
-   "Remove patch": "Poista korjaus",
-   "Zoom out": "Loitonna",
-   "Zoom in": "Lähennä",
    "General": "Yleiset",
    "Logs": "Lokit",
    "Restart head unit": "Käynnistä pääyksikkö uudelleen",
@@ -897,10 +872,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Ääni voi katkeilla. Laita iPhonen Wi-Fi pois ja takaisin päälle.",
    "Own settings for this driver": "Omat asetukset tälle kuljettajalle",
    "Full view": "Koko näkymä",
-   "Cluster map": "Mittariston kartta",
    "Original": "Alkuperäinen",
    "Full panel": "Koko paneeli",
-   "Reset full view": "Palauta koko näkymä",
    "Mode: {0}": "Tila: {0}",
    "Car: {0}": "Auto: {0}",
    "Car: {0} ({1}){2}": "Auto: {0} ({1}){2}",
@@ -910,7 +883,10 @@ module.exports = [
    "testing": "testauksessa",
    "blocked": "estetty",
    "unknown": "tuntematon",
-   "Keep HUD map over BMW's pop-ups": "Pidä HUD-kartta BMW:n ponnahdusikkunoiden päällä"
+   "Keep HUD map over BMW's pop-ups": "Pidä HUD-kartta BMW:n ponnahdusikkunoiden päällä",
+   "Immersive fullscreen": "Koko näytön kattava",
+   "Standard view": "Vakionäkymä",
+   "OEM display": "Tehdasnäkymä"
   }
  },
  {
@@ -922,10 +898,6 @@ module.exports = [
    "fr_CA"
   ],
   "words": {
-   "Patch": "Appliquer le correctif",
-   "Remove patch": "Retirer le correctif",
-   "Zoom out": "Zoom arrière",
-   "Zoom in": "Zoom avant",
    "General": "Général",
    "Logs": "Journaux",
    "Restart head unit": "Redémarrer le système",
@@ -1011,10 +983,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Le son peut se couper. Sur votre iPhone, désactivez puis réactivez le Wi-Fi.",
    "Own settings for this driver": "Réglages propres à ce conducteur",
    "Full view": "Vue plein écran",
-   "Cluster map": "Carte du combiné",
    "Original": "D'origine",
    "Full panel": "Panneau complet",
-   "Reset full view": "Réinitialiser la vue plein écran",
    "Mode: {0}": "Mode : {0}",
    "Car: {0}": "Véhicule : {0}",
    "Car: {0} ({1}){2}": "Véhicule : {0} ({1}){2}",
@@ -1024,7 +994,10 @@ module.exports = [
    "testing": "en essai",
    "blocked": "bloqué",
    "unknown": "inconnu",
-   "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les fenêtres contextuelles BMW"
+   "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les fenêtres contextuelles BMW",
+   "Immersive fullscreen": "Plein écran sans bord",
+   "Standard view": "Vue standard",
+   "OEM display": "Affichage d'origine"
   }
  },
  {
@@ -1036,10 +1009,6 @@ module.exports = [
    "fr_FR"
   ],
   "words": {
-   "Patch": "Appliquer le correctif",
-   "Remove patch": "Retirer le correctif",
-   "Zoom out": "Zoom arrière",
-   "Zoom in": "Zoom avant",
    "General": "Général",
    "Logs": "Journaux",
    "Restart head unit": "Redémarrer le système",
@@ -1125,10 +1094,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Le son peut se couper. Sur votre iPhone, désactivez puis réactivez le Wi-Fi.",
    "Own settings for this driver": "Réglages propres à ce conducteur",
    "Full view": "Vue plein écran",
-   "Cluster map": "Carte du combiné",
    "Original": "D'origine",
    "Full panel": "Panneau complet",
-   "Reset full view": "Réinitialiser la vue plein écran",
    "Mode: {0}": "Mode : {0}",
    "Car: {0}": "Véhicule : {0}",
    "Car: {0} ({1}){2}": "Véhicule : {0} ({1}){2}",
@@ -1138,7 +1105,10 @@ module.exports = [
    "testing": "en essai",
    "blocked": "bloqué",
    "unknown": "inconnu",
-   "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les pop-up BMW"
+   "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les pop-up BMW",
+   "Immersive fullscreen": "Plein écran sans bord",
+   "Standard view": "Vue standard",
+   "OEM display": "Affichage d'origine"
   }
  },
  {
@@ -1150,10 +1120,6 @@ module.exports = [
    "he_IL"
   ],
   "words": {
-   "Patch": "החלת תיקון",
-   "Remove patch": "הסרת תיקון",
-   "Zoom out": "הקטנה",
-   "Zoom in": "הגדלה",
    "General": "כללי",
    "Logs": "יומנים",
    "Restart head unit": "הפעלה מחדש של המערכת",
@@ -1239,10 +1205,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "השמע עלול להיקטע. ב-iPhone, כבו את ה-Wi-Fi והפעילו אותו מחדש.",
    "Own settings for this driver": "הגדרות נפרדות לנהג זה",
    "Full view": "תצוגה מלאה",
-   "Cluster map": "מפת לוח המחוונים",
    "Original": "מקורי",
    "Full panel": "פאנל מלא",
-   "Reset full view": "איפוס תצוגה מלאה",
    "Mode: {0}": "מצב: {0}",
    "Car: {0}": "רכב: {0}",
    "Car: {0} ({1}){2}": "רכב: {0} ({1}){2}",
@@ -1252,7 +1216,10 @@ module.exports = [
    "testing": "בבדיקה",
    "blocked": "חסום",
    "unknown": "לא ידוע",
-   "Keep HUD map over BMW's pop-ups": "השארת המפה ב-HUD מעל החלונות הקופצים של BMW"
+   "Keep HUD map over BMW's pop-ups": "השארת המפה ב-HUD מעל החלונות הקופצים של BMW",
+   "Immersive fullscreen": "מסך מלא ללא גבולות",
+   "Standard view": "תצוגה רגילה",
+   "OEM display": "תצוגת יצרן"
   }
  },
  {
@@ -1264,10 +1231,6 @@ module.exports = [
    "hu_HU"
   ],
   "words": {
-   "Patch": "Javítás alkalmazása",
-   "Remove patch": "Javítás eltávolítása",
-   "Zoom out": "Kicsinyítés",
-   "Zoom in": "Nagyítás",
    "General": "Általános",
    "Logs": "Naplók",
    "Restart head unit": "Fejegység újraindítása",
@@ -1353,10 +1316,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "A hang akadozhat. Az iPhone-on kapcsolja ki, majd be a Wi-Fi-t.",
    "Own settings for this driver": "Saját beállítások ennek a vezetőnek",
    "Full view": "Teljes nézet",
-   "Cluster map": "Műszerfal térkép",
    "Original": "Eredeti",
    "Full panel": "Teljes panel",
-   "Reset full view": "Teljes nézet visszaállítása",
    "Mode: {0}": "Mód: {0}",
    "Car: {0}": "Autó: {0}",
    "Car: {0} ({1}){2}": "Autó: {0} ({1}){2}",
@@ -1366,7 +1327,10 @@ module.exports = [
    "testing": "tesztelés alatt",
    "blocked": "letiltva",
    "unknown": "ismeretlen",
-   "Keep HUD map over BMW's pop-ups": "Térkép megtartása a HUD-on a BMW felugró ablakai felett"
+   "Keep HUD map over BMW's pop-ups": "Térkép megtartása a HUD-on a BMW felugró ablakai felett",
+   "Immersive fullscreen": "Keret nélküli teljes képernyő",
+   "Standard view": "Szokásos nézet",
+   "OEM display": "Gyári kijelzés"
   }
  },
  {
@@ -1378,10 +1342,6 @@ module.exports = [
    "id_ID"
   ],
   "words": {
-   "Patch": "Terapkan patch",
-   "Remove patch": "Hapus patch",
-   "Zoom out": "Perkecil",
-   "Zoom in": "Perbesar",
    "General": "Umum",
    "Logs": "Log",
    "Restart head unit": "Mulai ulang head unit",
@@ -1467,10 +1427,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Audio mungkin terputus. Di iPhone Anda, matikan lalu nyalakan Wi-Fi.",
    "Own settings for this driver": "Pengaturan sendiri untuk pengemudi ini",
    "Full view": "Tampilan penuh",
-   "Cluster map": "Peta klaster",
    "Original": "Asli",
    "Full panel": "Panel penuh",
-   "Reset full view": "Atur ulang tampilan penuh",
    "Mode: {0}": "Mode: {0}",
    "Car: {0}": "Mobil: {0}",
    "Car: {0} ({1}){2}": "Mobil: {0} ({1}){2}",
@@ -1480,7 +1438,10 @@ module.exports = [
    "testing": "dalam pengujian",
    "blocked": "diblokir",
    "unknown": "tidak diketahui",
-   "Keep HUD map over BMW's pop-ups": "Pertahankan peta di HUD di atas pop-up BMW"
+   "Keep HUD map over BMW's pop-ups": "Pertahankan peta di HUD di atas pop-up BMW",
+   "Immersive fullscreen": "Layar penuh tanpa tepi",
+   "Standard view": "Tampilan standar",
+   "OEM display": "Tampilan pabrikan"
   }
  },
  {
@@ -1492,10 +1453,6 @@ module.exports = [
    "it_IT"
   ],
   "words": {
-   "Patch": "Applica patch",
-   "Remove patch": "Rimuovi patch",
-   "Zoom out": "Riduci zoom",
-   "Zoom in": "Aumenta zoom",
    "General": "Generale",
    "Logs": "Log",
    "Restart head unit": "Riavvia sistema",
@@ -1581,10 +1538,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "L'audio potrebbe interrompersi. Sull'iPhone, disattiva e riattiva il Wi-Fi.",
    "Own settings for this driver": "Impostazioni proprie per questo conducente",
    "Full view": "Vista completa",
-   "Cluster map": "Mappa del quadro strumenti",
    "Original": "Originale",
    "Full panel": "Pannello completo",
-   "Reset full view": "Ripristina vista completa",
    "Mode: {0}": "Modalità: {0}",
    "Car: {0}": "Auto: {0}",
    "Car: {0} ({1}){2}": "Auto: {0} ({1}){2}",
@@ -1594,7 +1549,10 @@ module.exports = [
    "testing": "in prova",
    "blocked": "bloccata",
    "unknown": "sconosciuta",
-   "Keep HUD map over BMW's pop-ups": "Mantieni la mappa sull'HUD sopra i pop-up BMW"
+   "Keep HUD map over BMW's pop-ups": "Mantieni la mappa sull'HUD sopra i pop-up BMW",
+   "Immersive fullscreen": "Schermo intero senza bordi",
+   "Standard view": "Vista standard",
+   "OEM display": "Visualizzazione di serie"
   }
  },
  {
@@ -1606,10 +1564,6 @@ module.exports = [
    "ja_JP"
   ],
   "words": {
-   "Patch": "パッチを適用",
-   "Remove patch": "パッチを解除",
-   "Zoom out": "縮小",
-   "Zoom in": "拡大",
    "General": "一般",
    "Logs": "ログ",
    "Restart head unit": "ヘッドユニットを再起動",
@@ -1695,10 +1649,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "音声が途切れることがあります。iPhoneでWi-Fiをオフにしてからオンにしてください。",
    "Own settings for this driver": "このドライバー専用の設定",
    "Full view": "全画面表示",
-   "Cluster map": "メーターパネルの地図",
    "Original": "標準",
    "Full panel": "全パネル",
-   "Reset full view": "全画面表示をリセット",
    "Mode: {0}": "モード：{0}",
    "Car: {0}": "車種：{0}",
    "Car: {0} ({1}){2}": "車種：{0}（{1}）{2}",
@@ -1708,7 +1660,10 @@ module.exports = [
    "testing": "テスト中",
    "blocked": "ブロック",
    "unknown": "不明",
-   "Keep HUD map over BMW's pop-ups": "HUDの地図をBMWのポップアップより優先"
+   "Keep HUD map over BMW's pop-ups": "HUDの地図をBMWのポップアップより優先",
+   "Immersive fullscreen": "フルスクリーン表示",
+   "Standard view": "標準表示",
+   "OEM display": "純正表示"
   }
  },
  {
@@ -1720,10 +1675,6 @@ module.exports = [
    "ko_KR"
   ],
   "words": {
-   "Patch": "패치 적용",
-   "Remove patch": "패치 제거",
-   "Zoom out": "축소",
-   "Zoom in": "확대",
    "General": "일반",
    "Logs": "로그",
    "Restart head unit": "헤드 유닛 재시작",
@@ -1809,10 +1760,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "오디오가 끊길 수 있습니다. iPhone에서 Wi-Fi를 껐다가 다시 켜십시오.",
    "Own settings for this driver": "이 운전자 전용 설정",
    "Full view": "전체 화면",
-   "Cluster map": "계기판 지도",
    "Original": "기본",
    "Full panel": "전체 패널",
-   "Reset full view": "전체 화면 초기화",
    "Mode: {0}": "모드: {0}",
    "Car: {0}": "차종: {0}",
    "Car: {0} ({1}){2}": "차종: {0}({1}){2}",
@@ -1822,7 +1771,10 @@ module.exports = [
    "testing": "테스트 중",
    "blocked": "차단됨",
    "unknown": "알 수 없음",
-   "Keep HUD map over BMW's pop-ups": "BMW 팝업 위에 HUD 지도 유지"
+   "Keep HUD map over BMW's pop-ups": "BMW 팝업 위에 HUD 지도 유지",
+   "Immersive fullscreen": "전체 화면 표시",
+   "Standard view": "표준 보기",
+   "OEM display": "순정 표시"
   }
  },
  {
@@ -1834,10 +1786,6 @@ module.exports = [
    "no_NO"
   ],
   "words": {
-   "Patch": "Bruk patch",
-   "Remove patch": "Fjern patch",
-   "Zoom out": "Zoom ut",
-   "Zoom in": "Zoom inn",
    "General": "Generelt",
    "Logs": "Logger",
    "Restart head unit": "Start hovedenheten på nytt",
@@ -1923,10 +1871,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Lyden kan falle ut. Slå Wi-Fi av og på igjen på iPhone.",
    "Own settings for this driver": "Egne innstillinger for denne føreren",
    "Full view": "Full visning",
-   "Cluster map": "Kart på instrumentpanelet",
    "Original": "Original",
    "Full panel": "Fullt panel",
-   "Reset full view": "Tilbakestill full visning",
    "Mode: {0}": "Modus: {0}",
    "Car: {0}": "Bil: {0}",
    "Car: {0} ({1}){2}": "Bil: {0} ({1}){2}",
@@ -1936,7 +1882,10 @@ module.exports = [
    "testing": "under testing",
    "blocked": "blokkert",
    "unknown": "ukjent",
-   "Keep HUD map over BMW's pop-ups": "Behold kart i HUD over BMWs popup-vinduer"
+   "Keep HUD map over BMW's pop-ups": "Behold kart i HUD over BMWs popup-vinduer",
+   "Immersive fullscreen": "Fullskjerm uten kanter",
+   "Standard view": "Standardvisning",
+   "OEM display": "Fabrikkvisning"
   }
  },
  {
@@ -1950,10 +1899,6 @@ module.exports = [
    "nl_BE"
   ],
   "words": {
-   "Patch": "Patchen",
-   "Remove patch": "Patch verwijderen",
-   "Zoom out": "Uitzoomen",
-   "Zoom in": "Inzoomen",
    "General": "Algemeen",
    "Logs": "Logs",
    "Restart head unit": "Headunit herstarten",
@@ -2039,10 +1984,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Het geluid kan wegvallen. Zet Wi-Fi op je iPhone uit en weer aan.",
    "Own settings for this driver": "Eigen instellingen voor deze bestuurder",
    "Full view": "Volledig beeld",
-   "Cluster map": "Kaart op instrumentenpaneel",
    "Original": "Origineel",
    "Full panel": "Volledig paneel",
-   "Reset full view": "Volledig beeld herstellen",
    "Mode: {0}": "Modus: {0}",
    "Car: {0}": "Auto: {0}",
    "Car: {0} ({1}){2}": "Auto: {0} ({1}){2}",
@@ -2052,7 +1995,10 @@ module.exports = [
    "testing": "in test",
    "blocked": "geblokkeerd",
    "unknown": "onbekend",
-   "Keep HUD map over BMW's pop-ups": "Kaart in HUD boven BMW-pop-ups houden"
+   "Keep HUD map over BMW's pop-ups": "Kaart in HUD boven BMW-pop-ups houden",
+   "Immersive fullscreen": "Volledig scherm zonder rand",
+   "Standard view": "Standaardweergave",
+   "OEM display": "Fabrieksweergave"
   }
  },
  {
@@ -2064,10 +2010,6 @@ module.exports = [
    "pl_PL"
   ],
   "words": {
-   "Patch": "Zastosuj poprawkę",
-   "Remove patch": "Usuń poprawkę",
-   "Zoom out": "Oddal",
-   "Zoom in": "Przybliż",
    "General": "Ogólne",
    "Logs": "Logi",
    "Restart head unit": "Uruchom ponownie jednostkę główną",
@@ -2153,10 +2095,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Dźwięk może się przerywać. Na iPhonie wyłącz i włącz Wi-Fi.",
    "Own settings for this driver": "Własne ustawienia dla tego kierowcy",
    "Full view": "Widok pełny",
-   "Cluster map": "Mapa na zegarach",
    "Original": "Oryginalny",
    "Full panel": "Pełny panel",
-   "Reset full view": "Przywróć widok pełny",
    "Mode: {0}": "Tryb: {0}",
    "Car: {0}": "Samochód: {0}",
    "Car: {0} ({1}){2}": "Samochód: {0} ({1}){2}",
@@ -2166,7 +2106,10 @@ module.exports = [
    "testing": "w testach",
    "blocked": "zablokowany",
    "unknown": "nieznany",
-   "Keep HUD map over BMW's pop-ups": "Zachowaj mapę na HUD nad wyskakującymi oknami BMW"
+   "Keep HUD map over BMW's pop-ups": "Zachowaj mapę na HUD nad wyskakującymi oknami BMW",
+   "Immersive fullscreen": "Pełny ekran bez ramki",
+   "Standard view": "Widok standardowy",
+   "OEM display": "Wyświetlanie fabryczne"
   }
  },
  {
@@ -2178,10 +2121,6 @@ module.exports = [
    "pt_BR"
   ],
   "words": {
-   "Patch": "Aplicar patch",
-   "Remove patch": "Remover patch",
-   "Zoom out": "Afastar",
-   "Zoom in": "Aproximar",
    "General": "Geral",
    "Logs": "Registros",
    "Restart head unit": "Reiniciar unidade principal",
@@ -2267,10 +2206,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "O áudio pode falhar. No iPhone, desative e ative o Wi-Fi.",
    "Own settings for this driver": "Configurações próprias para este motorista",
    "Full view": "Vista completa",
-   "Cluster map": "Mapa do painel de instrumentos",
    "Original": "Original",
    "Full panel": "Painel completo",
-   "Reset full view": "Repor vista completa",
    "Mode: {0}": "Modo: {0}",
    "Car: {0}": "Automóvel: {0}",
    "Car: {0} ({1}){2}": "Automóvel: {0} ({1}){2}",
@@ -2280,7 +2217,10 @@ module.exports = [
    "testing": "em teste",
    "blocked": "bloqueado",
    "unknown": "desconhecido",
-   "Keep HUD map over BMW's pop-ups": "Manter mapa no HUD sobre pop-ups da BMW"
+   "Keep HUD map over BMW's pop-ups": "Manter mapa no HUD sobre pop-ups da BMW",
+   "Immersive fullscreen": "Tela inteira sem margens",
+   "Standard view": "Visualização padrão",
+   "OEM display": "Visualização de fábrica"
   }
  },
  {
@@ -2292,10 +2232,6 @@ module.exports = [
    "pt_PT"
   ],
   "words": {
-   "Patch": "Aplicar correção",
-   "Remove patch": "Remover correção",
-   "Zoom out": "Afastar",
-   "Zoom in": "Aproximar",
    "General": "Geral",
    "Logs": "Registos",
    "Restart head unit": "Reiniciar unidade principal",
@@ -2381,10 +2317,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "O áudio pode falhar. No iPhone, desative e volte a ativar o Wi-Fi.",
    "Own settings for this driver": "Definições próprias para este condutor",
    "Full view": "Vista completa",
-   "Cluster map": "Mapa do painel de instrumentos",
    "Original": "Original",
    "Full panel": "Painel completo",
-   "Reset full view": "Repor vista completa",
    "Mode: {0}": "Modo: {0}",
    "Car: {0}": "Automóvel: {0}",
    "Car: {0} ({1}){2}": "Automóvel: {0} ({1}){2}",
@@ -2394,7 +2328,10 @@ module.exports = [
    "testing": "em teste",
    "blocked": "bloqueado",
    "unknown": "desconhecido",
-   "Keep HUD map over BMW's pop-ups": "Manter mapa no HUD sobre pop-ups BMW"
+   "Keep HUD map over BMW's pop-ups": "Manter mapa no HUD sobre pop-ups BMW",
+   "Immersive fullscreen": "Ecrã inteiro sem margens",
+   "Standard view": "Vista padrão",
+   "OEM display": "Visualização de origem"
   }
  },
  {
@@ -2406,10 +2343,6 @@ module.exports = [
    "ro_RO"
   ],
   "words": {
-   "Patch": "Aplicare patch",
-   "Remove patch": "Eliminare patch",
-   "Zoom out": "Micșorare",
-   "Zoom in": "Mărire",
    "General": "General",
    "Logs": "Jurnale",
    "Restart head unit": "Repornire unitate",
@@ -2495,10 +2428,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Sunetul se poate întrerupe. Pe iPhone, dezactivați și reactivați Wi-Fi.",
    "Own settings for this driver": "Setări proprii pentru acest șofer",
    "Full view": "Vizualizare completă",
-   "Cluster map": "Harta pe bord",
    "Original": "Original",
    "Full panel": "Panou complet",
-   "Reset full view": "Resetează vizualizarea completă",
    "Mode: {0}": "Mod: {0}",
    "Car: {0}": "Mașină: {0}",
    "Car: {0} ({1}){2}": "Mașină: {0} ({1}){2}",
@@ -2508,7 +2439,10 @@ module.exports = [
    "testing": "în testare",
    "blocked": "blocat",
    "unknown": "necunoscut",
-   "Keep HUD map over BMW's pop-ups": "Păstrare hartă pe HUD peste ferestrele pop-up BMW"
+   "Keep HUD map over BMW's pop-ups": "Păstrare hartă pe HUD peste ferestrele pop-up BMW",
+   "Immersive fullscreen": "Ecran complet fără margini",
+   "Standard view": "Vizualizare standard",
+   "OEM display": "Afișare de origine"
   }
  },
  {
@@ -2520,10 +2454,6 @@ module.exports = [
    "ru_RU"
   ],
   "words": {
-   "Patch": "Применить патч",
-   "Remove patch": "Удалить патч",
-   "Zoom out": "Отдалить",
-   "Zoom in": "Приблизить",
    "General": "Общее",
    "Logs": "Журналы",
    "Restart head unit": "Перезапустить устройство",
@@ -2609,10 +2539,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Звук может прерываться. На iPhone выключите и снова включите Wi-Fi.",
    "Own settings for this driver": "Свои настройки для этого водителя",
    "Full view": "Полный вид",
-   "Cluster map": "Карта на приборной панели",
    "Original": "Исходный",
    "Full panel": "Полная панель",
-   "Reset full view": "Сбросить полный вид",
    "Mode: {0}": "Режим: {0}",
    "Car: {0}": "Автомобиль: {0}",
    "Car: {0} ({1}){2}": "Автомобиль: {0} ({1}){2}",
@@ -2622,7 +2550,10 @@ module.exports = [
    "testing": "в испытаниях",
    "blocked": "заблокировано",
    "unknown": "неизвестно",
-   "Keep HUD map over BMW's pop-ups": "Оставлять карту на HUD поверх всплывающих окон BMW"
+   "Keep HUD map over BMW's pop-ups": "Оставлять карту на HUD поверх всплывающих окон BMW",
+   "Immersive fullscreen": "Полный экран без рамок",
+   "Standard view": "Стандартный вид",
+   "OEM display": "Штатный экран"
   }
  },
  {
@@ -2634,10 +2565,6 @@ module.exports = [
    "sk_SK"
   ],
   "words": {
-   "Patch": "Použiť opravu",
-   "Remove patch": "Odstrániť opravu",
-   "Zoom out": "Oddialiť",
-   "Zoom in": "Priblížiť",
    "General": "Všeobecné",
    "Logs": "Záznamy",
    "Restart head unit": "Reštartovať jednotku",
@@ -2723,10 +2650,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Zvuk sa môže prerušovať. Na iPhone vypnite a zapnite Wi-Fi.",
    "Own settings for this driver": "Vlastné nastavenia pre tohto vodiča",
    "Full view": "Celé zobrazenie",
-   "Cluster map": "Mapa na prístrojovom paneli",
    "Original": "Pôvodné",
    "Full panel": "Celý panel",
-   "Reset full view": "Obnoviť celé zobrazenie",
    "Mode: {0}": "Režim: {0}",
    "Car: {0}": "Vozidlo: {0}",
    "Car: {0} ({1}){2}": "Vozidlo: {0} ({1}){2}",
@@ -2736,7 +2661,10 @@ module.exports = [
    "testing": "v testovaní",
    "blocked": "blokované",
    "unknown": "neznáme",
-   "Keep HUD map over BMW's pop-ups": "Ponechať mapu na HUD nad kontextovými oknami BMW"
+   "Keep HUD map over BMW's pop-ups": "Ponechať mapu na HUD nad kontextovými oknami BMW",
+   "Immersive fullscreen": "Celou obrazovkou bez okrajov",
+   "Standard view": "Štandardné zobrazenie",
+   "OEM display": "Výrobné zobrazenie"
   }
  },
  {
@@ -2748,10 +2676,6 @@ module.exports = [
    "sl_SI"
   ],
   "words": {
-   "Patch": "Uveljavi popravek",
-   "Remove patch": "Odstrani popravek",
-   "Zoom out": "Pomanjšaj",
-   "Zoom in": "Povečaj",
    "General": "Splošno",
    "Logs": "Dnevniki",
    "Restart head unit": "Znova zaženi enoto",
@@ -2837,10 +2761,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Zvok se lahko prekinja. Na iPhonu izklopite in vklopite Wi-Fi.",
    "Own settings for this driver": "Lastne nastavitve za tega voznika",
    "Full view": "Celoten pogled",
-   "Cluster map": "Zemljevid na armaturi",
    "Original": "Izvirno",
    "Full panel": "Celotna plošča",
-   "Reset full view": "Ponastavi celoten pogled",
    "Mode: {0}": "Način: {0}",
    "Car: {0}": "Vozilo: {0}",
    "Car: {0} ({1}){2}": "Vozilo: {0} ({1}){2}",
@@ -2850,7 +2772,10 @@ module.exports = [
    "testing": "v preizkušanju",
    "blocked": "blokirano",
    "unknown": "neznano",
-   "Keep HUD map over BMW's pop-ups": "Ohrani zemljevid na HUD nad pojavnimi okni BMW"
+   "Keep HUD map over BMW's pop-ups": "Ohrani zemljevid na HUD nad pojavnimi okni BMW",
+   "Immersive fullscreen": "Celozaslonski brez robov",
+   "Standard view": "Standardni prikaz",
+   "OEM display": "Tovarniški prikaz"
   }
  },
  {
@@ -2862,10 +2787,6 @@ module.exports = [
    "sv_SE"
   ],
   "words": {
-   "Patch": "Patcha",
-   "Remove patch": "Ta bort patch",
-   "Zoom out": "Zooma ut",
-   "Zoom in": "Zooma in",
    "General": "Allmänt",
    "Logs": "Loggar",
    "Restart head unit": "Starta om huvudenheten",
@@ -2951,10 +2872,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Ljudet kan försvinna. Stäng av och slå på Wi-Fi på din iPhone.",
    "Own settings for this driver": "Egna inställningar för den här föraren",
    "Full view": "Helvy",
-   "Cluster map": "Karta på instrumentpanelen",
    "Original": "Original",
    "Full panel": "Hel panel",
-   "Reset full view": "Återställ helvy",
    "Mode: {0}": "Läge: {0}",
    "Car: {0}": "Bil: {0}",
    "Car: {0} ({1}){2}": "Bil: {0} ({1}){2}",
@@ -2964,7 +2883,10 @@ module.exports = [
    "testing": "under test",
    "blocked": "blockerad",
    "unknown": "okänd",
-   "Keep HUD map over BMW's pop-ups": "Behåll karta i HUD över BMW:s popup-fönster"
+   "Keep HUD map over BMW's pop-ups": "Behåll karta i HUD över BMW:s popup-fönster",
+   "Immersive fullscreen": "Helskärm utan kanter",
+   "Standard view": "Standardvy",
+   "OEM display": "Fabriksvisning"
   }
  },
  {
@@ -2976,10 +2898,6 @@ module.exports = [
    "th_TH"
   ],
   "words": {
-   "Patch": "ใช้แพตช์",
-   "Remove patch": "ลบแพตช์",
-   "Zoom out": "ซูมออก",
-   "Zoom in": "ซูมเข้า",
    "General": "ทั่วไป",
    "Logs": "ล็อก",
    "Restart head unit": "รีสตาร์ทเฮดยูนิต",
@@ -3065,10 +2983,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "เสียงอาจขาดหาย ให้ปิดแล้วเปิด Wi-Fi บน iPhone",
    "Own settings for this driver": "การตั้งค่าเฉพาะสำหรับผู้ขับขี่คนนี้",
    "Full view": "มุมมองเต็ม",
-   "Cluster map": "แผนที่บนหน้าปัด",
    "Original": "แบบเดิม",
    "Full panel": "แผงเต็ม",
-   "Reset full view": "รีเซ็ตมุมมองเต็ม",
    "Mode: {0}": "โหมด: {0}",
    "Car: {0}": "รถ: {0}",
    "Car: {0} ({1}){2}": "รถ: {0} ({1}){2}",
@@ -3078,7 +2994,10 @@ module.exports = [
    "testing": "อยู่ระหว่างทดสอบ",
    "blocked": "ถูกบล็อก",
    "unknown": "ไม่ทราบ",
-   "Keep HUD map over BMW's pop-ups": "คงแผนที่บน HUD ไว้เหนือป๊อปอัปของ BMW"
+   "Keep HUD map over BMW's pop-ups": "คงแผนที่บน HUD ไว้เหนือป๊อปอัปของ BMW",
+   "Immersive fullscreen": "เต็มหน้าจอขอบกลม",
+   "Standard view": "ภาพมาตรฐาน",
+   "OEM display": "ภาพจากโรงงาน"
   }
  },
  {
@@ -3090,10 +3009,6 @@ module.exports = [
    "tr_TR"
   ],
   "words": {
-   "Patch": "Yamala",
-   "Remove patch": "Yamayı kaldır",
-   "Zoom out": "Uzaklaştır",
-   "Zoom in": "Yakınlaştır",
    "General": "Genel",
    "Logs": "Günlükler",
    "Restart head unit": "Ana üniteyi yeniden başlat",
@@ -3179,10 +3094,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Ses kesilebilir. iPhone'unuzda Wi-Fi'yi kapatıp açın.",
    "Own settings for this driver": "Bu sürücüye özel ayarlar",
    "Full view": "Tam görünüm",
-   "Cluster map": "Gösterge paneli haritası",
    "Original": "Özgün",
    "Full panel": "Tam panel",
-   "Reset full view": "Tam görünümü sıfırla",
    "Mode: {0}": "Mod: {0}",
    "Car: {0}": "Araç: {0}",
    "Car: {0} ({1}){2}": "Araç: {0} ({1}){2}",
@@ -3192,7 +3105,10 @@ module.exports = [
    "testing": "test aşamasında",
    "blocked": "engellendi",
    "unknown": "bilinmiyor",
-   "Keep HUD map over BMW's pop-ups": "HUD haritasını BMW açılır pencerelerinin üstünde tut"
+   "Keep HUD map over BMW's pop-ups": "HUD haritasını BMW açılır pencerelerinin üstünde tut",
+   "Immersive fullscreen": "Kenarsız tam ekran",
+   "Standard view": "Standart görünüm",
+   "OEM display": "Fabrika görünümü"
   }
  },
  {
@@ -3204,10 +3120,6 @@ module.exports = [
    "uk_UA"
   ],
   "words": {
-   "Patch": "Застосувати патч",
-   "Remove patch": "Видалити патч",
-   "Zoom out": "Віддалити",
-   "Zoom in": "Наблизити",
    "General": "Загальне",
    "Logs": "Журнали",
    "Restart head unit": "Перезапустити пристрій",
@@ -3293,10 +3205,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Звук може перериватися. На iPhone вимкніть і знову ввімкніть Wi-Fi.",
    "Own settings for this driver": "Власні налаштування для цього водія",
    "Full view": "Повний вигляд",
-   "Cluster map": "Карта на приладовій панелі",
    "Original": "Оригінальний",
    "Full panel": "Повна панель",
-   "Reset full view": "Скинути повний вигляд",
    "Mode: {0}": "Режим: {0}",
    "Car: {0}": "Автомобіль: {0}",
    "Car: {0} ({1}){2}": "Автомобіль: {0} ({1}){2}",
@@ -3306,7 +3216,10 @@ module.exports = [
    "testing": "у випробуванні",
    "blocked": "заблоковано",
    "unknown": "невідомо",
-   "Keep HUD map over BMW's pop-ups": "Залишати карту на HUD поверх спливних вікон BMW"
+   "Keep HUD map over BMW's pop-ups": "Залишати карту на HUD поверх спливних вікон BMW",
+   "Immersive fullscreen": "Повноекранний без рамок",
+   "Standard view": "Стандартний вигляд",
+   "OEM display": "Штатний екран"
   }
  },
  {
@@ -3318,10 +3231,6 @@ module.exports = [
    "vi_VN"
   ],
   "words": {
-   "Patch": "Áp dụng bản vá",
-   "Remove patch": "Gỡ bản vá",
-   "Zoom out": "Thu nhỏ",
-   "Zoom in": "Phóng to",
    "General": "Chung",
    "Logs": "Nhật ký",
    "Restart head unit": "Khởi động lại hệ thống",
@@ -3407,10 +3316,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Âm thanh có thể bị ngắt. Trên iPhone, hãy tắt rồi bật lại Wi-Fi.",
    "Own settings for this driver": "Cài đặt riêng cho người lái này",
    "Full view": "Chế độ toàn màn hình",
-   "Cluster map": "Bản đồ trên bảng đồng hồ",
    "Original": "Nguyên bản",
    "Full panel": "Toàn bảng",
-   "Reset full view": "Đặt lại toàn màn hình",
    "Mode: {0}": "Chế độ: {0}",
    "Car: {0}": "Xe: {0}",
    "Car: {0} ({1}){2}": "Xe: {0} ({1}){2}",
@@ -3420,7 +3327,10 @@ module.exports = [
    "testing": "đang thử nghiệm",
    "blocked": "bị chặn",
    "unknown": "không rõ",
-   "Keep HUD map over BMW's pop-ups": "Giữ bản đồ trên HUD phía trên cửa sổ bật lên của BMW"
+   "Keep HUD map over BMW's pop-ups": "Giữ bản đồ trên HUD phía trên cửa sổ bật lên của BMW",
+   "Immersive fullscreen": "Toàn màn hình không viền",
+   "Standard view": "Xem chuẩn",
+   "OEM display": "Hiển thị gốc"
   }
  },
  {
@@ -3434,10 +3344,6 @@ module.exports = [
    "zh_yue_Hans_CN"
   ],
   "words": {
-   "Patch": "应用补丁",
-   "Remove patch": "移除补丁",
-   "Zoom out": "缩小",
-   "Zoom in": "放大",
    "General": "常规",
    "Logs": "日志",
    "Restart head unit": "重启主机",
@@ -3523,10 +3429,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "音频可能中断。请在 iPhone 上关闭再打开无线局域网。",
    "Own settings for this driver": "此驾驶员的专属设置",
    "Full view": "全屏视图",
-   "Cluster map": "仪表盘地图",
    "Original": "原厂",
    "Full panel": "全屏面板",
-   "Reset full view": "恢复全屏默认",
    "Mode: {0}": "模式：{0}",
    "Car: {0}": "车型：{0}",
    "Car: {0} ({1}){2}": "车型：{0}（{1}）{2}",
@@ -3537,7 +3441,7 @@ module.exports = [
    "blocked": "已阻止",
    "unknown": "未知",
    "Keep HUD map over BMW's pop-ups": "HUD 地图保持在 BMW 弹窗之上",
-   "Immersive fullscreen": "沉浸全屏",
+   "Immersive fullscreen": "全屏地图",
    "Standard view": "标准视图",
    "OEM display": "原厂显示"
   }
@@ -3553,10 +3457,6 @@ module.exports = [
    "zh_yue_Hant_CN"
   ],
   "words": {
-   "Patch": "套用修補",
-   "Remove patch": "移除修補",
-   "Zoom out": "縮小",
-   "Zoom in": "放大",
    "General": "一般",
    "Logs": "記錄檔",
    "Restart head unit": "重新啟動主機",
@@ -3642,10 +3542,8 @@ module.exports = [
    "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "音訊可能中斷。請在 iPhone 上關閉再開啟 Wi-Fi。",
    "Own settings for this driver": "此駕駛的專屬設定",
    "Full view": "全螢幕視圖",
-   "Cluster map": "儀錶板地圖",
    "Original": "原廠",
    "Full panel": "全螢幕面板",
-   "Reset full view": "恢復全螢幕預設",
    "Mode: {0}": "模式：{0}",
    "Car: {0}": "車型：{0}",
    "Car: {0} ({1}){2}": "車型：{0}（{1}）{2}",
@@ -3655,7 +3553,10 @@ module.exports = [
    "testing": "實車測試中",
    "blocked": "已封鎖",
    "unknown": "未知",
-   "Keep HUD map over BMW's pop-ups": "HUD 地圖保持在 BMW 彈出視窗之上"
+   "Keep HUD map over BMW's pop-ups": "HUD 地圖保持在 BMW 彈出視窗之上",
+   "Immersive fullscreen": "全螢幕地圖",
+   "Standard view": "標準檢視",
+   "OEM display": "原廠顯示"
   }
  }
 ];

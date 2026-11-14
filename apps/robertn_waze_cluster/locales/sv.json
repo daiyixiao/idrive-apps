@@ -6,10 +6,6 @@
     "sv_SE"
   ],
   "words": {
-    "Patch": "Patcha",
-    "Remove patch": "Ta bort patch",
-    "Zoom out": "Zooma ut",
-    "Zoom in": "Zooma in",
     "General": "Allmänt",
     "Logs": "Loggar",
     "Restart head unit": "Starta om huvudenheten",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Ljudet kan försvinna. Stäng av och slå på Wi-Fi på din iPhone.",
     "Own settings for this driver": "Egna inställningar för den här föraren",
     "Full view": "Helvy",
-    "Cluster map": "Karta på instrumentpanelen",
     "Original": "Original",
     "Full panel": "Hel panel",
-    "Reset full view": "Återställ helvy",
     "Mode: {0}": "Läge: {0}",
     "Car: {0}": "Bil: {0}",
     "Car: {0} ({1}){2}": "Bil: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "under test",
     "blocked": "blockerad",
     "unknown": "okänd",
-    "Keep HUD map over BMW's pop-ups": "Behåll karta i HUD över BMW:s popup-fönster"
+    "Keep HUD map over BMW's pop-ups": "Behåll karta i HUD över BMW:s popup-fönster",
+    "Immersive fullscreen": "Helskärm utan kanter",
+    "Standard view": "Standardvy",
+    "OEM display": "Fabriksvisning"
   }
 }

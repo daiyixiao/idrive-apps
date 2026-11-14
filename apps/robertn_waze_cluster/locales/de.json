@@ -6,10 +6,6 @@
     "de_DE"
   ],
   "words": {
-    "Patch": "Patchen",
-    "Remove patch": "Patch entfernen",
-    "Zoom out": "Verkleinern",
-    "Zoom in": "Vergrößern",
     "General": "Allgemein",
     "Logs": "Protokolle",
     "Restart head unit": "Headunit neu starten",
@@ -95,10 +91,8 @@
     "Audio may cut out. On your iPhone, turn Wi-Fi off and on.": "Der Ton kann aussetzen. Am iPhone WLAN aus- und wieder einschalten.",
     "Own settings for this driver": "Eigene Einstellungen für diesen Fahrer",
     "Full view": "Vollbild",
-    "Cluster map": "Kartenanzeige im Kombiinstrument",
     "Original": "Original",
     "Full panel": "Ganzes Display",
-    "Reset full view": "Vollbild zurücksetzen",
     "Mode: {0}": "Modus: {0}",
     "Car: {0}": "Fahrzeug: {0}",
     "Car: {0} ({1}){2}": "Fahrzeug: {0} ({1}){2}",
@@ -108,6 +102,9 @@
     "testing": "in Erprobung",
     "blocked": "gesperrt",
     "unknown": "unbekannt",
-    "Keep HUD map over BMW's pop-ups": "Karte im HUD vor BMW-Pop-ups behalten"
+    "Keep HUD map over BMW's pop-ups": "Karte im HUD vor BMW-Pop-ups behalten",
+    "Immersive fullscreen": "Vollbild ohne Ränder",
+    "Standard view": "Standardansicht",
+    "OEM display": "Serienanzeige"
   }
 }
