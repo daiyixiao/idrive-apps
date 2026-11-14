@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Read-only ProjectedModeGuiding listener feeding the self-drawn guidance card.
+[Unit]
+Description=Waze-on-cluster PMG guidance feed (read-only)
+After=local-fs.target
+RequiresMountsFor=/var/opt
+
+[Service]
+Type=simple
+User=cia_13002
+ExecStart=/usr/bin/node /var/opt/waze-on-cluster/current/guidance_feed.js
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

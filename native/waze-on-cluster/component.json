@@ -1,7 +1,7 @@
 {
   "id": "waze-on-cluster",
   "kind": "tool",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "license": "GPL-3.0-or-later",
   "title": "Waze on cluster",
   "description": "Shows the CarPlay or Android Auto map on the instrument cluster: a root helper applies the reversible carplay and aapd patches where each is supported, and the capture, running from boot, decodes the map's H.264 and draws it through the cluster renderer whenever the stream flows",
@@ -237,6 +237,16 @@
       "path": "woc_speed_source.js",
       "from": "tools/woc_speed_source.js",
       "mode": "0644"
+    },
+    {
+      "path": "guidance_feed.js",
+      "from": "patch/guidance_feed.js",
+      "mode": "0644"
+    },
+    {
+      "path": "pmg_schema.js",
+      "from": "patch/pmg_schema.js",
+      "mode": "0644"
     }
   ],
   "units": [
@@ -294,6 +304,10 @@
     {
       "name": "waze-on-cluster-speed.service",
       "from": "systemd/waze-on-cluster-speed.service"
+    },
+    {
+      "name": "waze-on-cluster-guidance-feed.service",
+      "from": "systemd/waze-on-cluster-guidance-feed.service"
     }
   ],
   "enable": [
@@ -336,6 +350,10 @@
     {
       "unit": "waze-on-cluster-speed.service",
       "target": "multi-user.target"
+    },
+    {
+      "unit": "waze-on-cluster-guidance-feed.service",
+      "target": "multi-user.target"
     }
   ],
   "dropins": [
@@ -362,7 +380,8 @@
     "waze-on-cluster-journal",
     "waze-on-cluster-logs",
     "waze-on-cluster-logs-fw",
-    "waze-on-cluster-speed"
+    "waze-on-cluster-speed",
+    "waze-on-cluster-guidance-feed"
   ],
   "crashNames": [
     "aapd"
@@ -373,6 +392,7 @@
     "waze-on-cluster-recovery.service",
     "waze-on-cluster-capture.service",
     "waze-on-cluster-journal.service",
-    "waze-on-cluster-speed.service"
+    "waze-on-cluster-speed.service",
+    "waze-on-cluster-guidance-feed.service"
   ]
 }

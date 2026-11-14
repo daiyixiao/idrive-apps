@@ -142,6 +142,97 @@ bool info_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h,
                        const InfoOverlaySpec &spec, std::vector<uint8_t> *atlas,
                        std::vector<uint8_t> *alpha);
 
+/* ---- PMG guidance card ---------------------------------------------------
+ * The BMW HUD arrow is drawn from ProjectedModeGuiding: carplay turns the
+ * phone's iAP2 route guidance (0x5201 ETA / 0x5202 maneuver) into SOME/IP
+ * calls, and KOMBI draws its own turn box from those fields. The full-panel
+ * map hides that box, so patch/guidance_feed.js listens to the very same
+ * fields (read-only, never calls a method) and publishes them here. The
+ * native side rasterises them into a third liquid-glass overlay: its own
+ * video layer, its own alpha, above the map's inner-arc falloff. Nothing
+ * about the map's shape or vignette is touched.
+ *
+ * The turn codes are the card's own, shared verbatim with guidance_feed.js. */
+enum GuidanceTurn {
+    kTurnNone = 0,
+    kTurnStraight = 1,
+    kTurnSlightRight = 2,
+    kTurnRight = 3,
+    kTurnHardRight = 4,
+    kTurnUturn = 5,
+    kTurnHardLeft = 6,
+    kTurnLeft = 7,
+    kTurnSlightLeft = 8,
+    kTurnKeepRight = 9,
+    kTurnKeepLeft = 10,
+    kTurnRoundabout = 11,
+    kTurnExit = 12,
+    kTurnMerge = 13,
+    kTurnArrive = 14,
+    kTurnUnknown = 15
+};
+
+struct GuidanceData {
+    int turn = kTurnNone;         /* 0: no guidance, hide the card */
+    int distance_m = -1;          /* -1: unknown, drawn as dashes */
+    int arrival_hh = -1, arrival_mm = -1;  /* clock of arrival, -1: unknown */
+    int eta_min = -1;             /* minutes left, -1: unknown */
+    bool active() const { return turn > kTurnNone; }
+};
+
+/* A reading the feed has not refreshed in this long is a route that ended,
+ * not a card to keep on the cluster. It publishes every event and clears
+ * itself after 12 s, so this is one missed clear. */
+const int64_t kGuidanceStaleMs = 15000;
+
+/* Plain key=value lines, world readable, written atomically by the feed.
+ * Keeping it text (not JSON) means the native side needs no parser. */
+const char *const kGuidanceSharedPath = "/dev/shm/waze-on-cluster-guidance";
+
+bool guidance_read_shared(GuidanceData *out);
+
+class GuidanceStore {
+public:
+    static GuidanceStore &instance();
+
+    void set(const GuidanceData &d, int64_t now_ms);
+    GuidanceData get(int64_t now_ms) const;
+
+    /* A fixed turn for the bench, set over the control socket with a
+     * negative test command to clear. -1: follow the feed. */
+    void set_test(int turn);
+    int test() const;
+
+private:
+    GuidanceStore() = default;
+    mutable std::mutex mu_;
+    GuidanceData d_;
+    int64_t at_ms_ = 0;
+    int test_ = -1;
+};
+
+/* Same glass as SpeedOverlaySpec, with a turn arrow, the distance and the
+ * arrival clock in place of the seven-segment speed. w must be a multiple
+ * of four and h even, exactly as a video layer's frame requires. */
+struct GuidanceOverlaySpec {
+    uint32_t w = 0, h = 0;
+    uint32_t blur = 12;
+    uint32_t feather = 14;
+    uint8_t alpha = 214;
+    bool liquid = true;
+    GuidanceData data;
+};
+
+bool guidance_spec_valid(const GuidanceOverlaySpec &spec);
+
+/* The card's foreground as a coverage/alpha mask, exposed for the host test:
+ * arrow, digits and the clock all have to be solid and must not overlap. */
+void guidance_overlay_content(const GuidanceOverlaySpec &spec, std::vector<uint8_t> *mask);
+
+bool guidance_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h,
+                           const SpeedSourceWindow &win, const GuidanceOverlaySpec &spec,
+                           std::vector<uint8_t> *atlas, std::vector<uint8_t> *alpha);
+
 }  // namespace woc
 
 #endif

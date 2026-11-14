@@ -144,6 +144,20 @@ struct SpeedPod {
     bool liquid = false;        /* liquid glass: capsule, lens rim, specular */
 };
 
+/* The PMG guidance card. Same glass as the speed pod, but its content is
+ * carplay's own route guidance (the data behind the BMW HUD arrow), not a
+ * cut-out of the phone's picture. It is its own overlay layer, so the inner
+ * arc's falloff cannot fade it and the map's shape is never touched. */
+struct GuidancePod {
+    bool enabled = false;
+    MapRect rect;
+    uint32_t blur = 12;
+    uint32_t feather = 14;
+    uint32_t alpha = 214;
+    uint32_t fps = 5;
+    bool liquid = true;
+};
+
 /* The phone's maneuver card and its arrival-time bar, lifted out of the
  * decoded alternate-screen frame and drawn as two more glass pods above the
  * full-panel map. CarPlay has no route-data request a head unit can make:
@@ -228,6 +242,7 @@ struct FullViewProfile {
     std::string compatibility = "unverified";   /* unverified/testing/verified/blocked */
     RoadBands bands;            /* the phone frame's info strips on the bezel */
     SpeedPod speed_pod;         /* the self-drawn liquid-glass speed */
+    GuidancePod guidance_pod;    /* the PMG turn / distance / ETA card */
     InfoPods info_pods;         /* maneuver card and arrival time, as glass */
 };
 
@@ -251,6 +266,7 @@ struct FullViewPlan {
     uint32_t fit = 0;                   /* 0 stretch, 1 centre crop (cover) */
     RoadBands bands;                   /* the phone frame's info strips on the bezel */
     SpeedPod speed_pod;                /* the self-drawn liquid-glass speed */
+    GuidancePod guidance_pod;           /* the PMG turn / distance / ETA card */
     InfoPods info_pods;                /* maneuver card and arrival time, as glass */
     std::string warning;
 };

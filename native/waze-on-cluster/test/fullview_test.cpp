@@ -526,6 +526,19 @@ int main()
           "the G08 plan carries the pod's glass and digit settings to the overlay layer");
     check(g08.profile().speed_pod.liquid && g08_safe.speed_pod.liquid,
           "the speed glass pours into the liquid capsule");
+    check(g08.profile().guidance_pod.enabled && g08_safe.guidance_pod.enabled,
+          "G08 asks for the PMG guidance card");
+    check(g08.profile().guidance_pod.rect.x == 1040 && g08.profile().guidance_pod.rect.y == 282 &&
+              g08.profile().guidance_pod.rect.w == 560 && g08.profile().guidance_pod.rect.h == 152,
+          "the card sits on the map's right, taller and wider than the speed pod");
+    check(g08.profile().guidance_pod.rect.y + g08.profile().guidance_pod.rect.h ==
+              g08.profile().speed_pod.rect.y + g08.profile().speed_pod.rect.h &&
+              g08.profile().guidance_pod.rect.h > g08.profile().speed_pod.rect.h &&
+              g08.profile().guidance_pod.rect.x > g08.profile().speed_pod.rect.x,
+          "the two pods share a bottom edge without overlapping");
+    check(g08_safe.guidance_pod.liquid && g08_safe.guidance_pod.alpha == 214 &&
+              g08_safe.guidance_pod.fps == 5,
+          "the G08 plan carries the card's glass settings to its own overlay layer");
     const std::string win_path = source_root() + "build/host/fullview-speed-window.conf";
     FullViewEngine win;
     std::ofstream win_conf(win_path);

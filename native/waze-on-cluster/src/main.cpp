@@ -494,6 +494,9 @@ int serve(Config cfg)
             int kmh = -1;
             if (speed_read_shared(&kmh))
                 SpeedStore::instance().set(kmh, now);
+            GuidanceData gd;
+            if (guidance_read_shared(&gd))
+                GuidanceStore::instance().set(gd, now);
         }
         uint64_t id = 0;
         bool same = false;

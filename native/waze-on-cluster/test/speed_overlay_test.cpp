@@ -227,6 +227,84 @@ int main()
           "a pod with no window under it still draws its card");
     check(differs(icard, inounder), "the map under the glass shows through the blur");
 
+    /* ---- PMG guidance card ------------------------------------------------
+     * It pours exactly the speed pod's glass and only replaces the foreground
+     * with an arrow, the distance and the arrival clock. */
+    GuidanceOverlaySpec gp;
+    gp.w = 480; gp.h = 116; gp.blur = 12; gp.feather = 14; gp.alpha = 214; gp.liquid = true;
+    check(guidance_spec_valid(gp), "a 480x116 card is a usable video frame");
+    GuidanceOverlaySpec gbad = gp; gbad.w = 478;
+    check(!guidance_spec_valid(gbad), "W must be a multiple of four");
+    gbad = gp; gbad.h = 117;
+    check(!guidance_spec_valid(gbad), "H must be even");
+
+    std::vector<uint8_t> empty_fg;
+    guidance_overlay_content(gp, &empty_fg);
+    size_t nz = 0;
+    for (size_t i = 0; i < empty_fg.size(); i++) if (empty_fg[i]) nz++;
+    check(empty_fg.size() == (size_t)480 * 116 && nz == 0,
+          "no PMG guidance means an empty glass, never a stale card");
+
+    gp.data.turn = kTurnRight;
+    gp.data.distance_m = 300;
+    gp.data.arrival_hh = 18;
+    gp.data.arrival_mm = 42;
+    gp.data.eta_min = 18;
+    std::vector<uint8_t> fg;
+    guidance_overlay_content(gp, &fg);
+    auto region = [](const std::vector<uint8_t> &m, uint32_t w, uint32_t x0, uint32_t y0,
+                     uint32_t x1, uint32_t y1) {
+        size_t n = 0;
+        for (uint32_t y = y0; y < y1; y++)
+            for (uint32_t x = x0; x < x1; x++)
+                if (m[(size_t)y * w + x]) n++;
+        return n;
+    };
+    check(region(fg, 480, 10, 10, 115, 106) > 400, "the turn arrow is drawn at the left");
+    check(region(fg, 480, 120, 20, 300, 100) > 400, "the distance digits are drawn in the middle");
+    check(region(fg, 480, 370, 10, 470, 100) > 100, "the arrival clock is drawn at the right");
+
+    std::vector<uint8_t> fg_left;
+    GuidanceOverlaySpec gl = gp; gl.data.turn = kTurnLeft;
+    guidance_overlay_content(gl, &fg_left);
+    check(differs(fg, fg_left), "a left turn is not drawn as a right turn");
+    std::vector<uint8_t> fg_far;
+    GuidanceOverlaySpec gfar = gp; gfar.data.distance_m = 1250;
+    guidance_overlay_content(gfar, &fg_far);
+    check(differs(fg, fg_far), "a kilometre reading changes the distance and its unit");
+
+    std::vector<uint8_t> g_atlas, g_alpha, s_atlas, s_alpha;
+    SpeedOverlaySpec same_glass;
+    same_glass.w = gp.w; same_glass.h = gp.h; same_glass.blur = gp.blur;
+    same_glass.feather = gp.feather; same_glass.alpha = gp.alpha; same_glass.liquid = true;
+    check(guidance_overlay_draw(nullptr, 0, 0, empty, gp, &g_atlas, &g_alpha),
+          "an empty guidance glass draws before the first frame");
+    check(speed_overlay_draw(nullptr, 0, 0, empty, same_glass, &s_atlas, &s_alpha),
+          "the speed pod's glass draws too");
+    check(g_atlas.size() == (size_t)480 * (116 + 58), "the card's atlas is its own NV12 frame");
+    check(g_alpha.size() == (size_t)480 * 116, "the card's glass is one r8 per pixel");
+    check(!differs(g_alpha, s_alpha), "the card pours exactly the speed pod's liquid glass");
+    check(g_alpha[(size_t)58 * 480 + 240] > 200 && g_alpha[0] == 0,
+          "the capsule is opaque at its centre and clear at its corner");
+    check(differs(g_atlas, s_atlas), "only the foreground differs from the speed pod");
+
+    std::vector<uint8_t> g_with_frame, g_frame_alpha;
+    check(guidance_overlay_draw(gframe.data(), 1088, 480, under, gp, &g_with_frame, &g_frame_alpha),
+          "the card draws over a decoded frame");
+    check(differs(g_with_frame, g_atlas), "the map under the glass shows through its blur");
+
+    GuidanceStore::instance().set_test(-1);
+    GuidanceData stale;
+    stale.turn = kTurnRight; stale.distance_m = 300;
+    GuidanceStore::instance().set(stale, 1000);
+    check(GuidanceStore::instance().get(1000 + kGuidanceStaleMs - 1).active(),
+          "a fresh PMG reading is a card");
+    check(!GuidanceStore::instance().get(1000 + kGuidanceStaleMs + 1).active(),
+          "a route that went quiet hides the card");
+    GuidanceStore::instance().set_test(kTurnLeft);
+    check(GuidanceStore::instance().get(0).turn == kTurnLeft, "the bench can force a turn");
+    GuidanceStore::instance().set_test(-1);
+
     printf("speed_overlay_test: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

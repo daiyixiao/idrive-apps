@@ -15,7 +15,15 @@ echo === running fullview_test ===
 build\host\fullview_test.exe
 if errorlevel 1 goto :fail
 
-echo FULLVIEW TEST PASSED
+echo === building speed_overlay_test ===
+"%CXX%" /nologo /std:c++14 /EHsc /W3 /wd4996 /wd4244 /Fo:build\host\ /Fe:build\host\speed_overlay_test.exe /I src test\speed_overlay_test.cpp src\speed_overlay.cpp /link /LIBPATH:%VCDIR%\lib\x64 /LIBPATH:%KITDIR%\Lib\10.0.26100.0\ucrt\x64 /LIBPATH:%KITDIR%\Lib\10.0.26100.0\um\x64
+if errorlevel 1 goto :fail
+
+echo === running speed_overlay_test ===
+build\host\speed_overlay_test.exe
+if errorlevel 1 goto :fail
+
+echo ALL HOST TESTS PASSED
 exit /b 0
 :fail
 echo BUILD OR TEST FAILED

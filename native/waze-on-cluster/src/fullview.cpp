@@ -211,6 +211,13 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("speed_pod_fps", "5");
     cfg.define("speed_pod_unit", "1");
     cfg.define("speed_pod_liquid", "0");
+    cfg.define("guidance_pod", "0");
+    cfg.define("guidance_pod_rect", "");
+    cfg.define("guidance_pod_blur", "12");
+    cfg.define("guidance_pod_feather", "14");
+    cfg.define("guidance_pod_alpha", "214");
+    cfg.define("guidance_pod_fps", "5");
+    cfg.define("guidance_pod_liquid", "1");
     for (unsigned i = 0; i < kMaxInfoPods; i++) {
         cfg.define(pod_key(i).c_str(), "0");
         cfg.define(pod_key(i, "_rect").c_str(), "");
@@ -417,6 +424,49 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             return false;
         }
         p.speed_pod.liquid = (liquid == 1);
+    }
+    /* The PMG guidance card: a third independent overlay layer. Its rect is
+     * a panel position, not a rect of the phone's frame -- the arrow,
+     * distance and arrival clock are drawn from carplay's route data. */
+    {
+        long v = 0;
+        if (!whole(cfg.str("guidance_pod"), 0, 1, &v)) {
+            *err = "guidance_pod must be 0 or 1";
+            return false;
+        }
+        p.guidance_pod.enabled = (v == 1);
+    }
+    if (p.guidance_pod.enabled) {
+        const char *why = parse_map_rect(cfg.str("guidance_pod_rect"), &p.guidance_pod.rect);
+        if (why) {
+            *err = std::string("guidance_pod_rect: ") + why;
+            return false;
+        }
+        const MapRect &r = p.guidance_pod.rect;
+        if (!r.set() || (r.w & 3u) || (r.h & 1u) || r.w < 64 || r.h < 32 || r.w > 1024 || r.h > 512) {
+            *err = "guidance_pod_rect needs W a multiple of 4, H even, 64x32..1024x512";
+            return false;
+        }
+        const char *keys[] = {"guidance_pod_blur", "guidance_pod_feather",
+                              "guidance_pod_alpha", "guidance_pod_fps"};
+        const long maxes[] = {64, 64, 255, 30};
+        const long mins[] = {0, 0, 1, 1};
+        uint32_t *dst[] = {&p.guidance_pod.blur, &p.guidance_pod.feather,
+                           &p.guidance_pod.alpha, &p.guidance_pod.fps};
+        for (unsigned i = 0; i < 4; i++) {
+            long v = 0;
+            if (!whole(cfg.str(keys[i]), mins[i], maxes[i], &v)) {
+                *err = std::string(keys[i]) + " is out of range";
+                return false;
+            }
+            *dst[i] = (uint32_t)v;
+        }
+        long liquid = 1;
+        if (!whole(cfg.str("guidance_pod_liquid"), 0, 1, &liquid)) {
+            *err = "guidance_pod_liquid is out of range";
+            return false;
+        }
+        p.guidance_pod.liquid = (liquid == 1);
     }
     /* The phone's maneuver card and arrival time: two glass pods, each with
      * its own rect on the panel and its own source rect in the decoded frame.
@@ -726,6 +776,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.speed_window_skew = profile_.speed_window_skew;
         p.speed_window_feather = profile_.speed_window_feather;
         p.speed_pod = profile_.speed_pod;
+        p.guidance_pod = profile_.guidance_pod;
         p.warning = profile_.safe_area.set()
             ? "panel-full fills the cluster's visible area inset one ring; the outer gauge ring stays clear"
             : "panel-full is experimental and can cover the gauges, tell-tales and guidance";
@@ -767,6 +818,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
     p.speed_window_skew = profile_.speed_window_skew;
     p.speed_window_feather = profile_.speed_window_feather;
     p.speed_pod = profile_.speed_pod;
+    p.guidance_pod = profile_.guidance_pod;
     return p;
 }
 
