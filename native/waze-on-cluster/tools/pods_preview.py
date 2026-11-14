@@ -55,9 +55,10 @@ def font(size):
 def phone_frame():
     """A stand-in for the decoded alternate-screen H.264 frame.
 
-    The phone keeps its guidance UI inside the safe area: a maneuver card at
-    its top, and an arrival-time / remaining bar along the bottom of the
-    frame. Those are the two rects the profile's *_src keys cut back out.
+    Measured on the car (map_feed's one-frame dump, AMAP navigating): the
+    turn card sits at the frame's top-left, clipped by the frame edge, and
+    the arrival pill at the top-right. Those are the two rects the
+    profile's *_src keys cut back out.
     """
     im = Image.new("RGB", (FRAME_W, FRAME_H), (24, 46, 63))
     d = ImageDraw.Draw(im)
@@ -65,28 +66,22 @@ def phone_frame():
         d.line([(x, 0), (x + FRAME_H, FRAME_H)], fill=(35, 65, 87), width=2)
     for y in range(0, FRAME_H, 80):
         d.line([(0, y), (FRAME_W, y)], fill=(31, 58, 78), width=2)
-    d.line([(520, 0), (520, 170), (672, 268), (672, FRAME_H)],
+    d.line([(520, 120), (520, 300), (560, 400), (560, FRAME_H)],
            fill=(86, 226, 190), width=10, joint="curve")
     d.polygon([(498, 170), (542, 170), (520, 132)], fill=(235, 245, 250))
 
-    # The maneuver card, drawn by the phone at the top of the safe area.
-    sx, sy, sw, sh = SAFE
-    card = (sx, sy, sw, 128)
-    d.rounded_rectangle([card[0], card[1], card[0] + card[2], card[1] + card[3]],
-                        radius=18, fill=(28, 34, 44), outline=(92, 106, 124), width=2)
-    d.polygon([(sx + 46, sy + 92), (sx + 46, sy + 54), (sx + 26, sy + 54),
-               (sx + 70, sy + 16), (sx + 114, sy + 54), (sx + 94, sy + 54),
-               (sx + 94, sy + 92)], fill=(126, 226, 255))
     f_big, f_small = font(46), font(26)
-    d.text((sx + 138, sy + 24), "300 m", font=f_big, fill=(244, 249, 255))
-    d.text((sx + 140, sy + 80), "Turn right · Renmin South Rd", font=f_small, fill=(186, 203, 220))
+    # The turn card, top-left, clipped by the frame edge like AMAP's.
+    d.rounded_rectangle([300, 8, 540, 80], radius=14, fill=(28, 34, 44),
+                        outline=(92, 106, 124), width=2)
+    d.text((316, 14), "505米", font=f_big, fill=(244, 249, 255))
+    d.ellipse([428, 18, 502, 74], outline=(233, 78, 92), width=6)
+    d.text((448, 22), "人", font=f_small, fill=(233, 78, 92))
 
-    # The bottom information bar: arrival time, remaining time, distance.
-    d.rounded_rectangle([0, 400, FRAME_W - 1, FRAME_H - 1], radius=14, fill=(26, 33, 43))
-    d.text((36, 418), "10:42", font=f_big, fill=(246, 250, 255))
-    d.text((280, 418), "12 min", font=f_big, fill=(126, 226, 255))
-    d.text((540, 418), "8.4 km", font=f_big, fill=(246, 250, 255))
-    d.text((860, 424), "Waze", font=f_small, fill=(150, 168, 188))
+    # The arrival pill, top-right.
+    d.rounded_rectangle([784, 8, 968, 60], radius=22, fill=(196, 46, 54),
+                        outline=(246, 250, 255), width=3)
+    d.text((798, 12), "1.4公里 3分钟", font=font(30), fill=(246, 250, 255))
     return im
 
 
