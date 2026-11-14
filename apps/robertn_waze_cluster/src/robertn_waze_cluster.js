@@ -70,19 +70,10 @@ const logger = logging.getSDKLogger();
 const STATE_NAME = 'ST_OnlineApps_WazeCluster';
 const STATUS_NAME = 'wocStatus';
 const MAP_NAME = 'wocMap';
-const ENABLE_NAME = 'wocEnable';
-const DISABLE_NAME = 'wocDisable';
 const RESTART_NAME = 'wocRestart';
 const RESTART_STATUS_NAME = 'wocRestartStatus';
 const WIFI_NAME = 'wocWifi';
 const WIFI_HINT_NAME = 'wocWifiHint';
-const AA_STATUS_NAME = 'wocAaStatus';
-const AA_ENABLE_NAME = 'wocAaEnable';
-const AA_DISABLE_NAME = 'wocAaDisable';
-const AA_ZOOM_NAME = 'wocAaZoom';
-const AA_ZOOM_OUT_NAME = 'wocAaZoomOut';
-const AA_ZOOM_IN_NAME = 'wocAaZoomIn';
-const AA_CARD_NAME = 'wocAaCard';
 const GUIDE_NAME = 'wocGuide';
 const HEAD_GENERAL_NAME = 'wocHeadGeneral';
 const HEAD_HUD_NAME = 'wocHeadHud';
@@ -101,12 +92,9 @@ const FULLVIEW_CAR_NAME = 'wocFullviewCar';
 const FULLVIEW_MOVE_NAMES = { left: 'wocFullviewLeft', right: 'wocFullviewRight', up: 'wocFullviewUp', down: 'wocFullviewDown' };
 const FULLVIEW_CENTRE_NAME = 'wocFullviewCentre';
 const FULLVIEW_RESET_NAME = 'wocFullviewReset';
-/* The ParkReel-style mode picker: one large preview and three explicit
- * choices instead of a drop-down. The pictures ship in the RHMI resource
- * bundle and are addressed by static ResourceId, so they survive an install
- * at any path. The engine's three modes map onto the reference app's
- * immersive / standard / oem. */
-const FULLVIEW_PREVIEW_NAME = 'wocFullviewPreview';
+/* The mode picker: three explicit choices instead of a drop-down. The
+ * engine's three modes are immersive / standard / oem; no preview picture.
+ */
 const MODE_BUTTONS = {
     'panel-safe': 'wocModeImmersive',
     'stock': 'wocModeStandard',
@@ -116,11 +104,6 @@ const MODE_WORDS = {
     'panel-safe': 'Immersive fullscreen',
     'stock': 'Standard view',
     'off': 'OEM display'
-};
-const MODE_PREVIEWS = {
-    'panel-safe': 'pr_immersive.png',
-    'stock': 'pr_standard.png',
-    'off': 'pr_oem.png'
 };
 const CAPTURE_NAME = 'wocCapture';
 const CAPTURE_STATUS = 'wocCaptureStatus';
@@ -243,11 +226,10 @@ class WazeClusterApp extends OnlineApp {
         if (!this._state || !this._logsState) {
             return Promise.reject(new Error(`uiDescription has no ${STATE_NAME} or ${LOGS_STATE}`));
         }
-        const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, ENABLE_NAME, DISABLE_NAME, WIFI_NAME, WIFI_HINT_NAME, AA_STATUS_NAME,
-            AA_ENABLE_NAME, AA_DISABLE_NAME, AA_ZOOM_NAME, AA_ZOOM_OUT_NAME, AA_ZOOM_IN_NAME, AA_CARD_NAME, RESTART_NAME, GUIDE_NAME,
+        const names = [STATUS_NAME, MAP_NAME, RESTART_STATUS_NAME, WIFI_NAME, WIFI_HINT_NAME, RESTART_NAME, GUIDE_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME,
             HEAD_FULLVIEW_NAME, FULLVIEW_MODE_NAME, FULLVIEW_STATUS_NAME, FULLVIEW_CAR_NAME, FULLVIEW_CENTRE_NAME,
-            FULLVIEW_RESET_NAME, FULLVIEW_PREVIEW_NAME]
+            FULLVIEW_RESET_NAME]
             .concat(Object.values(HUD_MOVE_NAMES), Object.values(FULLVIEW_MOVE_NAMES),
                 Object.values(MODE_BUTTONS),
                 [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
@@ -257,17 +239,6 @@ class WazeClusterApp extends OnlineApp {
         if (missing.length) {
             return Promise.reject(new Error(`uiDescription lacks ${missing.join(', ')}`));
         }
-        this._bind(ENABLE_NAME, () => this._control.enableMap());
-        this._bind(DISABLE_NAME, () => this._control.disableMap());
-        this._bind(AA_ENABLE_NAME, () => this._control.enableAa());
-        this._bind(AA_DISABLE_NAME, () => this._control.disableAa());
-        this._bind(AA_ZOOM_OUT_NAME, () => this._control.zoom(-ZOOM_STEP));
-        this._bind(AA_ZOOM_IN_NAME, () => this._control.zoom(ZOOM_STEP));
-        this._bind(AA_CARD_NAME, () => {
-            /* as for the turn box: patchd's answer decides the tick */
-            delete this._written[`selected:${AA_CARD_NAME}`];
-            this._control.toggleCard();
-        });
         this._bind(RESTART_NAME, () => this._control.requestRestart());
         this._bind(GUIDE_NAME, () => {
             /* the HMI ticks or unticks the box itself; the render's answer
@@ -565,22 +536,6 @@ class WazeClusterApp extends OnlineApp {
         }
     }
 
-    /* The mode preview is a static resource in the RHMI bundle. A rejected
-     * mode change must not leave the picture out of step with the engine,
-     * so this always follows fullviewMode(), never the button press. */
-    _setPreview(mode) {
-        const file = MODE_PREVIEWS[mode] || MODE_PREVIEWS.off;
-        const key = `preview:${FULLVIEW_PREVIEW_NAME}`;
-        if (this._written[key] === file) return;
-        this._written[key] = file;
-        Promise.resolve(this._components[FULLVIEW_PREVIEW_NAME]
-            .setValue(0, 'Graphic', file, 'ResourceId'))
-            .catch((err) => {
-                delete this._written[key];
-                logger.warn(`${FULLVIEW_PREVIEW_NAME} render failed: ${err && err.message}`);
-            });
-    }
-
     /* Shows or hides a component unless it already holds that state. */
     _setVisibleComp(name, visible) {
         const key = `visible:${name}`;
@@ -606,24 +561,15 @@ class WazeClusterApp extends OnlineApp {
             return;
         }
         const c = this._control;
-        [[ENABLE_NAME, t('Patch')], [DISABLE_NAME, t('Remove patch')], [AA_ENABLE_NAME, t('Patch')], [AA_DISABLE_NAME, t('Remove patch')],
-            [AA_ZOOM_OUT_NAME, t('Zoom out')], [AA_ZOOM_IN_NAME, t('Zoom in')], [HEAD_GENERAL_NAME, t('General')], [LOGS_NAME, t('Logs')],
-            [HEAD_HUD_NAME, t('HUD')],
+        [[HEAD_GENERAL_NAME, t('General')], [LOGS_NAME, t('Logs')], [HEAD_HUD_NAME, t('HUD')],
             [HUD_MOVE_NAMES.left, t('Move left')], [HUD_MOVE_NAMES.right, t('Move right')], [HUD_MOVE_NAMES.up, t('Move up')],
             [HUD_MOVE_NAMES.down, t('Move down')], [HUD_CENTRE_NAME, t('Centre')],
             [RESTART_NAME, t('Restart head unit')]].forEach(([name, text]) => this._write(name, text));
         this._write(STATUS_NAME, c.statusText());
         this._write(MAP_NAME, c.mapText());
-        this._write(AA_STATUS_NAME, c.aaStatusText());
-        this._write(AA_ZOOM_NAME, c.zoomText());
-        this._write(AA_CARD_NAME, c.cardText());
-        this._setSelected(AA_CARD_NAME, c.cardHidden());
         this._write(CAPTURE_NAME, c.captureButtonText());
         this._write(CAPTURE_STATUS, c.captureText());
-        [[ENABLE_NAME, c.canEnable()], [DISABLE_NAME, c.canDisable()],
-            [AA_ENABLE_NAME, c.canEnableAa()], [AA_DISABLE_NAME, c.canDisableAa()],
-            [AA_ZOOM_OUT_NAME, c.canZoom(-ZOOM_STEP)], [AA_ZOOM_IN_NAME, c.canZoom(ZOOM_STEP)],
-            [AA_CARD_NAME, c.canToggleCard()], [CAPTURE_NAME, c.canCapture()], [RESTART_NAME, c.canRestart()]]
+        [[CAPTURE_NAME, c.canCapture()], [RESTART_NAME, c.canRestart()]]
             .forEach(([name, enabled]) => this._setEnabled(name, enabled));
         const restartText = c.restartText();
         this._setVisibleComp(RESTART_NAME, c.restartNeeded() || c.restartRequested());
@@ -682,7 +628,6 @@ class WazeClusterApp extends OnlineApp {
             this._write(name, t(MODE_WORDS[mode]));
             this._setEnabled(name, c.canChooseFullviewMode() && mode !== c.fullviewMode());
         });
-        this._setPreview(c.fullviewMode());
         this._writeCell(FULLVIEW_MODE_NAME, 'HeaderText', t('Cluster map'), 'Text');
         FULLVIEW_MODES.forEach((m, row) =>
             this._writeCell(FULLVIEW_MODE_NAME, 'ItemText', t(FULLVIEW_MODE_WORDS[m]), 'Text', row));
