@@ -385,6 +385,7 @@ private:
         }
     };
     InfoPodSlot info_[kMaxInfoPods];
+    int64_t dump_check_ms_ = 0; /* last look for the one-frame dump trigger */
     /* The test picture (set_test_pattern): its own atlas, rebuilt each step,
      * and the id that makes the renderer take each one for a new picture. */
     bool test_on_ = false;

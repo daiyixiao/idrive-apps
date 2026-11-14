@@ -829,11 +829,11 @@ static void info_pods()
     const std::string conf = "/tmp/woc-info-pods-" + std::to_string(getpid()) + ".conf";
     std::ofstream out(conf);
     out << "car_code = INFOPOD\ncompatibility = verified\n"
-           "maneuver_pod = 1\nmaneuver_pod_rect = 565,100,772,208\n"
-           "maneuver_pod_src = 286,72,504,128\nmaneuver_pod_fps = 5\nmaneuver_pod_feather = 16\n"
-           "eta_pod = 1\neta_pod_rect = 144,600,1632,120\n"
-           "eta_pod_src = 0,400,1088,80\neta_pod_fps = 5\neta_pod_feather = 16\n"
-           "eta_pod_inset = 0\n";
+           "maneuver_pod = 1\nmaneuver_pod_rect = 586,4,376,124\n"
+           "maneuver_pod_src = 300,8,240,72\nmaneuver_pod_fps = 5\nmaneuver_pod_feather = 16\n"
+           "eta_pod = 1\neta_pod_rect = 1312,4,292,94\n"
+           "eta_pod_src = 784,8,184,52\neta_pod_fps = 5\neta_pod_feather = 16\n"
+           "eta_pod_inset = 8\n";
     out.close();
     std::string err;
     FullViewEngine fv;
@@ -882,16 +882,16 @@ static void info_pods()
         videos++;
         if (x->params.klass == crs::Klass::Content)
             continue;
-        if (x->params.rect.x == 565 && x->params.rect.y == 100)
+        if (x->params.rect.x == 586 && x->params.rect.y == 4)
             turn = x;
-        if (x->params.rect.x == 144 && x->params.rect.y == 600)
+        if (x->params.rect.x == 1312 && x->params.rect.y == 4)
             eta = x;
     }
     ok("info pods: the panel map and both cards fit the five-video-layer budget", videos == 3);
     ok("info pods: the maneuver card is its own overlay at the profile's rect",
-       turn && turn->params.rect.w == 772 && turn->params.rect.h == 208);
+       turn && turn->params.rect.w == 376 && turn->params.rect.h == 124);
     ok("info pods: the ETA bar is its own overlay at the profile's rect",
-       eta && eta->params.rect.w == 1632 && eta->params.rect.h == 120);
+       eta && eta->params.rect.w == 292 && eta->params.rect.h == 94);
     ok("info pods: both pods show only once they have a picture",
        turn && eta && turn->params.visible && eta->params.visible && turn->write_stats().bytes > 0 &&
            eta->write_stats().bytes > 0);
@@ -903,8 +903,8 @@ static void info_pods()
         for (const auto &kv : bg->shown.buffers) {
             if (kv.second.f != crs::TexFormat::R8)
                 continue;
-            glass_turn = glass_turn || kv.second.px.size() == 772u * 208;
-            glass_eta = glass_eta || kv.second.px.size() == 1632u * 120;
+            glass_turn = glass_turn || kv.second.px.size() == 376u * 124;
+            glass_eta = glass_eta || kv.second.px.size() == 292u * 94;
         }
     ok("info pods: each carries its own feathered glass mask", glass_turn && glass_eta);
     ok("info pods: no road band was needed", fv.plan(1920, 720, 1088, 480).bands.on() == 0);

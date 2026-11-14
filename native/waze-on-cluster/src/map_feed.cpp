@@ -9,6 +9,9 @@
 #include <cstring>
 #include <sstream>
 
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include "log.h"
 #include "map_geometry.h"
 
@@ -1190,6 +1193,35 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
      * They go only while the map is on its way to visible: hidden, their
      * pictures would spend the upload budget the map needs and draw nothing. */
     const size_t whole = (size_t)cfg_.video.w * (cfg_.video.h + cfg_.video.h / 2);
+    /* One debug frame: touch /dev/shm/waze-on-cluster-dump and the next
+     * decoded atlas lands in /tmp/waze-on-cluster-frame.nv12 (the yuv_atlas
+     * layout: Y rows 0..h-1, U rows h..h+h/4-1 in columns 0..w/2-1, V the
+     * same rows in columns w/2..w-1) and the trigger file goes away, so one
+     * touch is one frame. Pulled off the car and unpacked, it shows where
+     * the phone really draws its guidance UI -- the only honest way to pin
+     * the guidance pods' source rects. Checked at most twice a second. */
+    if (now_ms - dump_check_ms_ >= 500) {
+        dump_check_ms_ = now_ms;
+        struct stat st;
+        if (atlas->size() == whole && ::stat("/dev/shm/waze-on-cluster-dump", &st) == 0) {
+            const char *out = "/tmp/waze-on-cluster-frame.nv12";
+            const std::string tmp = std::string(out) + ".tmp";
+            FILE *f = fopen(tmp.c_str(), "wb");
+            if (f) {
+                const bool okw = fwrite(atlas->data(), 1, whole, f) == whole;
+                fclose(f);
+                if (okw && rename(tmp.c_str(), out) == 0) {
+                    ::chmod(out, 0644);
+                    log_info("render: dumped the decoded frame to %s (%zu bytes, %ux%u atlas)", out,
+                             whole, cfg_.video.w, cfg_.video.h + cfg_.video.h / 2);
+                } else {
+                    ::unlink(tmp.c_str());
+                    log_warn("render: the frame dump failed to write %s", tmp.c_str());
+                }
+            }
+            ::unlink("/dev/shm/waze-on-cluster-dump");
+        }
+    }
     if (client_.connected() && !scaling_ && !test_on_ && sending() && atlas->size() == whole) {
         for (unsigned i = 0; i < kMaxRoadBands; i++) {
             BandSlot &bs = bands_[i];

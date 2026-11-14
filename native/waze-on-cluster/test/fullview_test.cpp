@@ -175,15 +175,15 @@ int main()
          * else leaves the faded original visible as a double image. */
         check(p.info_pods.on() == 2, std::string(car) + " ships both guidance pods");
         const InfoPod &turn = p.info_pods.v[0];
-        check(turn.enabled && turn.rect.x == 565 && turn.rect.y == 100 && turn.rect.w == 772 &&
-                  turn.rect.h == 208 && turn.src.x == 286 && turn.src.y == 72 && turn.src.w == 504 &&
-                  turn.src.h == 128,
-              std::string(car) + " lifts the maneuver card from the top of the safe area");
+        check(turn.enabled && turn.rect.x == 586 && turn.rect.y == 4 && turn.rect.w == 376 &&
+                  turn.rect.h == 124 && turn.src.x == 300 && turn.src.y == 8 && turn.src.w == 240 &&
+                  turn.src.h == 72,
+              std::string(car) + " lifts the maneuver card from the frame's top-left");
         const InfoPod &eta = p.info_pods.v[1];
-        check(eta.enabled && eta.rect.x == 144 && eta.rect.y == 600 && eta.rect.w == 1632 &&
-                  eta.rect.h == 120 && eta.src.x == 0 && eta.src.y == 400 && eta.src.w == 1088 &&
-                  eta.src.h == 80,
-              std::string(car) + " lifts the arrival time from the bottom info bar");
+        check(eta.enabled && eta.rect.x == 1312 && eta.rect.y == 4 && eta.rect.w == 292 &&
+                  eta.rect.h == 94 && eta.src.x == 784 && eta.src.y == 8 && eta.src.w == 184 &&
+                  eta.src.h == 52,
+              std::string(car) + " lifts the arrival time from the frame's top-right");
         check(turn.rect.w - 2 * turn.inset == turn.src.w * 3 / 2 &&
                   turn.rect.h - 2 * turn.inset == turn.src.h * 3 / 2 &&
                   eta.rect.w - 2 * eta.inset == eta.src.w * 3 / 2 &&
