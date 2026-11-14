@@ -490,10 +490,10 @@ int main()
               g08.profile().shape.top_ry == 354 && g08.profile().shape.bottom_rx == 408 &&
               g08.profile().shape.bottom_ry == 168 && g08.profile().shape.arch == 400,
           "G08 carries the inner-arc parameters: cy / ry_top / ry_bottom / feather");
-    check(g08.profile().shape.fade_top == 12 && g08.profile().shape.fade_bottom == 0 &&
-              g08.profile().shape.feather_top == 48,
-          "G08 keeps a 12 px top falloff, a 48 px upper feather (the phone's cards at the frame's top) "
-          "and the shipped bottom band");
+    check(g08.profile().shape.fade_top == 0 && g08.profile().shape.fade_bottom == 0 &&
+              g08.profile().shape.feather_top == 0,
+          "G08 keeps the shipped falloff bands and feather (the contour is untouchable); "
+          "the fade keys exist for profiles that want them");
     check(g08.set_mode("panel-safe", &err), "G08 panel-safe parses");
     const FullViewPlan g08_safe = g08.plan(1920, 720, 1088, 480);
     rect_is(g08_safe.rect, 144, 0, 1632, 720, "G08 panel-safe is the whole panel quad");
