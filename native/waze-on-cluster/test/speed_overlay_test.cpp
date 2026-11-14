@@ -273,6 +273,25 @@ int main()
     guidance_overlay_content(gfar, &fg_far);
     check(differs(fg, fg_far), "a kilometre reading changes the distance and its unit");
 
+    /* PMG publishes waypoints (arrival clock, travel time, distance) once a
+     * second, but the maneuver only travels in method arguments. That is
+     * still a live card: show the clock/distance, leave the arrow slot empty
+     * rather than inventing a straight-ahead instruction. */
+    GuidanceData eta_only;
+    eta_only.arrival_hh = 23; eta_only.arrival_mm = 29;
+    eta_only.distance_m = 8300; eta_only.eta_min = 13;
+    check(eta_only.active(), "an ETA-only PMG reading is a live card");
+    check(!GuidanceData().active(), "an all-unknown reading is not a card");
+    std::vector<uint8_t> fg_noarrow;
+    GuidanceOverlaySpec gna = gp; gna.data = eta_only;
+    guidance_overlay_content(gna, &fg_noarrow);
+    check(region(fg_noarrow, 480, 10, 10, 115, 106) == 0,
+          "no maneuver leaves the arrow slot empty, never a fake straight arrow");
+    check(region(fg_noarrow, 480, 120, 20, 300, 100) > 400,
+          "the distance is still drawn without a maneuver");
+    check(region(fg_noarrow, 480, 370, 10, 470, 100) > 100,
+          "the arrival clock is still drawn without a maneuver");
+
     std::vector<uint8_t> g_atlas, g_alpha, s_atlas, s_alpha;
     SpeedOverlaySpec same_glass;
     same_glass.w = gp.w; same_glass.h = gp.h; same_glass.blur = gp.blur;

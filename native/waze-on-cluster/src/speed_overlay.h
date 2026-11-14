@@ -173,11 +173,18 @@ enum GuidanceTurn {
 };
 
 struct GuidanceData {
-    int turn = kTurnNone;         /* 0: no guidance, hide the card */
+    int turn = kTurnNone;         /* 0: no maneuver reported for this reading */
     int distance_m = -1;          /* -1: unknown, drawn as dashes */
     int arrival_hh = -1, arrival_mm = -1;  /* clock of arrival, -1: unknown */
     int eta_min = -1;             /* minutes left, -1: unknown */
-    bool active() const { return turn > kTurnNone; }
+    /* ProjectedModeGuiding publishes waypoints (arrival clock, travel time,
+     * remaining distance) once a second, but the maneuver itself only travels
+     * in method arguments we never intercept. A reading with no arrow is
+     * still a valid card: show the clock and distance and leave the arrow
+     * slot empty. Guessing "straight on" here would be a false instruction. */
+    bool active() const {
+        return turn > kTurnNone || arrival_hh >= 0 || distance_m >= 0 || eta_min >= 0;
+    }
 };
 
 /* A reading the feed has not refreshed in this long is a route that ended,

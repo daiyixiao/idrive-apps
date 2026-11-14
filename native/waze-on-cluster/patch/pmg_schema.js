@@ -47,7 +47,16 @@ function convert(all, ifName) {
         case 'struct': s = { t: 'Struct', e: members(def) }; break;
         case 'union': s = { t: 'Union', e: def.members.map(named) }; break;
         case 'enum':
-            s = { t: 'Enum', e: def.items };
+            s = { t: 'Enum', e: Object.assign({}, def.items) };
+            /* BMW sends 0 for "signal not available" on many enums, but the
+             * generated interface frequently omits the 0 item. someip.node
+             * then rejects the whole struct ("Enum value 0 not found"), which
+             * made waypoints/DestinationInfo -- the ETA and remaining
+             * distance -- undecodable. Add a neutral 0 item so the rest of
+             * the struct survives. We only ever decode here, never encode. */
+            if (!Object.keys(s.e).some(function (k) { return s.e[k] === 0; })) {
+                s.e.INVALID = 0;
+            }
             if (def.enumWidth !== undefined && def.enumWidth !== 4) s.w = def.enumWidth;
             break;
         case 'map': s = { t: 'Map', k: type(def.keyDataRef), v: type(def.valueDataRef) }; break;

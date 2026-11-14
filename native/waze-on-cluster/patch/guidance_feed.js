@@ -89,7 +89,7 @@ function log(m) { console.log('guidance-feed: ' + m); }
 function short(v) {
     var s = JSON.stringify(v);
     if (s === undefined) s = String(v);
-    return s.length > 400 ? s.slice(0, 400) + '...' : s;
+    return s.length > 1200 ? s.slice(0, 1200) + '...' : s;
 }
 function norm(k) { return String(k).toLowerCase().replace(/[^a-z0-9]/g, ''); }
 function finite(n) { return typeof n === 'number' && isFinite(n); }
@@ -102,7 +102,52 @@ function blank() {
 /* A scratch accumulator: field names tell us which numbers are which. */
 function scratch() {
     return { turn: 0, dist: undefined, unit: '', eta: undefined,
-             remain: undefined, road: '' };
+             remain: undefined, road: '', dist_m: undefined,
+             arrival_hh: undefined, arrival_mm: undefined };
+}
+
+/* The unit's ProjectedModeGuiding "waypoints" field is a DestinationInfo[]
+ * with a fixed, known shape (confirmed on the car):
+ *   { travelTime: 840,                          // seconds remaining
+ *     estimatedArrivalTime: { time: { hour: 23, minute: 27, ... } },  // LOCAL clock
+ *     formattedDistance: { distance: "8.3", unit: "KM", rawDistance: 8300 },
+ *     distanceFromCurrentToFinalDestination: 0, ... }
+ * Read it by name. The generic walk() below cannot do this reliably: the
+ * trailing ...FinalDestination: 0 overwrites rawDistance, and the arrival
+ * clock is a nested {hour, minute} pair rather than an epoch number. */
+function extractStructured(v, s) {
+    var list = Array.isArray(v) ? v : [v];
+    for (var i = 0; i < list.length; i++) {
+        var w = list[i];
+        if (!w || typeof w !== 'object') continue;
+        var at = w.estimatedArrivalTime;
+        var t = at && at.time;
+        if (t && !t.invalid && finite(t.hour) && finite(t.minute)) {
+            s.arrival_hh = t.hour;
+            s.arrival_mm = t.minute;
+        }
+        var fd = w.formattedDistance;
+        if (fd) {
+            if (finite(fd.rawDistance) && fd.rawDistance > 0) {
+                s.dist_m = fd.rawDistance;              /* already metres */
+            } else {
+                var d = parseFloat(fd.distance);
+                if (finite(d)) {
+                    var u = String(fd.unit || '').toUpperCase();
+                    s.dist = d;
+                    s.unit = UNIT_M[u] !== undefined ? u : 'METER';
+                }
+            }
+        }
+        if (finite(w.travelTime)) s.remain = w.travelTime;
+        ['roadName', 'streetName', 'road', 'street', 'junctionName',
+         'destinationName'].forEach(function (k) {
+            var r = w[k];
+            if (typeof r === 'string' && r.length > 0 && r.length < 64) {
+                s.road = r.replace(/[^A-Za-z0-9 ._/-]/g, '');
+            }
+        });
+    }
 }
 
 function walk(v, key, s, depth) {
@@ -138,9 +183,12 @@ function walk(v, key, s, depth) {
          * ambiguous (it may be a junction type, not a turn), so only the
          * string enums above are trusted. A numeric-only build is visible in
          * guidance-raw.log and can be specialised there. */
-        if (RE_DIST.test(k)) s.dist = n;
+        /* A zero distance is a placeholder (DestinationInfo carries a
+         * distanceFromCurrentToFinalDestination: 0 after the real one); do
+         * not let it clobber a value already read. */
+        if (RE_DIST.test(k) && n > 0) s.dist = n;
         else if (RE_ETA.test(k)) s.eta = n;
-        else if (RE_REMAIN.test(k)) s.remain = n;
+        else if (RE_REMAIN.test(k) && n > 0) s.remain = n;
     }
 }
 
@@ -165,13 +213,30 @@ function clockFromEpoch(sec) {
  * every field; stale fields are kept until the guidance itself goes quiet. */
 function merge(live, s, now) {
     var found = false;
-    var m = toMetres(s);
+    /* A structured rawDistance (metres) is exact; the generic distance+unit
+     * path is only a fallback for other firmware shapes. */
+    var m = finite(s.dist_m) ? Math.round(s.dist_m) : toMetres(s);
     if (s.turn > 0) { live.turn = s.turn; found = true; }
-    if (m >= 0) { live.distance_m = m; found = true; }
+    if (m > 0) { live.distance_m = Math.min(m, 999999); found = true; }
     if (s.road) { live.road = s.road; found = true; }
 
+    /* estimatedArrivalTime.time is already the driver's LOCAL clock. Using
+     * it verbatim avoids the 8 h error from deriving an epoch on a UTC-only
+     * head unit (timeZoneOffset 480 is informational, not a conversion). */
+    if (finite(s.arrival_hh) && finite(s.arrival_mm)) {
+        live.arrival_hh = s.arrival_hh;
+        live.arrival_mm = s.arrival_mm;
+        found = true;
+    }
+
     var eta = s.eta, rem = s.remain;
-    if (finite(eta) || finite(rem)) {
+    if (finite(s.arrival_hh) && finite(rem)) {
+        /* travelTime is seconds remaining; the arrival clock came from the
+         * car, so only the countdown needs deriving. */
+        var r = rem > 43200 ? rem / 60 : rem;
+        live.eta_min = Math.max(0, Math.round(r / 60));
+        found = true;
+    } else if (finite(eta) || finite(rem)) {
         var nowSec = now / 1000, epoch = -1, mins = -1;
         if (finite(eta)) {
             if (eta > 1e11) epoch = eta / 1000;          /* epoch milliseconds */
@@ -235,10 +300,15 @@ function main() {
 
     function ingest(field, v) {
         var s = scratch();
-        walk(v, norm(field), s, 0);
+        extractStructured(v, s);   /* known DestinationInfo shape first */
+        walk(v, norm(field), s, 0); /* generic discovery for everything else */
         var now = Date.now();
+        /* Log every notification verbatim, including ones whose leaves the
+         * extractor does not recognise yet. The real PMG field names and
+         * enums are only observable on the unit; without this the log stays
+         * empty and there is nothing to specialise against. */
+        rawLine(field, v);
         if (merge(live, s, now)) {
-            rawLine(field, v);
             publish(live, true);
             publishedActive = true;
             lastPublished = now;

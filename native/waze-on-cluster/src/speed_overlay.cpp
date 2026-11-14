@@ -685,11 +685,14 @@ void guidance_overlay_content(const GuidanceOverlaySpec &spec, std::vector<uint8
     const uint32_t arrow_w = (uint32_t)(h * 0.80);
     const double ar = std::min((double)h * 0.36, (double)arrow_w * 0.46);
 
-    /* Left: the maneuver arrow. */
-    if (spec.data.turn == kTurnArrive)
-        put_destination(mask, w, h, (double)(pad + arrow_w / 2), (double)h / 2, ar);
-    else
-        put_arrow(mask, w, h, (double)(pad + arrow_w / 2), (double)h / 2, ar, spec.data.turn);
+    /* Left: the maneuver arrow. No maneuver in the feed => leave this slot
+     * empty. Drawing a straight arrow would invent a driving instruction. */
+    if (spec.data.turn > kTurnNone) {
+        if (spec.data.turn == kTurnArrive)
+            put_destination(mask, w, h, (double)(pad + arrow_w / 2), (double)h / 2, ar);
+        else
+            put_arrow(mask, w, h, (double)(pad + arrow_w / 2), (double)h / 2, ar, spec.data.turn);
+    }
 
     /* Middle: the distance. Under a kilometre it is metres, above it km with
      * one decimal place folded into a two-digit reading. */

@@ -5,7 +5,7 @@
 'use strict';
 var fs = require('fs');
 var someip = require('/usr/lib/someip.node');
-var pmgSchema = require('/var/opt/waze-on-cluster/current/guide/pmg_schema.js');
+var pmgSchema = require('/var/opt/waze-on-cluster/current/pmg_schema.js');
 
 var IFACES = '/etc/oap/someip/someip-interfaces.json';
 var PMG = 'de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding';
