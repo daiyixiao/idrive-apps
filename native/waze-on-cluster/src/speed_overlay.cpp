@@ -497,4 +497,164 @@ bool speed_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h, cons
     return true;
 }
 
+/* ---- Guidance / ETA pods ------------------------------------------------
+ * Same glass, same layer plumbing as the speed pod, but the content is the
+ * phone's own pixels rather than rasterised digits. See speed_overlay.h for
+ * why there are two source windows and why the card is a picture, not data.
+ * These helpers live in this translation unit so they reuse exactly the
+ * sampling, blurring and YUV atlas layout the speed pod is signed off on. */
+namespace {
+
+/* A bilinear resample of the decoded frame's `win` into w x h Y/U/V planes.
+ * The window's even/multiple-of-four rules are NV12's: a chroma sample is
+ * one column per two luma columns and one row per two luma rows. */
+bool info_sample(const uint8_t *src, uint32_t sw, uint32_t sh, const SpeedSourceWindow &win,
+                 uint32_t w, uint32_t h, std::vector<uint8_t> *yp,
+                 std::vector<uint8_t> *up, std::vector<uint8_t> *vp)
+{
+    if (!src || !sw || !sh || (sw & 1u) || (sh & 1u) || !w || !h || (w & 3u) || (h & 1u) ||
+        win.w < 2 || win.h < 2 || (win.x & 1u) || (win.y & 1u) ||
+        (uint64_t)win.x + win.w > sw || (uint64_t)win.y + win.h > sh)
+        return false;
+    const uint32_t cw = w / 2, ch = h / 2;
+    yp->assign((size_t)w * h, 0);
+    up->assign((size_t)cw * ch, 128);
+    vp->assign((size_t)cw * ch, 128);
+    const double sx = (double)win.w / w, sy = (double)win.h / h;
+    for (uint32_t y = 0; y < h; y++)
+        for (uint32_t x = 0; x < w; x++)
+            (*yp)[(size_t)y * w + x] = sample_y(src, sw, sh,
+                (double)win.x + ((double)x + 0.5) * sx - 0.5,
+                (double)win.y + ((double)y + 0.5) * sy - 0.5);
+    const double cx = (double)(win.x / 2), cy = (double)(win.y / 2);
+    const double csx = (double)(win.w / 2) / cw, csy = (double)(win.h / 2) / ch;
+    for (uint32_t y = 0; y < ch; y++)
+        for (uint32_t x = 0; x < cw; x++) {
+            const double fx = cx + ((double)x + 0.5) * csx;
+            const double fy = cy + ((double)y + 0.5) * csy;
+            (*up)[(size_t)y * cw + x] = sample_chroma(src, sw, sh, 0, fx, fy);
+            (*vp)[(size_t)y * cw + x] = sample_chroma(src, sw, sh, 1, fx, fy);
+        }
+    return true;
+}
+
+void info_alpha_shape(uint32_t w, uint32_t h, uint32_t feather, uint8_t opacity,
+                      std::vector<uint8_t> *alpha)
+{
+    alpha->assign((size_t)w * h, 0);
+    const uint32_t r = std::min<uint32_t>(feather ? feather : 1, std::min(w, h) / 2);
+    const int32_t cx = (int32_t)w / 2, cy = (int32_t)h / 2;
+    const int32_t ex = (int32_t)w / 2 - (int32_t)r;
+    const int32_t ey = (int32_t)h / 2 - (int32_t)r;
+    for (uint32_t y = 0; y < h; y++)
+        for (uint32_t x = 0; x < w; x++) {
+            const int32_t qx = std::abs((int32_t)x - cx) - ex;
+            const int32_t qy = std::abs((int32_t)y - cy) - ey;
+            const double q = std::sqrt((double)std::max(qx, 0) * std::max(qx, 0) +
+                                       (double)std::max(qy, 0) * std::max(qy, 0));
+            const double d = (double)r - q - std::min(std::max(qx, qy), 0);
+            const double t = std::min(std::max(d, 0.0), (double)r) / (double)r;
+            (*alpha)[(size_t)y * w + x] = (uint8_t)((unsigned)opacity * t);
+        }
+}
+
+}  // namespace
+
+bool info_spec_valid(const InfoOverlaySpec &spec)
+{
+    /* 1792 wide: the phone's full-width ETA bar is 1088 source px, shown at
+     * the fullscreen quad's 1.5x (1632 px), plus a possible glass rim. */
+    return spec.w >= 64 && spec.h >= 32 && !(spec.w & 3u) && !(spec.h & 1u) && spec.w <= 1792 &&
+           spec.h <= 512 && spec.blur <= 64 && spec.feather <= std::min(spec.w, spec.h) / 2 &&
+           spec.alpha > 0 && spec.smoke <= 100 && !(spec.inset & 1u) &&
+           spec.inset * 2 + 16 < std::min(spec.w, spec.h) && spec.fps >= 1 && spec.fps <= 30;
+}
+
+void info_overlay_alpha(const InfoOverlaySpec &spec, std::vector<uint8_t> *alpha)
+{
+    if (!alpha)
+        return;
+    if (!info_spec_valid(spec))
+        return;
+    info_alpha_shape(spec.w, spec.h, spec.feather, spec.alpha, alpha);
+}
+
+bool info_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h,
+                       const SpeedSourceWindow &under, const SpeedSourceWindow &card,
+                       const InfoOverlaySpec &spec, std::vector<uint8_t> *atlas,
+                       std::vector<uint8_t> *alpha)
+{
+    if (!atlas || !info_spec_valid(spec))
+        return false;
+    const uint32_t w = spec.w, h = spec.h, cw = w / 2, ch = h / 2;
+    std::vector<uint8_t> yp((size_t)w * h, 20);
+    std::vector<uint8_t> up((size_t)cw * ch, 128), vp((size_t)cw * ch, 128);
+
+    /* Smoke: the map the pod covers, blurred and darkened, with a lit top
+     * rim. Unlike the speed pod's cool white glass this one stays dark, so a
+     * white-on-dark maneuver card (or a light day-mode one) keeps its own
+     * contrast instead of being washed out. */
+    std::vector<uint8_t> by, bu, bv;
+    if (info_sample(src, src_w, src_h, under, w, h, &by, &bu, &bv)) {
+        const uint32_t r = std::max<uint32_t>(1, spec.blur / 4);
+        std::vector<uint8_t> tmp((size_t)w * h);
+        blur_pass(by.data(), tmp.data(), w, h, r);
+        blur_pass(tmp.data(), by.data(), w, h, r);
+        std::vector<uint8_t> ctmp((size_t)cw * ch);
+        blur_pass(bu.data(), ctmp.data(), cw, ch, r);
+        blur_pass(ctmp.data(), bu.data(), cw, ch, r);
+        blur_pass(bv.data(), ctmp.data(), cw, ch, r);
+        blur_pass(ctmp.data(), bv.data(), cw, ch, r);
+        const double keep = (100.0 - (double)spec.smoke) / 100.0;
+        for (uint32_t y = 0; y < h; y++)
+            for (uint32_t x = 0; x < w; x++) {
+                int v = (int)((double)by[(size_t)y * w + x] * keep + 18.0 * (1.0 - keep));
+                if (y < 2)
+                    v += (2 - y) * 16;
+                yp[(size_t)y * w + x] = sat(v);
+            }
+        for (size_t i = 0; i < up.size(); i++) {
+            up[i] = sat(128 + (int)(((int)bu[i] - 128) * keep));
+            vp[i] = sat(128 + (int)(((int)bv[i] - 128) * keep));
+        }
+    }
+
+    /* The phone's card, lifted out of the frame and laid inside the glass.
+     * Inset is even, so the inner rect keeps the NV12 alignment and both
+     * planes land on whole chroma samples. */
+    const uint32_t iw = w - 2 * spec.inset, ih = h - 2 * spec.inset;
+    const uint32_t icw = iw / 2, ich = ih / 2;
+    std::vector<uint8_t> cy, cu, cv;
+    if (info_sample(src, src_w, src_h, card, iw, ih, &cy, &cu, &cv)) {
+        for (uint32_t y = 0; y < ih; y++)
+            std::memcpy(yp.data() + (size_t)(spec.inset + y) * w + spec.inset,
+                        cy.data() + (size_t)y * iw, iw);
+        for (uint32_t y = 0; y < ich; y++) {
+            uint8_t *u = up.data() + (size_t)(spec.inset / 2 + y) * cw + spec.inset / 2;
+            uint8_t *v = vp.data() + (size_t)(spec.inset / 2 + y) * cw + spec.inset / 2;
+            std::memcpy(u, cu.data() + (size_t)y * icw, icw);
+            std::memcpy(v, cv.data() + (size_t)y * icw, icw);
+        }
+        /* A one-pixel lit rim above the card separates it from the smoke. */
+        if (spec.inset) {
+            const uint32_t ry = spec.inset - 1;
+            for (uint32_t x = spec.inset; x < spec.inset + iw; x++) {
+                uint8_t &p = yp[(size_t)ry * w + x];
+                p = sat((int)p + 22);
+            }
+        }
+    }
+
+    atlas->assign((size_t)w * h + (size_t)w * ch, 128);
+    std::memcpy(atlas->data(), yp.data(), yp.size());
+    for (uint32_t y = 0; y < ch; y++) {
+        uint8_t *row = atlas->data() + (size_t)(h + y) * w;
+        std::memcpy(row, up.data() + (size_t)y * cw, cw);
+        std::memcpy(row + cw, vp.data() + (size_t)y * cw, cw);
+    }
+    if (alpha)
+        info_overlay_alpha(spec, alpha);
+    return true;
+}
+
 }  // namespace woc

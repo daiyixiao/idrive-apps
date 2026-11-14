@@ -141,6 +141,62 @@ int main()
     store.set_test(-1);
     check(store.get(20000) == -1, "clearing the bench value restores the app's reading");
 
+    /* ---- The guidance / ETA pods ---------------------------------------
+     * Same glass and layer plumbing as the speed pod, but their content is
+     * the phone's own card pixels cut out of the decoded frame. Two windows:
+     * `under` blurs the map beneath the pod, `card` supplies the card. */
+    InfoOverlaySpec ip;
+    ip.w = 520; ip.h = 144; ip.blur = 8; ip.feather = 16;
+    ip.alpha = 222; ip.inset = 8; ip.smoke = 62; ip.fps = 5;
+    check(info_spec_valid(ip), "a 520x144 guidance pod is a usable video frame");
+    InfoOverlaySpec odd = ip; odd.w = 522;
+    check(!info_spec_valid(odd), "a pod's width must be a multiple of four");
+    odd = ip; odd.inset = 7;
+    check(!info_spec_valid(odd), "an odd inset breaks NV12 chroma alignment");
+    odd = ip; odd.inset = 70;
+    check(!info_spec_valid(odd), "an inset that leaves no card is refused");
+    odd = ip; odd.smoke = 101;
+    check(!info_spec_valid(odd), "smoke is a percentage");
+
+    SpeedSourceWindow under, card, other_card;
+    under.x = 370; under.y = 24; under.w = 346; under.h = 96;
+    card.x = 286; card.y = 72; card.w = 504; card.h = 128;
+    other_card.x = 0; other_card.y = 0; other_card.w = 504; other_card.h = 128;
+
+    std::vector<uint8_t> ia, ib, ialpha;
+    check(info_overlay_draw(nullptr, 0, 0, under, card, ip, &ia, &ialpha),
+          "an empty glass draws before the first frame");
+    check(ia.size() == (size_t)520 * (144 + 72), "the pod's atlas is its own NV12 frame");
+    check(ialpha.size() == (size_t)520 * 144, "the pod's glass is one r8 per pixel");
+    check(ialpha[(size_t)72 * 520 + 260] > 200 && ialpha[0] == 0,
+          "the glass is opaque at its centre and clear at its corner");
+    check(!info_overlay_draw(nullptr, 0, 0, under, card, odd, &ib, nullptr),
+          "an invalid pod draws nothing");
+
+    /* A decoded frame with a bright maneuver card inside the source rect. */
+    std::vector<uint8_t> gframe((size_t)1088 * (480 + 240), 60);
+    for (uint32_t y = 80; y < 180; y++)
+        for (uint32_t x = 300; x < 700; x++)
+            gframe[(size_t)y * 1088 + x] = 230;
+    std::vector<uint8_t> icard, icard_alpha;
+    check(info_overlay_draw(gframe.data(), 1088, 480, under, card, ip, &icard, &icard_alpha),
+          "a pod draws over a decoded frame");
+    check(icard.size() == ia.size(), "a decoded frame does not change the atlas size");
+    check(icard[(size_t)60 * 520 + 100] > 180,
+          "the phone's card pixels are lifted into the glass");
+    check(icard[(size_t)2 * 520 + 2] < 90,
+          "the inset around the card stays dark smoked glass");
+    check(!differs(ialpha, icard_alpha), "the glass shape does not follow the card");
+
+    std::vector<uint8_t> iother;
+    check(info_overlay_draw(gframe.data(), 1088, 480, under, other_card, ip, &iother, nullptr),
+          "a different source rect draws");
+    check(differs(icard, iother), "the card comes from its source rect, not from the map under the pod");
+    std::vector<uint8_t> inounder;
+    check(info_overlay_draw(gframe.data(), 1088, 480, empty, card, ip, &inounder, nullptr),
+          "a pod with no window under it still draws its card");
+    check(differs(icard, inounder), "the map under the glass shows through the blur");
+
     printf("speed_overlay_test: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

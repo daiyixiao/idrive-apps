@@ -277,6 +277,14 @@ private:
     void make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th);
     /* Visible only once it has a picture, and only while the map shows. */
     void show_pod(bool want);
+    /* The phone's maneuver card and arrival time, as two more glass pods.
+     * They use the speed pod's overlay layer, small NV12 atlas and fixed r8
+     * mask, but lift their content from the decoded frame instead of drawing
+     * digits. The renderer has five video places in all, so a pod whose layer
+     * was refused is asked for again like a road band is. */
+    void make_info_pod(unsigned i, const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th);
+    void show_info_pod(unsigned i, bool want);
+    void ask_info_pods(int64_t now_ms);
     /* A layer that scales: the scaled frame to the renderer, and the newest
      * frame to the worker once the frame rate allows (offer and poll). */
     void send_pending(int64_t now_ms);
@@ -352,6 +360,31 @@ private:
         }
     };
     SpeedPodSlot pod_;
+    /* The two guidance pods. `under` is where the pod's rect sits in the
+     * decoded frame (for the glass blur); `card` is where the phone drew the
+     * card or the ETA (for the content). Both are frame pixels. */
+    struct InfoPodSlot {
+        InfoPod pod;
+        SpeedSourceWindow under, card;
+        uint32_t layer = 0;
+        uint32_t mask_asset = 0;
+        cr::LayerOptions lo;
+        std::vector<uint8_t> atlas, alpha;
+        size_t want = 0;
+        int64_t last_ms = 0;
+        int64_t try_ms = 0;
+        unsigned tries = 0;
+        bool has_frame = false;
+        bool refused = false;
+        uint32_t dropped = 0;
+        void reset()
+        {
+            const uint32_t d = dropped;
+            *this = InfoPodSlot();
+            dropped = d;
+        }
+    };
+    InfoPodSlot info_[kMaxInfoPods];
     /* The test picture (set_test_pattern): its own atlas, rebuilt each step,
      * and the id that makes the renderer take each one for a new picture. */
     bool test_on_ = false;

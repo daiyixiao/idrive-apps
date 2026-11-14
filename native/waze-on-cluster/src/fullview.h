@@ -133,6 +133,46 @@ struct SpeedPod {
     bool unit = true;           /* small km/h beside the digits */
 };
 
+/* The phone's maneuver card and its arrival-time bar, lifted out of the
+ * decoded alternate-screen frame and drawn as two more glass pods above the
+ * full-panel map. CarPlay has no route-data request a head unit can make:
+ * ICSafeAreaProvider (patch/carplay_patch.js) tells the phone where the
+ * cluster screen's view and safe areas are, and the phone draws the card and
+ * the ETA into the H.264 picture it sends. Waze publishes nothing on iAP2's
+ * route-guidance stream -- the stream Audi's RGI reads -- so those pixels are
+ * the only guidance this platform can show.
+ *
+ * `src` is the rect in the DECODED FRAME (1088x480 by default) where the
+ * phone put the card; `rect` is where the glass goes in PANEL pixels and is
+ * also the overlay layer's frame. The two are independent, so moving a card
+ * is a profile push, not a patch to the head unit's CarPlay binary. */
+const unsigned kMaxInfoPods = 2;   /* 0: maneuver card, 1: arrival time */
+
+struct InfoPod {
+    bool enabled = false;
+    MapRect rect;                  /* panel px, also the layer's frame */
+    MapRect src;                   /* the card's rect in the decoded frame */
+    uint32_t blur = 8;             /* blur of the map under the glass */
+    uint32_t feather = 16;         /* rounded corner and edge ramp, px */
+    uint32_t alpha = 222;          /* glass opacity, 1..255 */
+    uint32_t inset = 8;            /* card's margin inside the glass, even */
+    uint32_t smoke = 62;           /* 0..100: how dark the glass is */
+    uint32_t fps = 5;              /* refresh cap */
+};
+
+const char *info_pod_key(unsigned i);   /* "maneuver", "eta" */
+
+struct InfoPods {
+    InfoPod v[kMaxInfoPods];
+    unsigned on() const
+    {
+        unsigned n = 0;
+        for (unsigned i = 0; i < kMaxInfoPods; i++)
+            n += v[i].enabled;
+        return n;
+    }
+};
+
 struct FullViewProfile {
     std::string car_code = "unknown";
     std::string mgu_version;
@@ -177,6 +217,7 @@ struct FullViewProfile {
     std::string compatibility = "unverified";   /* unverified/testing/verified/blocked */
     RoadBands bands;            /* the phone frame's info strips on the bezel */
     SpeedPod speed_pod;         /* the self-drawn liquid-glass speed */
+    InfoPods info_pods;         /* maneuver card and arrival time, as glass */
 };
 
 struct FullViewPlan {
@@ -199,6 +240,7 @@ struct FullViewPlan {
     uint32_t fit = 0;                   /* 0 stretch, 1 centre crop (cover) */
     RoadBands bands;                   /* the phone frame's info strips on the bezel */
     SpeedPod speed_pod;                /* the self-drawn liquid-glass speed */
+    InfoPods info_pods;                /* maneuver card and arrival time, as glass */
     std::string warning;
 };
 

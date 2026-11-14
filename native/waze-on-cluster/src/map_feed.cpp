@@ -288,6 +288,9 @@ MapFeed::MapFeed(const FeedConfig &cfg)
                 return;
         if (op == "drop" && pod_.dropped && ref == pod_.dropped)
             return;
+        for (unsigned i = 0; i < kMaxInfoPods; i++)
+            if (op == "drop" && info_[i].dropped && ref == info_[i].dropped)
+                return;
         log_error("render: %s refused: %s", op.c_str(), reason.c_str());
         if (op != "layer")
             return;
@@ -315,6 +318,22 @@ MapFeed::MapFeed(const FeedConfig &cfg)
             pod_.want = 0;
             pod_.has_frame = false;
             pod_.refused = false;
+            return;
+        }
+        /* A guidance pod's refusal is not the map's either: five video
+         * places are shared with the HUD map and the road bands, so one of
+         * these is the most likely to lose the race. ask_info_pods() asks
+         * again a few times, exactly as a road band does. */
+        for (unsigned i = 0; i < kMaxInfoPods; i++) {
+            InfoPodSlot &ps = info_[i];
+            if (!ps.layer || ref != ps.layer)
+                continue;
+            ps.dropped = ps.layer;
+            client_.drop(ps.layer);
+            ps.layer = 0;
+            ps.want = 0;
+            ps.has_frame = false;
+            ps.refused = false;
             return;
         }
         refused_ = reason;
@@ -353,6 +372,13 @@ void MapFeed::make_layer()
     if (pod_.mask_asset)
         client_.drop(pod_.mask_asset);
     pod_.reset();
+    for (unsigned i = 0; i < kMaxInfoPods; i++) {
+        if (info_[i].layer)
+            client_.drop(info_[i].layer);
+        if (info_[i].mask_asset)
+            client_.drop(info_[i].mask_asset);
+        info_[i].reset();
+    }
     uint32_t tw = 0, th = 0;
     if (!target_size(client_.targets, cfg_.target, &tw, &th)) {
         refused_ = "the cluster renderer has no target " + cfg_.target;
@@ -537,6 +563,18 @@ void MapFeed::make_layer()
      * frame the layer under it is showing, which cover scales and crops. */
     if (layer_ && fv.enabled && fv.target == "panel" && fv.speed_pod.enabled)
         make_speed_pod(fv, q, tw, th);
+    /* The maneuver card and the arrival time are lifted from the same frame
+     * the map is showing. They are independent overlay layers, so the inner
+     * arc's alpha ramp cannot fade the card at the top of the picture. Their
+     * order is the profile's: 0 maneuver, 1 ETA. */
+    for (unsigned i = 0; i < kMaxInfoPods; i++) {
+        if (!fv.info_pods.v[i].enabled)
+            continue;
+        if (layer_ && fv.enabled && fv.target == "panel")
+            make_info_pod(i, fv, q, tw, th);
+        else
+            log_warn("render: %s pod left out: it needs a panel map layer", info_pod_key(i));
+    }
 }
 
 /* One strip's own layer, asked for with the map's and again on poll() while
@@ -766,6 +804,133 @@ void MapFeed::show_pod(bool want)
     client_.set(pod_.layer, pod_.lo);
 }
 
+/* A guidance pod's own overlay layer. This is the speed pod's plumbing --
+ * one small NV12 frame, one fixed r8 glass, its own fps -- with the phone's
+ * own card pixels in place of the seven-segment digits. `under` maps the
+ * panel rect back into the decoded frame for the blur; `card` is the frame
+ * rect ICSafeAreaProvider made the phone draw the guidance UI in. */
+void MapFeed::make_info_pod(unsigned i, const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th)
+{
+    InfoPodSlot &ps = info_[i];
+    const InfoPod &ip = fv.info_pods.v[i];
+    ps.pod = ip;
+    if (ps.layer || !layer_ || !ip.enabled || cfg_.target == "hud")
+        return;
+    if (!ip.rect.fits(tw, th)) {
+        log_warn("render: %s pod rect %u,%u %ux%u is outside %s (%ux%u); left out", info_pod_key(i),
+                 ip.rect.x, ip.rect.y, ip.rect.w, ip.rect.h, cfg_.target.c_str(), tw, th);
+        return;
+    }
+    InfoOverlaySpec spec;
+    spec.w = ip.rect.w;
+    spec.h = ip.rect.h;
+    spec.blur = ip.blur;
+    spec.feather = ip.feather;
+    spec.alpha = (uint8_t)ip.alpha;
+    spec.inset = ip.inset;
+    spec.smoke = ip.smoke;
+    spec.fps = ip.fps;
+    if (!info_spec_valid(spec)) {
+        log_warn("render: %s pod %ux%u is not a usable video frame; left out", info_pod_key(i), spec.w, spec.h);
+        return;
+    }
+    ps.under = speed_cover_window((int32_t)q.x, (int32_t)q.y, q.w, q.h, cfg_.video.w, cfg_.video.h,
+                                  (int32_t)ip.rect.x, (int32_t)ip.rect.y, ip.rect.w, ip.rect.h,
+                                  fv.fit == 1);
+    ps.card.x = ip.src.x;
+    ps.card.y = ip.src.y;
+    ps.card.w = ip.src.w;
+    ps.card.h = ip.src.h;
+
+    cr::VideoOptions pvo;
+    pvo.w = spec.w;
+    pvo.h = spec.h;
+    pvo.fps = spec.fps;
+    pvo.level_bits = cfg_.video.level_bits;
+    pvo.dirty_threshold = cfg_.video.dirty_threshold;
+    pvo.settle_ms = cfg_.video.settle_ms;
+    pvo.pan_blocks = false;
+    pvo.stall_ms = cfg_.video.stall_ms;
+    pvo.fit = 0;
+    cr::LayerOptions plo;
+    plo.target = cfg_.target;
+    plo.klass = "overlay";
+    plo.contend = false;
+    plo.guide_hold = cfg_.guide_hold;
+    plo.yield = 1;
+    plo.x = (int)ip.rect.x;
+    plo.y = (int)ip.rect.y;
+    plo.w = spec.w;
+    plo.h = spec.h;
+    plo.visible = false;
+    ps.lo = plo;
+    ps.want = (size_t)spec.w * (spec.h + spec.h / 2);
+    ps.layer = client_.video(plo, pvo);
+    if (!ps.layer)
+        return;
+
+    /* The glass never changes shape: upload its r8 once. The card's pixels
+     * live in the Y/U/V planes, so a changing turn never leaves a ghost. */
+    if (info_overlay_draw(nullptr, 0, 0, ps.under, ps.card, spec, &ps.atlas, &ps.alpha)) {
+        cr::AssetOptions ao;
+        ao.target = cfg_.target;
+        ao.r8 = true;
+        ao.w = spec.w;
+        ao.h = spec.h;
+        ao.bilinear = true;
+        ps.mask_asset = client_.asset(ao);
+        if (ps.mask_asset && client_.pixels(ps.mask_asset, {}, ps.alpha.data(), ps.alpha.size()))
+            client_.bind(ps.layer, "u_mask", ps.mask_asset);
+        else {
+            if (ps.mask_asset)
+                client_.drop(ps.mask_asset);
+            ps.mask_asset = 0;
+            log_warn("render: %s pod keeps a hard edge: its %ux%u glass mask was refused",
+                     info_pod_key(i), spec.w, spec.h);
+        }
+    }
+    log_info("render: %s pod %ux%u at %u,%u on %s, %u fps, card rows %u..%u cols %u..%u, "
+             "map rows %u..%u cols %u..%u",
+             info_pod_key(i), spec.w, spec.h, ip.rect.x, ip.rect.y, cfg_.target.c_str(), spec.fps,
+             ps.card.y, ps.card.y + ps.card.h, ps.card.x, ps.card.x + ps.card.w,
+             ps.under.y, ps.under.y + ps.under.h, ps.under.x, ps.under.x + ps.under.w);
+}
+
+void MapFeed::show_info_pod(unsigned i, bool want)
+{
+    InfoPodSlot &ps = info_[i];
+    if (!ps.layer)
+        return;
+    const bool visible = want && ps.has_frame;
+    if (ps.lo.visible == visible)
+        return;
+    ps.lo.visible = visible;
+    client_.set(ps.layer, ps.lo);
+}
+
+void MapFeed::ask_info_pods(int64_t now_ms)
+{
+    if (!client_.connected())
+        return;
+    for (unsigned i = 0; i < kMaxInfoPods; i++) {
+        InfoPodSlot &ps = info_[i];
+        if (ps.layer || !ps.pod.enabled || ps.tries >= kBandTries)
+            continue;
+        if (ps.try_ms && now_ms - ps.try_ms < kBandRetryMs)
+            continue;
+        ps.try_ms = now_ms;
+        ps.tries++;
+        /* The map's quad is needed for `under`; it does not change between
+         * make_layer() and this retry, so rebuild it from the same target. */
+        uint32_t tw = 0, th = 0;
+        if (!target_size(client_.targets, cfg_.target, &tw, &th))
+            continue;
+        const crk::QuadRect q = quad(tw, th);
+        const FullViewPlan fv = cfg_.fullview.plan(tw, th, cfg_.video.w, cfg_.video.h);
+        make_info_pod(i, fv, q, tw, th);
+    }
+}
+
 /* The strips whose layer the renderer has not given: a place frees when
  * another video layer goes, so ask again -- kBandTries times, kBandRetryMs
  * apart. A car that never has a place free should say so five times, not
@@ -862,6 +1027,8 @@ void MapFeed::set_test_pattern(bool on)
     for (unsigned i = 0; i < kMaxRoadBands; i++)
         show_band(i, want);
     show_pod(want);
+    for (unsigned i = 0; i < kMaxInfoPods; i++)
+        show_info_pod(i, want);
     if (!layer_) {
         log_info("render: %s test picture %s (no layer yet)", cfg_.target.c_str(), on ? "on" : "off");
         return;
@@ -959,6 +1126,13 @@ void MapFeed::set_guide_hold(bool hold)
         pod_.lo.guide_hold = hold;
         client_.set(pod_.layer, pod_.lo);
     }
+    for (unsigned i = 0; i < kMaxInfoPods; i++) {
+        InfoPodSlot &ps = info_[i];
+        if (ps.layer && ps.lo.guide_hold != hold) {
+            ps.lo.guide_hold = hold;
+            client_.set(ps.layer, ps.lo);
+        }
+    }
 }
 
 void MapFeed::poll(int64_t now_ms)
@@ -971,6 +1145,7 @@ void MapFeed::poll(int64_t now_ms)
     }
     client_.poll(now_ms);
     ask_bands(now_ms);
+    ask_info_pods(now_ms);
     send_pending(now_ms);
     if (connected_ && !client_.connected()) {
         connected_ = false;
@@ -1076,6 +1251,44 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
             }
         }
     }
+    /* The two guidance pods: cut the phone's card / ETA pixels out of this
+     * very frame, before the map layer swaps the atlas away. The glass under
+     * them is the map the pod covers (ps.under), the content is the frame's
+     * own guidance UI (ps.card). Each keeps its own low fps. */
+    if (client_.connected() && !scaling_ && !test_on_ && sending() && atlas->size() == whole) {
+        for (unsigned i = 0; i < kMaxInfoPods; i++) {
+            InfoPodSlot &ps = info_[i];
+            if (!ps.layer || !ps.pod.enabled || !band_due(now_ms, ps.last_ms, ps.pod.fps))
+                continue;
+            InfoOverlaySpec spec;
+            spec.w = ps.pod.rect.w;
+            spec.h = ps.pod.rect.h;
+            spec.blur = ps.pod.blur;
+            spec.feather = ps.pod.feather;
+            spec.alpha = (uint8_t)ps.pod.alpha;
+            spec.inset = ps.pod.inset;
+            spec.smoke = ps.pod.smoke;
+            spec.fps = ps.pod.fps;
+            if (!info_overlay_draw(atlas->data(), cfg_.video.w, cfg_.video.h, ps.under, ps.card, spec,
+                                   &ps.atlas, nullptr))
+                continue;
+            if (ps.atlas.size() != ps.want) {
+                if (!ps.refused) {
+                    ps.refused = true;
+                    log_warn("render: %s pod draws %zu bytes, its layer takes %zu; not sent",
+                             info_pod_key(i), ps.atlas.size(), ps.want);
+                }
+            } else if (client_.frame(ps.layer, ps.atlas.data(), ps.atlas.size(), id)) {
+                ps.last_ms = now_ms;
+                ps.has_frame = true;
+                ps.refused = false;
+                show_info_pod(i, live_ && !frozen_ && picture_ == Picture::Shown);
+            } else if (!ps.refused) {
+                ps.refused = true;
+                log_warn("render: the %s pod's frame was refused", info_pod_key(i));
+            }
+        }
+    }
     if (scaling_ || !sending() || !client_.frame(layer_, atlas, id)) {
         hold(atlas, id);
     } else {
@@ -1107,6 +1320,12 @@ void MapFeed::repeat(uint64_t id, int64_t now_ms)
          * still holds its last picture: a repeat brings it back whole. */
         if (pod_.layer && pod_.has_frame && client_.repeat(pod_.layer, id))
             show_pod(live_ && !frozen_ && picture_ == Picture::Shown);
+        /* The guidance pods' last card comes back the same way. */
+        for (unsigned i = 0; i < kMaxInfoPods; i++) {
+            InfoPodSlot &ps = info_[i];
+            if (ps.layer && ps.has_frame && client_.repeat(ps.layer, id))
+                show_info_pod(i, live_ && !frozen_ && picture_ == Picture::Shown);
+        }
     }
     if (sending())
         send_newest();
@@ -1232,6 +1451,8 @@ void MapFeed::set_stream(bool live, bool frozen, Picture picture)
         for (unsigned i = 0; i < kMaxRoadBands; i++)
             show_band(i, false);
         show_pod(false);
+        for (unsigned i = 0; i < kMaxInfoPods; i++)
+            show_info_pod(i, false);
     }
     if (test_on_)
         return;

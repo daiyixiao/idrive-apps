@@ -98,6 +98,49 @@ void speed_seven_segment(uint32_t dw, uint32_t dh, uint32_t thickness, std::vect
 /* True when the spec's dimensions can be sent as a video layer's frame. */
 bool speed_spec_valid(const SpeedOverlaySpec &spec);
 
+/* ---- Guidance / ETA pods -------------------------------------------------
+ * The phone draws its maneuver card and its arrival time into the alternate
+ * screen's H.264 picture; CarPlay has no JSON route API for a head unit to
+ * ask for them (and Waze publishes nothing on iAP2's route-guidance stream,
+ * the one Audi's RGI reads). What makes them readable over a full-panel map
+ * is therefore the same trick as the speed pod: an independent overlay video
+ * layer, a small NV12 atlas and a fixed r8 glass alpha, refreshed at its own
+ * low fps. The layer sits above the map's own alpha, so the inner-arc
+ * vignette cannot fade the card the way it fades the top of the map.
+ *
+ * Two source windows are involved and they are NOT the same rect:
+ *   under  where in the decoded frame the pod's panel rect sits, so the glass
+ *          blurs exactly the map beneath it (speed_cover_window);
+ *   card   the rect of the frame where the phone actually drew the card or
+ *          the ETA, cut out and scaled into the glass.
+ * That is what "requesting" the card means here: the head unit advertises the
+ * cluster screen's view/safe area (patch/carplay_patch.js), the iPhone places
+ * its guidance UI inside it, and this pod lifts those pixels back out. */
+struct InfoOverlaySpec {
+    uint32_t w = 0, h = 0;         /* the layer's own frame, and its rect */
+    uint32_t blur = 8;             /* box-blur radius of the map under the glass */
+    uint32_t feather = 16;         /* rounded corner and edge ramp, px */
+    uint8_t alpha = 222;           /* the glass's opacity, 1..255 */
+    uint32_t inset = 8;            /* the lifted card's margin inside the glass */
+    uint32_t smoke = 62;           /* 0..100: how much dark glass hides the map */
+    uint32_t fps = 5;              /* refresh cap, kept here for the plan */
+};
+
+bool info_spec_valid(const InfoOverlaySpec &spec);
+
+/* The glass shape, uploaded once when the layer is made. Fixed, like the
+ * speed pod's: the card's pixels change in the Y plane, never in the mask. */
+void info_overlay_alpha(const InfoOverlaySpec &spec, std::vector<uint8_t> *alpha);
+
+/* Draws the pod. `under` and `card` are both in the decoded frame's pixels.
+ * A null src still draws an empty glass, which is what a layer needs before
+ * its first picture. Returns false, leaving *atlas alone, on a bad spec.
+ * Pass a null alpha to skip the mask once it has been uploaded. */
+bool info_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h,
+                       const SpeedSourceWindow &under, const SpeedSourceWindow &card,
+                       const InfoOverlaySpec &spec, std::vector<uint8_t> *atlas,
+                       std::vector<uint8_t> *alpha);
+
 }  // namespace woc
 
 #endif

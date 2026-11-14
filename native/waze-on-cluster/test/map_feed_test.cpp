@@ -816,6 +816,101 @@ static void band_subrect()
     ::unlink(conf.c_str());
 }
 
+/* The phone's maneuver card and arrival time, drawn as two glass pods over
+ * the fullscreen map. Each is the speed pod's own overlay layer: a small
+ * NV12 frame cut from the decoded atlas, a fixed r8 glass uploaded once, and
+ * its own fps. Two pods also prove the five-video-layer budget holds with
+ * the panel map beside them. */
+static void info_pods()
+{
+    Rig b(false, 6000, false, true, false);
+    b.feed.reset();
+    b.start();
+    const std::string conf = "/tmp/woc-info-pods-" + std::to_string(getpid()) + ".conf";
+    std::ofstream out(conf);
+    out << "car_code = INFOPOD\ncompatibility = verified\n"
+           "maneuver_pod = 1\nmaneuver_pod_rect = 565,100,772,208\n"
+           "maneuver_pod_src = 286,72,504,128\nmaneuver_pod_fps = 5\nmaneuver_pod_feather = 16\n"
+           "eta_pod = 1\neta_pod_rect = 144,600,1632,120\n"
+           "eta_pod_src = 0,400,1088,80\neta_pod_fps = 5\neta_pod_feather = 16\n"
+           "eta_pod_inset = 0\n";
+    out.close();
+    std::string err;
+    FullViewEngine fv;
+    const bool loaded = fv.load_profile(conf, &err) && fv.set_mode("auto", &err);
+    FeedConfig bfc;
+    bfc.socket = b.path;
+    bfc.video.level_bits = 0;
+    MapFeeds feeds(bfc, true, false, 10);
+    feeds.set_stream(true, false, Picture::Shown);
+    std::vector<uint8_t> spare;
+    const auto pump = [&](int64_t ms, const std::vector<uint8_t> *frame) {
+        for (int64_t t = 0; t < ms; t += 5) {
+            b.now += 5;
+            if (frame && t % 65 == 0) {
+                spare.assign(frame->begin(), frame->end());
+                spare[(size_t)((b.now / 65) % 130 + 60) * 1088] ^= 0x80;
+                feeds.offer(&spare, (uint64_t)b.now, b.now);
+            }
+            for (int round = 0; round < 400; round++) {
+                std::vector<pollfd> fds;
+                const size_t first = b.svc->poll_fds(&fds);
+                const int n = ::poll(fds.data(), fds.size(), 0);
+                b.port.tick(b.now);
+                b.svc->after_poll(fds, first, b.now);
+                const bool pending = feeds.cluster() && feeds.cluster()->wants_write();
+                feeds.poll(b.now);
+                if (round > 0 && n <= 0 && !pending)
+                    break;
+            }
+        }
+    };
+    const std::vector<uint8_t> f1 = atlas(1);
+    pump(200, &f1);
+    ok("info pods: the profile with two cards loads", loaded && feeds.set_fullview(fv, &err));
+    if (!loaded) {
+        ::unlink(conf.c_str());
+        return;
+    }
+    pump(900, &f1);
+
+    const crs::Layer *turn = nullptr, *eta = nullptr;
+    unsigned videos = 0;
+    for (const crs::Layer *x : b.svc->compositor().layers()) {
+        if (std::string(x->kind()) != "video")
+            continue;
+        videos++;
+        if (x->params.klass == crs::Klass::Content)
+            continue;
+        if (x->params.rect.x == 565 && x->params.rect.y == 100)
+            turn = x;
+        if (x->params.rect.x == 144 && x->params.rect.y == 600)
+            eta = x;
+    }
+    ok("info pods: the panel map and both cards fit the five-video-layer budget", videos == 3);
+    ok("info pods: the maneuver card is its own overlay at the profile's rect",
+       turn && turn->params.rect.w == 772 && turn->params.rect.h == 208);
+    ok("info pods: the ETA bar is its own overlay at the profile's rect",
+       eta && eta->params.rect.w == 1632 && eta->params.rect.h == 120);
+    ok("info pods: both pods show only once they have a picture",
+       turn && eta && turn->params.visible && eta->params.visible && turn->write_stats().bytes > 0 &&
+           eta->write_stats().bytes > 0);
+    /* Each pod's glass is a fixed r8 of its own frame size, uploaded once.
+     * A pod whose mask the renderer refused would read as a hard box. */
+    crs::FakeGraph *bg = b.gpu.graph("panel");
+    bool glass_turn = false, glass_eta = false;
+    if (bg)
+        for (const auto &kv : bg->shown.buffers) {
+            if (kv.second.f != crs::TexFormat::R8)
+                continue;
+            glass_turn = glass_turn || kv.second.px.size() == 772u * 208;
+            glass_eta = glass_eta || kv.second.px.size() == 1632u * 120;
+        }
+    ok("info pods: each carries its own feathered glass mask", glass_turn && glass_eta);
+    ok("info pods: no road band was needed", fv.plan(1920, 720, 1088, 480).bands.on() == 0);
+    ::unlink(conf.c_str());
+}
+
 /* The speed window cut in the silhouette mask: the panel draws over the
  * gauges without taking them over, so the hole is what lets the factory
  * speed show through the map. Clear inside, feathered at its own edge, and
@@ -1150,6 +1245,7 @@ int main()
     road_band();
     band_budget();
     band_subrect();
+    info_pods();
     mask_window();
     {   /* (its own scope: the names of the rest of main) */
     /* ---- MapFeeds: the cluster, and the HUD's copy when it is on ---- */

@@ -136,10 +136,11 @@ int main()
      * (no src_crop) centre-cropped by fit=cover into the bezier quad. The
      * speed is no longer a hole cut in the mask for the KOMBI's readout: we
      * draw a liquid-glass pod over the map on its own overlay layer, fed the
-     * car's live speed by the app. No profile draws a road band / ETA pod --
-     * a strip over the bar read as a hard black box on the glass, and the
-     * renderer clips the panel atlas to its silhouette anyway, so every band
-     * slot stays off. */
+     * car's live speed by the app. No profile draws a ROAD BAND -- a strip
+     * over the bar read as a hard black box on the glass, and the renderer
+     * clips the panel atlas to its silhouette anyway, so every band slot
+     * stays off. The maneuver card and the ETA are NOT bands: they are two
+     * more glass pods with their own overlay layers, above the arc's alpha. */
     for (const char *car : {"ID7", "G05", "G08", "G20", "G28", "G30", "G38"}) {
         FullViewEngine whole;
         check(whole.load_profile(source_root() + "vehicles/" + car + ".conf", &err),
@@ -168,6 +169,31 @@ int main()
               std::string(car) + " carries the ID7 inner-arc parameters");
         check(whole.profile().shape_mask.empty(),
               std::string(car) + " sends no bitmap silhouette in arc mode");
+        /* The two guidance pods. The fullscreen quad is 1632x720 at (144,0),
+         * exactly 1.5x the 1088x480 frame, so a pod's inner rect must be the
+         * phone's own card scaled 1.5x and placed at quad + src*1.5. Anything
+         * else leaves the faded original visible as a double image. */
+        check(p.info_pods.on() == 2, std::string(car) + " ships both guidance pods");
+        const InfoPod &turn = p.info_pods.v[0];
+        check(turn.enabled && turn.rect.x == 565 && turn.rect.y == 100 && turn.rect.w == 772 &&
+                  turn.rect.h == 208 && turn.src.x == 286 && turn.src.y == 72 && turn.src.w == 504 &&
+                  turn.src.h == 128,
+              std::string(car) + " lifts the maneuver card from the top of the safe area");
+        const InfoPod &eta = p.info_pods.v[1];
+        check(eta.enabled && eta.rect.x == 144 && eta.rect.y == 600 && eta.rect.w == 1632 &&
+                  eta.rect.h == 120 && eta.src.x == 0 && eta.src.y == 400 && eta.src.w == 1088 &&
+                  eta.src.h == 80,
+              std::string(car) + " lifts the arrival time from the bottom info bar");
+        check(turn.rect.w - 2 * turn.inset == turn.src.w * 3 / 2 &&
+                  turn.rect.h - 2 * turn.inset == turn.src.h * 3 / 2 &&
+                  eta.rect.w - 2 * eta.inset == eta.src.w * 3 / 2 &&
+                  eta.rect.h - 2 * eta.inset == eta.src.h * 3 / 2,
+              std::string(car) + " draws both cards at the quad's 1.5x scale");
+        check(turn.rect.x + turn.inset == 144 + turn.src.x * 3 / 2 &&
+                  turn.rect.y + turn.inset == turn.src.y * 3 / 2 &&
+                  eta.rect.x + eta.inset == 144 + eta.src.x * 3 / 2 &&
+                  eta.rect.y + eta.inset == eta.src.y * 3 / 2,
+              std::string(car) + " puts both cards exactly on their faded originals");
     }
 
     /* The universal default. A store install runs no script, so the profile

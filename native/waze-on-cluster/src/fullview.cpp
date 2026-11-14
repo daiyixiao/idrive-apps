@@ -54,6 +54,13 @@ std::string band_key(unsigned slot, const char *suffix = "")
     return "band" + (slot ? std::to_string(slot + 1) : std::string()) + suffix;
 }
 
+/* An info pod's key: maneuver_pod_*, eta_pod_*. Kept in one place so the
+ * conf, the parse errors and the run-time log all name the same slot. */
+std::string pod_key(unsigned slot, const char *suffix = "")
+{
+    return std::string(info_pod_key(slot)) + "_pod" + suffix;
+}
+
 MapRect centred(const MapRect &box, uint32_t w, uint32_t h)
 {
     MapRect r;
@@ -149,6 +156,11 @@ bool FullViewEngine::set_offset(int x, int y, std::string *err)
     return true;
 }
 
+const char *info_pod_key(unsigned i)
+{
+    return i == 0 ? "maneuver" : "eta";
+}
+
 std::string resolve_profile_path(const std::string &dir, const std::string &name)
 {
     if (name.empty() || name.find('/') != std::string::npos || name.find('\\') != std::string::npos)
@@ -195,6 +207,17 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("speed_pod_digits", "3");
     cfg.define("speed_pod_fps", "5");
     cfg.define("speed_pod_unit", "1");
+    for (unsigned i = 0; i < kMaxInfoPods; i++) {
+        cfg.define(pod_key(i).c_str(), "0");
+        cfg.define(pod_key(i, "_rect").c_str(), "");
+        cfg.define(pod_key(i, "_src").c_str(), "");
+        cfg.define(pod_key(i, "_blur").c_str(), "8");
+        cfg.define(pod_key(i, "_feather").c_str(), "16");
+        cfg.define(pod_key(i, "_alpha").c_str(), "222");
+        cfg.define(pod_key(i, "_inset").c_str(), "8");
+        cfg.define(pod_key(i, "_smoke").c_str(), "62");
+        cfg.define(pod_key(i, "_fps").c_str(), "5");
+    }
     cfg.define("fit", "stretch");
     cfg.define("scale_pct", "100");
     cfg.define("offset_x", "0");
@@ -365,6 +388,62 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
                 *dst[i] = (uint32_t)v;
             else
                 p.speed_pod.unit = (v == 1);
+        }
+    }
+    /* The phone's maneuver card and arrival time: two glass pods, each with
+     * its own rect on the panel and its own source rect in the decoded frame.
+     * The source rect is where ICSafeAreaProvider's view/safe area made the
+     * phone draw them; nothing here asks the phone for route data. */
+    for (unsigned i = 0; i < kMaxInfoPods; i++) {
+        InfoPod &ip = p.info_pods.v[i];
+        const std::string name = pod_key(i);
+        long v = 0;
+        if (!whole(cfg.str(name.c_str()), 0, 1, &v)) {
+            *err = name + " must be 0 or 1";
+            return false;
+        }
+        ip.enabled = (v == 1);
+        if (!ip.enabled)
+            continue;
+        const char *why = parse_map_rect(cfg.str(pod_key(i, "_rect").c_str()), &ip.rect);
+        if (why) {
+            *err = pod_key(i, "_rect: ") + why;
+            return false;
+        }
+        if (!ip.rect.set() || (ip.rect.w & 3u) || (ip.rect.h & 1u) || ip.rect.w < 64 ||
+            ip.rect.h < 32 || ip.rect.w > 1792 || ip.rect.h > 512) {
+            *err = pod_key(i, "_rect needs W a multiple of 4, H even, 64x32..1792x512");
+            return false;
+        }
+        why = parse_map_rect(cfg.str(pod_key(i, "_src").c_str()), &ip.src);
+        if (why) {
+            *err = pod_key(i, "_src: ") + why;
+            return false;
+        }
+        if (!ip.src.set() || (ip.src.x & 1u) || (ip.src.y & 1u) || (ip.src.w & 3u) ||
+            (ip.src.h & 1u) || ip.src.w < 16 || ip.src.h < 16) {
+            *err = pod_key(i, "_src needs X,Y even, W a multiple of 4, H even, >=16x16");
+            return false;
+        }
+        const char *keys[] = {"_blur", "_feather", "_alpha", "_inset", "_smoke", "_fps"};
+        const long mins[] = {0, 0, 1, 0, 0, 1};
+        const long maxes[] = {64, 64, 255, 64, 100, 30};
+        uint32_t *dst[] = {&ip.blur, &ip.feather, &ip.alpha, &ip.inset, &ip.smoke, &ip.fps};
+        for (unsigned k = 0; k < 6; k++) {
+            const std::string key = pod_key(i, keys[k]);
+            if (!whole(cfg.str(key.c_str()), mins[k], maxes[k], &v)) {
+                *err = key + " is out of range";
+                return false;
+            }
+            *dst[k] = (uint32_t)v;
+        }
+        if (ip.inset & 1u) {
+            *err = pod_key(i, "_inset must be even (NV12 chroma alignment)");
+            return false;
+        }
+        if (ip.inset * 2 + 16 >= std::min(ip.rect.w, ip.rect.h)) {
+            *err = pod_key(i, "_inset leaves no room for the card");
+            return false;
         }
     }
     if (cfg.has("map_rect")) {
@@ -552,6 +631,16 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         RoadBand &band = p.bands.v[i];
         if (band.enabled && tex_h && (uint64_t)band.src_y + band.src_h > tex_h)
             band.enabled = false;
+    }
+    p.info_pods = profile_.info_pods;
+    /* A source rect that runs past the decoded frame would have its card
+     * sampled out of bounds every frame. Turn just that pod off and let
+     * MapFeed log it, rather than refusing the whole profile. */
+    for (unsigned i = 0; i < kMaxInfoPods; i++) {
+        InfoPod &ip = p.info_pods.v[i];
+        if (ip.enabled && tex_w && tex_h &&
+            ((uint64_t)ip.src.x + ip.src.w > tex_w || (uint64_t)ip.src.y + ip.src.h > tex_h))
+            ip.enabled = false;
     }
 
     if (mode == FullViewMode::Stock) {
