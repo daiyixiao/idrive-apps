@@ -61,6 +61,16 @@ struct ClusterShape {
     uint32_t top_rx = 0, top_ry = 0;
     uint32_t bottom_rx = 0, bottom_ry = 0;
     uint32_t arch = 0;
+    /* The inner arc's own top and bottom falloff, quad px (shape_mask.h
+     * u_fade). Zero: the shipped bands. A small top value -- the phone draws
+     * its maneuver cards at the very top of the frame -- keeps them visible
+     * while the bezel edge stays soft. */
+    uint32_t fade_top = 0, fade_bottom = 0;
+    /* The upper half's own ellipse feather (shape_mask.h u_fade.z). The
+     * shipped 168 px feather dissolves the arc's top edge over ~140 px and
+     * hid the phone's cards; a small value keeps the edge and shows them.
+     * 0: the shipped feather. */
+    uint32_t feather_top = 0;
     bool set() const { return top_rx || top_ry || bottom_rx || bottom_ry; }
 };
 

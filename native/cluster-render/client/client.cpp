@@ -390,6 +390,9 @@ std::string Client::layer_json(uint32_t ref, const Layer &l) const
         kv.push_back({"shape_brx", num(l.vo.shape_brx)});
         kv.push_back({"shape_bry", num(l.vo.shape_bry)});
         kv.push_back({"shape_arch", num(l.vo.shape_arch)});
+        kv.push_back({"shape_fade_top", num(l.vo.shape_fade_top)});
+        kv.push_back({"shape_fade_bottom", num(l.vo.shape_fade_bottom)});
+        kv.push_back({"shape_feather_top", num(l.vo.shape_feather_top)});
         kv.push_back({"fit", num(l.vo.fit)});
     } else if (l.kind == "image") {
         kv.push_back({"iw", num(l.io.w)});

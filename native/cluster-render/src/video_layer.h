@@ -48,6 +48,14 @@ struct VideoParams {
     uint32_t shape_brx = 0, shape_bry = 0;
     uint32_t shape_arch = 0;                /* flat top/bottom pulled in at the
         centre by this many scene px (0: straight edges) */
+    uint32_t shape_fade_top = 0, shape_fade_bottom = 0;   /* the inner arc's
+        top and bottom falloff, quad px (shape_mask.h u_fade; 0: shipped
+        bands). A small top value lets the phone's cards at the frame's top
+        through while keeping the bezel edge soft. */
+    uint32_t shape_feather_top = 0;         /* the inner arc's upper half's
+        own ellipse feather, quad px (shape_mask.h u_fade.z; 0: the shipped
+        feather). The shipped feather dissolves the top edge over ~140 px,
+        which hid the phone's cards. */
     uint32_t fit = 0;                       /* 0: stretch the frame to the quad;
         1: centre crop (cover), keeping the frame's own aspect */
 };

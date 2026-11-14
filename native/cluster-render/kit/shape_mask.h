@@ -64,6 +64,7 @@
 "uniform vec4 u_corners;\n" \
 "uniform vec4 u_shape;\n" \
 "uniform float u_arch;\n" \
+"uniform vec4 u_fade;\n" \
 "uniform sampler2D u_mask;\n" \
 "uniform float u_mask_on;\n" \
 "/* ID7 ordinary inner arc (ParkReel id7-ordinary-arc-v1). Selected by\n" \
@@ -85,15 +86,32 @@
 "    float ryt = max(u_shape.y, 1.0);\n" \
 "    float ryb = max(u_shape.z, 1.0);\n" \
 "    float feather = clamp(u_shape.w, 1.0, 1000.0);\n" \
+"    /* The upper half's own feather (u_fade.z, quad px): the shipped 168 px\n" \
+"       feather dissolves the arc's top edge into the bezel, which also\n" \
+"       erased the phone's own cards at the top of the frame. A smaller\n" \
+"       value keeps the edge but lets them through. 0: the shipped feather. */\n" \
+"    float feather_use = (p.y < cy && u_fade.z > 0.5) ? clamp(u_fade.z, 1.0, 1000.0) : feather;\n" \
 "    float ry = p.y < cy ? ryt : ryb;\n" \
 "    vec2 radii = vec2(max(hs.x, 1.0), ry);\n" \
 "    vec2 n = vec2((p.x - hs.x) / radii.x, (p.y - cy) / radii.y);\n" \
 "    float r = length(n);\n" \
 "    float slope = length(n / radii) / max(r, 0.0001);\n" \
 "    float d = (r - 1.0) / max(slope, 0.0001);\n" \
-"    float a = 1.0 - smoothstep(-feather, 0.0, d);\n" \
+"    float a = 1.0 - smoothstep(-feather_use, 0.0, d);\n" \
 "    float H = 2.0 * hs.y;\n" \
-"    a *= smoothstep(0.044 * H, 0.194 * H, p.y) * (1.0 - smoothstep(0.667 * H, 0.889 * H, p.y));\n" \
+"    /* The top and bottom falloffs are configurable (u_fade, quad px):\n" \
+"       u_fade.x is where the top ramp reaches full alpha -- 0 keeps the\n" \
+"       shipped 0.044H..0.194H band, a small value like 12 keeps the bezel\n" \
+"       soft while letting the phone's own cards at the top of the frame\n" \
+"       through; u_fade.y is the bottom ramp's height -- 0 keeps the shipped\n" \
+"       0.667H..0.889H band, otherwise it runs from H - u_fade.y to H;\n" \
+"       u_fade.z is the upper half's own ellipse feather (see above). */\n" \
+"    float topEnd = u_fade.x > 0.5 ? u_fade.x : 0.194 * H;\n" \
+"    float topA = u_fade.x > 0.5 ? smoothstep(0.0, topEnd, p.y)\n" \
+"                                : smoothstep(0.044 * H, topEnd, p.y);\n" \
+"    float botStart = u_fade.y > 0.5 ? H - u_fade.y : 0.667 * H;\n" \
+"    float botEnd = u_fade.y > 0.5 ? H : 0.889 * H;\n" \
+"    a *= topA * (1.0 - smoothstep(botStart, botEnd, p.y));\n" \
 "    return clamp(a, 0.0, 1.0);\n" \
 "}\n" \
 "float cluster_mask() {\n" \

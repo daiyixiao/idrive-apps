@@ -470,6 +470,9 @@ void MapFeed::make_layer()
                 vo.shape_brx = fv.shape.bottom_rx;
                 vo.shape_bry = fv.shape.bottom_ry;
                 vo.shape_arch = fv.shape.arch;
+                vo.shape_fade_top = fv.shape.fade_top;
+                vo.shape_fade_bottom = fv.shape.fade_bottom;
+                vo.shape_feather_top = fv.shape.feather_top;
             }
         }
     }

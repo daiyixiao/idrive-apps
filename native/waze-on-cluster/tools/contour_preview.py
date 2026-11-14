@@ -30,18 +30,28 @@ def smoothstep(a, b, x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def arc_alpha(w, h, cy, ry_top, ry_bottom, feather):
-    """The shader's signed-distance ellipse, in quad-local pixels."""
+def arc_alpha(w, h, cy, ry_top, ry_bottom, feather, fade_top=0.0, fade_bottom=0.0, feather_top=0.0):
+    """The shader's signed-distance ellipse, in quad-local pixels. fade_top /
+    fade_bottom mirror shape_mask.h's u_fade: 0 keeps the shipped bands, a
+    small top value ends the top ramp early so the phone's own cards at the
+    frame's top stay visible."""
     ys, xs = np.mgrid[0:h, 0:w].astype(np.float64)
     cx, rx = w / 2.0, w / 2.0
     ry = np.where(ys < cy, ry_top, ry_bottom)
+    fe = np.where(ys < cy, (feather_top if feather_top > 0.5 else feather), feather)
     nx, ny = (xs - cx) / rx, (ys - cy) / ry
     r = np.sqrt(nx * nx + ny * ny)
     slope = np.sqrt((nx / rx) ** 2 + (ny / ry) ** 2) / np.maximum(r, 1e-4)
     d = (r - 1.0) / np.maximum(slope, 1e-4)
-    a = 1.0 - smoothstep(-feather, 0.0, d)
-    a *= smoothstep(0.044 * h, 0.194 * h, ys)
-    a *= 1.0 - smoothstep(0.667 * h, 0.889 * h, ys)
+    a = 1.0 - smoothstep(-fe, 0.0, d)
+    if fade_top > 0.5:
+        a *= smoothstep(0.0, fade_top, ys)
+    else:
+        a *= smoothstep(0.044 * h, 0.194 * h, ys)
+    if fade_bottom > 0.5:
+        a *= 1.0 - smoothstep(h - fade_bottom, h, ys)
+    else:
+        a *= 1.0 - smoothstep(0.667 * h, 0.889 * h, ys)
     return np.clip(a, 0.0, 1.0)
 
 
@@ -95,12 +105,15 @@ def main():
     ap.add_argument("--ry-top", type=float, default=354.0)
     ap.add_argument("--ry-bottom", type=float, default=408.0)
     ap.add_argument("--feather", type=float, default=168.0)
+    ap.add_argument("--fade-top", type=float, default=0.0)
+    ap.add_argument("--fade-bottom", type=float, default=0.0)
+    ap.add_argument("--feather-top", type=float, default=0.0)
     ap.add_argument("--quad", default="144,0,1632,720")
     ap.add_argument("--out", default=".")
     a = ap.parse_args()
     qx, qy, qw, qh = (int(v) for v in a.quad.split(","))
 
-    alpha = arc_alpha(qw, qh, a.cy, a.ry_top, a.ry_bottom, a.feather)
+    alpha = arc_alpha(qw, qh, a.cy, a.ry_top, a.ry_bottom, a.feather, a.fade_top, a.fade_bottom, a.feather_top)
     grey = (alpha * 255).astype(np.uint8)
     mask = Image.frombytes("L", (qw, qh), grey.tobytes())
     mask.save(os.path.join(a.out, "contour-preview-alpha.png"))

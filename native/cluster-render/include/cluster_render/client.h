@@ -80,6 +80,12 @@ struct VideoOptions {
     unsigned shape_brx = 0, shape_bry = 0;
     unsigned shape_arch = 0;                 /* flat top/bottom pulled in at the
         centre, scene px; 0: straight */
+    unsigned shape_fade_top = 0, shape_fade_bottom = 0;   /* the inner arc's
+        top and bottom falloff, quad px (shape_mask.h u_fade; 0: the shipped
+        bands). A small top value keeps the phone's cards at the frame's top
+        visible. */
+    unsigned shape_feather_top = 0;          /* the inner arc's upper half's
+        own ellipse feather, quad px (u_fade.z; 0: the shipped feather). */
     unsigned fit = 0;                       /* how the frame covers the quad:
         0 stretch (default); 1 centre crop (cover) -- keep the frame's own
         aspect, scale to fill, cut the overflow equally at both ends */

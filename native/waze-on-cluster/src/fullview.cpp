@@ -194,6 +194,9 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("shape_top", "");
     cfg.define("shape_bottom", "");
     cfg.define("shape_arch", "0");
+    cfg.define("shape_fade_top", "0");
+    cfg.define("shape_fade_bottom", "0");
+    cfg.define("shape_feather_top", "0");
     cfg.define("shape_mask", "");
     cfg.define("shape_mask_size", "");
     cfg.define("speed_window", "");
@@ -297,6 +300,24 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         return false;
     }
     p.shape.arch = (uint32_t)v;
+    /* The arc falloffs, in quad px (shape_mask.h u_fade). Zero keeps the
+     * shipped bands; a small shape_fade_top lets the phone's own cards at
+     * the top of the frame through the contour. */
+    if (!whole(cfg.str("shape_fade_top"), 0, 480, &v)) {
+        *err = "shape_fade_top must be a whole number from 0 to 480";
+        return false;
+    }
+    p.shape.fade_top = (uint32_t)v;
+    if (!whole(cfg.str("shape_fade_bottom"), 0, 480, &v)) {
+        *err = "shape_fade_bottom must be a whole number from 0 to 480";
+        return false;
+    }
+    p.shape.fade_bottom = (uint32_t)v;
+    if (!whole(cfg.str("shape_feather_top"), 0, 1000, &v)) {
+        *err = "shape_feather_top must be a whole number from 0 to 1000";
+        return false;
+    }
+    p.shape.feather_top = (uint32_t)v;
     /* The stock silhouette as an alpha mask: an overlay layer paints the
      * bezel black outside it. Relative paths are resolved beside the profile,
      * where fullview-profile.sh puts the vehicles/ tree. */
