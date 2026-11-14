@@ -68,6 +68,7 @@
 #include "sps_info.h"
 #include "stream_health.h"
 #include "udp_source.h"
+#include "resolution_compat.h"
 
 namespace woc {
 
@@ -91,6 +92,9 @@ struct VideoConfig {
      * screen's connection cannot tell (alt_screen.h). */
     int stall_ms = 6000;
     FreezeConfig freeze;
+    /* The phone's honored / old-iOS render size, tracked per SPS
+     * (resolution_compat.h). Null: not tracked. */
+    ResolutionCompat *res_compat = nullptr;
 };
 
 class VideoProducer {
@@ -151,6 +155,8 @@ public:
     std::string probe_report() const;
     /* The capture and decode part of the status line. */
     std::string decode_status() const;
+    /* The shared resolution-compat tracker, or null when not wired. */
+    const ResolutionCompat *res_compat() const { return res_compat_; }
 
     /* The keyframe wait (keyframe_wait.h), sampled by track_keyframe_wait
      * about once a second from the main loop, which also tells the stream's
@@ -187,6 +193,7 @@ private:
 
     VideoConfig cfg_;
     size_t atlas_bytes_;
+    ResolutionCompat *res_compat_ = nullptr;  /* wired from VideoConfig::res_compat */
 
     Decoder decoder_;
     H264Source source_;

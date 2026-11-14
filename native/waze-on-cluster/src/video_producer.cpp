@@ -37,7 +37,7 @@ const char *source_name(int s) { return s == kAvb ? "avb" : "udp"; }
 
 VideoProducer::VideoProducer(const VideoConfig &cfg)
     : cfg_(cfg), atlas_bytes_((size_t)cfg.tex_width * atlas_height(cfg.tex_height)),
-      change_(cfg.tex_width, cfg.tex_height), freeze_(cfg.freeze)
+      res_compat_(cfg.res_compat), change_(cfg.tex_width, cfg.tex_height), freeze_(cfg.freeze)
 {
     rtp_sink_ = [this](const uint8_t *d, size_t n, bool end_of_au) { on_nal(d, n, end_of_au); };
     rtp_.on_gap = [this](const RtpH264::Gap &g) { gaps_.gap(g, packet_->source, packet_->dropped); };
@@ -45,6 +45,9 @@ VideoProducer::VideoProducer(const VideoConfig &cfg)
         const std::string line = sps_log_.sps(nal, len, feed_source_, cld::now_ms());
         if (!line.empty())
             log_info("%s", line.c_str());
+        woc::SpsInfo info;
+        if (parse_sps(nal, len, &info) && info.width >= 2 && info.height >= 2 && res_compat_)
+            res_compat_->observe(info.width, info.height);
     });
     if (pipe2(ready_, O_NONBLOCK | O_CLOEXEC) < 0)
         ready_[0] = ready_[1] = -1;
@@ -168,6 +171,8 @@ std::string VideoProducer::probe_report() const
         r += line;
         if (!sps_log_.last().empty())
             r += "sps: " + sps_log_.last() + "\n";
+        if (res_compat_)
+            r += "resolution: " + res_compat_->describe() + "\n";
     }
     {
         std::lock_guard<std::mutex> lock(frame_mutex_);
@@ -509,7 +514,15 @@ std::string VideoProducer::decode_status() const
         std::snprintf(s, sizeof s, "receiving, not decoding (%s) — %.160s%s", bytes, probe_.summary().c_str(), errbuf);
     else
         std::snprintf(s, sizeof s, "waiting for CarPlay (%s)", bytes);
-    return s;
+    std::string out(s);
+    if (res_compat_ && res_compat_->old_ios()) {
+        char note[96];
+        std::snprintf(note, sizeof note, " [old-iOS: phone ignored our %ux%u size, rendering %ux%u]",
+                      res_compat_->declared_w(), res_compat_->declared_h(),
+                      res_compat_->sps_w(), res_compat_->sps_h());
+        out += note;
+    }
+    return out;
 }
 
 }  // namespace woc

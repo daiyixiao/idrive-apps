@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Robert Nisipeanu
+/* The self-drawn speed: seven-segment glyphs, the glass pod's atlas and its
+ * alpha, the cover mapping from the pod's rect into the phone's frame, and
+ * the shared speed's staleness rules. */
+#include "speed_overlay.h"
+
+#include <stdio.h>
+
+#include <cstring>
+#include <string>
+#include <vector>
+
+using namespace woc;
+
+static int failures = 0;
+static int checks = 0;
+
+static void check(bool ok, const char *what)
+{
+    checks++;
+    if (!ok) {
+        failures++;
+        printf("FAIL %s\n", what);
+    }
+}
+
+static bool differs(const std::vector<uint8_t> &a, const std::vector<uint8_t> &b)
+{
+    if (a.size() != b.size())
+        return true;
+    for (size_t i = 0; i < a.size(); i++)
+        if (a[i] != b[i])
+            return true;
+    return false;
+}
+
+static SpeedOverlaySpec pod(uint32_t w = 228, uint32_t h = 116, int kmh = 68)
+{
+    SpeedOverlaySpec s;
+    s.w = w;
+    s.h = h;
+    s.blur = 12;
+    s.feather = 14;
+    s.alpha = 214;
+    s.digits = 3;
+    s.unit = true;
+    s.kmh = kmh;
+    return s;
+}
+
+int main()
+{
+    /* The ten glyphs are solid, distinct, and stay inside their own box. */
+    const uint32_t dw = 40, dh = 70, t = 8;
+    std::vector<uint8_t> glyphs[10];
+    speed_seven_segment(dw, dh, t, glyphs);
+    for (uint32_t d = 0; d < 10; d++) {
+        check(glyphs[d].size() == (size_t)dw * dh, "a glyph is dw x dh");
+        unsigned lit = 0;
+        for (uint8_t a : glyphs[d])
+            lit += (a > 0);
+        check(lit > dh * 2, "a digit lights some pixels");
+        check(glyphs[d][0] == 0 && glyphs[d][dw - 1] == 0, "a segment's sharp end leaves the corner clear");
+    }
+    check(differs(glyphs[8], glyphs[0]) && differs(glyphs[6], glyphs[5]) && differs(glyphs[1], glyphs[7]),
+          "different digits have different segments");
+    check(glyphs[8].size() == glyphs[1].size(), "all digits share one box");
+
+    /* Only a frame a video layer can take is a usable spec. */
+    check(speed_spec_valid(pod()), "228x116 is a usable pod");
+    check(!speed_spec_valid(pod(226, 116)), "a width not a multiple of four is refused");
+    check(!speed_spec_valid(pod(228, 115)), "an odd height is refused");
+    check(!speed_spec_valid(pod(60, 116)), "a pod narrower than 64 is refused");
+    SpeedOverlaySpec no_alpha = pod();
+    no_alpha.alpha = 0;
+    check(!speed_spec_valid(no_alpha), "a fully transparent glass is refused");
+    SpeedOverlaySpec wide_feather = pod();
+    wide_feather.feather = 200;
+    check(!speed_spec_valid(wide_feather), "a feather wider than the pod is refused");
+
+    /* cover centre-crops the 1088x480 frame into the 1504x520 quad; stretch
+     * scales each axis and crops nothing, so their source rows differ. */
+    const SpeedSourceWindow cover = speed_cover_window(217, 87, 1504, 520, 1088, 480, 376, 318, 228, 116, true);
+    const SpeedSourceWindow stretch = speed_cover_window(217, 87, 1504, 520, 1088, 480, 376, 318, 228, 116, false);
+    check(cover.w >= 2 && cover.h >= 2 && cover.x + cover.w <= 1088 && cover.y + cover.h <= 480,
+          "cover's source window lies inside the frame");
+    check(stretch.w >= 2 && stretch.h >= 2 && stretch.x + stretch.w <= 1088 && stretch.y + stretch.h <= 480,
+          "stretch's source window lies inside the frame");
+    check(cover.y > stretch.y, "cover skips the rows cropped off the top, stretch does not");
+    check(!(cover.w & 1u) && !(cover.h & 1u), "the window starts and ends on even rows and columns");
+    const SpeedSourceWindow outside = speed_cover_window(0, 0, 1920, 720, 1088, 480, 3000, 3000, 228, 116, true);
+    check(outside.w == 0, "a rect outside the frame has no window");
+
+    /* The pod's atlas is w x (h + h/2); the alpha is a fixed rounded glass,
+     * opaque in the middle and clear at the corners. */
+    SpeedOverlaySpec s = pod();
+    std::vector<uint8_t> atlas, alpha;
+    const SpeedSourceWindow empty;
+    check(speed_overlay_draw(nullptr, 0, 0, empty, s, &atlas, &alpha), "a pod draws without a decoded frame");
+    check(atlas.size() == (size_t)s.w * (s.h + s.h / 2), "the atlas is the layer's frame size");
+    check(alpha.size() == (size_t)s.w * s.h, "the alpha is one byte a pixel");
+    check(alpha[(size_t)(s.h / 2) * s.w + s.w / 2] == s.alpha, "the glass is opaque in the middle");
+    check(alpha[0] == 0 && alpha[s.w - 1] == 0 && alpha[(s.h - 1) * s.w] == 0,
+          "the glass fades out at all four corners");
+
+    /* The number is in the picture, not in the mask: changing it changes the
+     * atlas and leaves the glass shape alone. */
+    std::vector<uint8_t> other, other_alpha;
+    SpeedOverlaySpec s69 = pod(228, 116, 69);
+    check(speed_overlay_draw(nullptr, 0, 0, empty, s69, &other, &other_alpha), "a second reading draws");
+    check(differs(atlas, other), "a different speed draws different pixels");
+    check(!differs(alpha, other_alpha), "the glass shape does not follow the digits");
+    SpeedOverlaySpec unknown = pod(228, 116, -1);
+    std::vector<uint8_t> dashes, dash_alpha;
+    check(speed_overlay_draw(nullptr, 0, 0, empty, unknown, &dashes, &dash_alpha), "an unknown speed draws");
+    check(differs(atlas, dashes), "an unknown speed is not a number");
+    check(!differs(alpha, dash_alpha), "an unknown speed keeps the same glass");
+
+    /* A real decoded frame changes the blur behind the glass. */
+    std::vector<uint8_t> frame((size_t)1088 * (480 + 240), 100);
+    std::vector<uint8_t> with_frame, with_frame_alpha;
+    check(speed_overlay_draw(frame.data(), 1088, 480, cover, s, &with_frame, &with_frame_alpha),
+          "a pod draws over a decoded frame");
+    check(with_frame.size() == atlas.size(), "a decoded frame does not change the atlas size");
+    check(differs(atlas, with_frame), "the map under the glass shows through the blur");
+    check(!speed_overlay_draw(frame.data(), 1088, 480, cover, pod(226, 116), &with_frame, &with_frame_alpha),
+          "an invalid pod draws nothing");
+
+    /* The shared value: fresh, stale, and the bench override. */
+    SpeedStore &store = SpeedStore::instance();
+    store.set_test(-1);
+    store.set(68, 10000);
+    check(store.get(10000) == 68, "a fresh reading is a speed");
+    check(store.get(10000 + kSpeedStaleMs - 1) == 68, "a reading inside the stale window is still a speed");
+    check(store.get(10000 + kSpeedStaleMs + 1) == -1, "a stale reading is unknown");
+    store.set(65535, 20000);
+    check(store.get(20000) == -1, "SOME/IP's invalid reading is unknown");
+    store.set_test(42);
+    check(store.get(999999) == 42, "a bench value overrides the app, stale or not");
+    store.set_test(-1);
+    check(store.get(20000) == -1, "clearing the bench value restores the app's reading");
+
+    printf("speed_overlay_test: %d checks, %d failed\n", checks, failures);
+    return failures ? 1 : 0;
+}

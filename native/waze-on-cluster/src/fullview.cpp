@@ -187,6 +187,14 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("speed_window", "");
     cfg.define("speed_window_skew", "0");
     cfg.define("speed_window_feather", "28");
+    cfg.define("speed_pod", "0");
+    cfg.define("speed_pod_rect", "");
+    cfg.define("speed_pod_blur", "12");
+    cfg.define("speed_pod_feather", "14");
+    cfg.define("speed_pod_alpha", "214");
+    cfg.define("speed_pod_digits", "3");
+    cfg.define("speed_pod_fps", "5");
+    cfg.define("speed_pod_unit", "1");
     cfg.define("fit", "stretch");
     cfg.define("scale_pct", "100");
     cfg.define("offset_x", "0");
@@ -318,6 +326,46 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             return false;
         }
         p.speed_window_feather = (uint32_t)v;
+    }
+    /* The speed is drawn, not cut out of the silhouette. Its rect doubles as
+     * the overlay layer's frame, so the same even/multiple-of-four rules a
+     * video layer imposes on a frame apply here. */
+    {
+        long v = 0;
+        if (!whole(cfg.str("speed_pod"), 0, 1, &v)) {
+            *err = "speed_pod must be 0 or 1";
+            return false;
+        }
+        p.speed_pod.enabled = (v == 1);
+    }
+    if (p.speed_pod.enabled) {
+        const char *why = parse_map_rect(cfg.str("speed_pod_rect"), &p.speed_pod.rect);
+        if (why) {
+            *err = std::string("speed_pod_rect: ") + why;
+            return false;
+        }
+        const MapRect &r = p.speed_pod.rect;
+        if (!r.set() || (r.w & 3u) || (r.h & 1u) || r.w < 64 || r.h < 32 || r.w > 1024 || r.h > 512) {
+            *err = "speed_pod_rect needs W a multiple of 4, H even, 64x32..1024x512";
+            return false;
+        }
+        const char *keys[] = {"speed_pod_blur", "speed_pod_feather", "speed_pod_alpha",
+                              "speed_pod_digits", "speed_pod_fps", "speed_pod_unit"};
+        const long maxes[] = {64, 64, 255, 3, 30, 1};
+        const long mins[] = {0, 0, 1, 1, 1, 0};
+        uint32_t *dst[] = {&p.speed_pod.blur, &p.speed_pod.feather, &p.speed_pod.alpha,
+                           &p.speed_pod.digits, &p.speed_pod.fps, nullptr};
+        for (unsigned i = 0; i < 6; i++) {
+            long v = 0;
+            if (!whole(cfg.str(keys[i]), mins[i], maxes[i], &v)) {
+                *err = std::string(keys[i]) + " is out of range";
+                return false;
+            }
+            if (dst[i])
+                *dst[i] = (uint32_t)v;
+            else
+                p.speed_pod.unit = (v == 1);
+        }
     }
     if (cfg.has("map_rect")) {
         const char *why = parse_map_rect(cfg.str("map_rect"), &p.map_area);
@@ -557,6 +605,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.speed_window = profile_.speed_window;
         p.speed_window_skew = profile_.speed_window_skew;
         p.speed_window_feather = profile_.speed_window_feather;
+        p.speed_pod = profile_.speed_pod;
         p.warning = profile_.safe_area.set()
             ? "panel-full fills the cluster's visible area inset one ring; the outer gauge ring stays clear"
             : "panel-full is experimental and can cover the gauges, tell-tales and guidance";
@@ -597,6 +646,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
     p.speed_window = profile_.speed_window;
     p.speed_window_skew = profile_.speed_window_skew;
     p.speed_window_feather = profile_.speed_window_feather;
+    p.speed_pod = profile_.speed_pod;
     return p;
 }
 

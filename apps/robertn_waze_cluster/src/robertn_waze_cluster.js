@@ -63,6 +63,7 @@ const { WazeClusterControl, ZOOM_STEP, SHOWN_ON, FULLVIEW_MODES, FULLVIEW_MODE_W
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { qrPng } = require('./qr.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
+const speedSource = require('./speed_source.js');
 
 const logger = logging.getSDKLogger();
 
@@ -168,6 +169,9 @@ class WazeClusterApp extends OnlineApp {
     _appInitialized() {
         logger.info(`robertn_waze_cluster ${this.getAppId()} v${this._packageJson.version} starting`);
         this._profiles.start();
+        /* The speed pod is fed whether or not a page is visible: the shared
+         * file keeps the reading going after _setVisible closes the sockets. */
+        this._speed = speedSource.watch(someipBuilders, this._control, logger);
         if (!this.rhmiApplication) {
             logger.info('no RhmiApplication for this start reason; initializing without a screen');
             return this.initialized();
@@ -709,6 +713,7 @@ class WazeClusterApp extends OnlineApp {
         }
         logger.info(`robertn_waze_cluster shutdown: ${JSON.stringify(reason)}`);
         clearTimeout(this._hideTimer);
+        if (this._speed) this._speed.stop();
         this._control.close();
         this._logs.close();
         this._profiles.stop();

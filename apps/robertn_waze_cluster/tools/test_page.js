@@ -255,10 +255,14 @@ const someipBuilders = {
     })
 };
 
+/* The speed watcher is its own module with its own test (test_speed.js): the
+ * page's assertions count every command sent to the render socket, so a
+ * background 2 s tick would otherwise look like a stray press. */
 const FAKE_MODULES = {
     'oap-sdk/src/core/OnlineApp.js': OnlineApp,
     'oap-sdk/src/someip/someipBuilders': someipBuilders,
-    'oap-sdk/src/logging/logging': { getSDKLogger: () => logger }
+    'oap-sdk/src/logging/logging': { getSDKLogger: () => logger },
+    './speed_source.js': { watch: () => ({ stop() {}, speed: () => null }) }
 };
 
 /* Loads the app's entry module (mgu-app.json's first) with the SDK's names

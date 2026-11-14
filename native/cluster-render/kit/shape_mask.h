@@ -66,7 +66,38 @@
 "uniform float u_arch;\n" \
 "uniform sampler2D u_mask;\n" \
 "uniform float u_mask_on;\n" \
+"/* ID7 ordinary inner arc (ParkReel id7-ordinary-arc-v1). Selected by\n" \
+"   u_arch == 400; no profile uses an arch that large. In that mode the\n" \
+"   shape radii carry the arc instead of corner ellipses, in quad-local px:\n" \
+"     u_shape = (cy, ry_top, ry_bottom, feather)\n" \
+"   The map covers the whole quad -- including the inside of both gauges --\n" \
+"   and fades out at the contour with straight alpha. The gauge rings,\n" \
+"   tell-tales, speed and gear stay the stock KOMBI's and draw above it.\n" \
+"   This is the same construction the native ParkReel renderer uses: an\n" \
+"   asymmetric ellipse (shorter above the centre line, longer below) with a\n" \
+"   wide smoothstep feather, plus a top and bottom falloff. It replaces the\n" \
+"   r8 silhouette, which cut the two dials out of the picture and left a hard\n" \
+"   seam against the bezel. */\n" \
+"float cluster_arc() {\n" \
+"    vec2 hs = max(u_corners.xy, vec2(1.0));\n" \
+"    vec2 p = v_uv * (2.0 * hs);\n" \
+"    float cy = clamp(u_shape.x, 1.0, 2.0 * hs.y);\n" \
+"    float ryt = max(u_shape.y, 1.0);\n" \
+"    float ryb = max(u_shape.z, 1.0);\n" \
+"    float feather = clamp(u_shape.w, 1.0, 1000.0);\n" \
+"    float ry = p.y < cy ? ryt : ryb;\n" \
+"    vec2 radii = vec2(max(hs.x, 1.0), ry);\n" \
+"    vec2 n = vec2((p.x - hs.x) / radii.x, (p.y - cy) / radii.y);\n" \
+"    float r = length(n);\n" \
+"    float slope = length(n / radii) / max(r, 0.0001);\n" \
+"    float d = (r - 1.0) / max(slope, 0.0001);\n" \
+"    float a = 1.0 - smoothstep(-feather, 0.0, d);\n" \
+"    float H = 2.0 * hs.y;\n" \
+"    a *= smoothstep(0.044 * H, 0.194 * H, p.y) * (1.0 - smoothstep(0.667 * H, 0.889 * H, p.y));\n" \
+"    return clamp(a, 0.0, 1.0);\n" \
+"}\n" \
 "float cluster_mask() {\n" \
+"    if (u_arch > 399.5) return cluster_arc();\n" \
 "    /* A profile's r8 silhouette, bound on the video layer itself, becomes\n" \
 "       the picture's alpha: outside the outline the map is transparent and\n" \
 "       the stock KOMBI scene shows through. u_mask_on keeps every other\n" \

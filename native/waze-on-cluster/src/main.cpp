@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include "resolution_compat.h"
 #include <poll.h>
 #include <pthread.h>
 #include <sys/signalfd.h>
@@ -134,6 +135,7 @@ public:
         auto hx = msg.find("hud_x"), hy = msg.find("hud_y"), on = msg.find("on");
         auto hks = msg.find("hud_keep_shown");
         auto htest = msg.find("hud_test");
+        auto kmh = msg.find("kmh"), stest = msg.find("test");
         if (cmd == "start" && it != msg.end()) {
             log_info("start %s", it->second.c_str());
             if (!feeds_->set_target(it->second))
@@ -184,6 +186,21 @@ public:
                     feeds_->set_hud_test(htest->second == "1");
                 else
                     log_warn("hud: hud_test must be 0 or 1, not %s", htest->second.c_str());
+            }
+        } else if (cmd == "speed" && (kmh != msg.end() || stest != msg.end())) {
+            /* The app reads Vehicle2.statusCarSpeed2 over SOME/IP and pushes
+             * whole km/h here. 65535 is that signal's invalid reading, and
+             * anything outside a road-speed range is unknown: the pod then
+             * shows two dashes rather than a stale or invented number.
+             * "test" pins a value on the bench, and is also how to drive the
+             * pod without a phone: {"cmd":"speed","test":"68"}, -1 to clear. */
+            if (kmh != msg.end()) {
+                const long v = std::strtol(kmh->second.c_str(), nullptr, 10);
+                SpeedStore::instance().set((v < 0 || v > 300) ? -1 : (int)v, now_ms());
+            }
+            if (stest != msg.end()) {
+                const long v = std::strtol(stest->second.c_str(), nullptr, 10);
+                SpeedStore::instance().set_test((v < 0 || v > 300) ? -1 : (int)v);
             }
         } else if (cmd == "fullview" &&
                    (msg.count("mode") || msg.count("scale_pct") || msg.count("offset_x") ||
@@ -409,6 +426,22 @@ int serve(Config cfg)
     GuideSetting guide(cfg.str("hide_bmw_guidance"), cfg.str("state_file"));
     fc.guide_hold = guide.hide();
 
+    /* Lives at function scope: its address is stored in vc.res_compat /
+     * fc.res_compat and dereferenced by the producer and feed for the whole
+     * run, so it must outlive them (not a block-local). */
+    woc::ResolutionCompat res_compat;
+    {
+        std::string old_ios_compat = cfg.str("old_ios_compat");
+        if (old_ios_compat != "auto" && old_ios_compat != "off") {
+            log_error("old_ios_compat '%s': must be auto or off", old_ios_compat.c_str());
+            return 1;
+        }
+        res_compat.set_declared(vc.tex_width, vc.tex_height);
+        vc.res_compat = &res_compat;
+        fc.res_compat = &res_compat;
+        fc.old_ios_compat = old_ios_compat;
+    }
+
     std::string err;
     VideoProducer producer(vc);
     MapFeeds feed(fc, cfg.num("cluster") == 1, cfg.num("hud") == 1, (unsigned)cfg.num("hud_fps"));
@@ -433,6 +466,7 @@ int serve(Config cfg)
     std::string last_detail;
     AltScreen::State alt_state = AltScreen::Unknown;
     int64_t alt_read_ms = 0;
+    int64_t speed_read_ms = 0;
     for (;;) {
         std::vector<pollfd> p = {{sig_fd, POLLIN, 0}, {control.listen_fd(), POLLIN, 0}, {control.owner_fd(), POLLIN, 0},
                                  {producer.ready_fd(), POLLIN, 0}};
@@ -452,6 +486,15 @@ int serve(Config cfg)
         if (p[1].revents & POLLIN)
             control.on_listen_readable();
         const int64_t now = now_ms();
+        /* The app's page can be hidden, with its control socket closed, while
+         * the driver still watches the cluster. Its shared file is the other
+         * half of the speed feed; poll it once a second, no thread needed. */
+        if (now - speed_read_ms >= 1000) {
+            speed_read_ms = now;
+            int kmh = -1;
+            if (speed_read_shared(&kmh))
+                SpeedStore::instance().set(kmh, now);
+        }
         uint64_t id = 0;
         bool same = false;
         if (producer.take(&frame, &id, &same)) {
@@ -643,6 +686,7 @@ void define_keys(Config *cfg)
     cfg->define("tex_level_bits", "2");
     cfg->define("gpu_copy", "1");
     cfg->define("target", "map");
+    cfg->define("old_ios_compat", "auto");
     cfg->define("fullview_profile", "");
     cfg->define("fullview_dir", "/var/opt/waze-on-cluster/vehicles");
     cfg->define("fullview_mode", "off");

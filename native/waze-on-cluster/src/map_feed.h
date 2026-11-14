@@ -50,6 +50,8 @@
 #include "fullview.h"
 #include "map_rect.h"
 #include "map_geometry.h"
+#include "speed_overlay.h"
+#include "resolution_compat.h"
 
 namespace woc {
 
@@ -93,6 +95,10 @@ struct FeedConfig {
     bool hud_black_background = true;
     /* FullView Engine: inactive (mode off) unless configured. */
     FullViewEngine fullview;
+    /* Old-iOS resolution-compat (plan 1): shared tracker, and whether to
+     * apply the stretch fallback (auto) or only observe (off). */
+    const ResolutionCompat *res_compat = nullptr;
+    std::string old_ios_compat = "auto";
 };
 
 /* The status the Waze app shows (its render socket's "status" event), with
@@ -124,6 +130,7 @@ struct FeedStatus {
     int fullview_offset_x = 0, fullview_offset_y = 0;   /* scene pixels */
     bool hud_keep_shown = false;   /* the HUD map kept shown over the stock HMI's pop-ups */
     bool hud_test = false;   /* a test picture on the HUD instead of the map */
+    std::string resolution_compat;  /* plan 1: honored / old-iOS fallback, for the status line */
 };
 
 /* Whether a status is worth a log line: its state, reason or target differs
@@ -233,6 +240,13 @@ public:
 
 private:
     void make_layer();
+    /* Plan 1: old-iOS fallback applies only on the regular "map" target. */
+    bool old_ios_fallback() const
+    {
+        return cfg_.old_ios_compat != "off" && cfg_.res_compat && cfg_.res_compat->old_ios() &&
+               cfg_.target == "map";
+    }
+    bool compat_applied_old_ios_ = false;
     /* The stock silhouette as an overlay: the profile's r8 mask, an effect
      * layer over the map's rect that paints the cluster's black outside it
      * (alpha from the mask, so the edge is feathered where the mask is).
@@ -256,6 +270,13 @@ private:
      * this far apart. A car that never has a place free should say so five
      * times, not every three seconds for the rest of the drive. */
     void ask_bands(int64_t now_ms);
+    /* The self-drawn speed pod: one more overlay video layer, its own small
+     * NV12 atlas composited from the map under it, and one fixed r8 glass
+     * shape bound as u_mask. Only a panel profile with speed_pod on gets
+     * one; the HUD has no room for it and never asks. */
+    void make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th);
+    /* Visible only once it has a picture, and only while the map shows. */
+    void show_pod(bool want);
     /* A layer that scales: the scaled frame to the renderer, and the newest
      * frame to the worker once the frame rate allows (offer and poll). */
     void send_pending(int64_t now_ms);
@@ -308,6 +329,29 @@ private:
         }
     };
     BandSlot bands_[kMaxRoadBands];
+    /* The speed pod, drawn by us rather than read off the KOMBI. Its alpha
+     * is a fixed glass shape uploaded once; the frame changes with the map
+     * under it and with the reading, at the pod's own fps. */
+    struct SpeedPodSlot {
+        SpeedPod pod;
+        SpeedSourceWindow window;
+        uint32_t layer = 0;
+        uint32_t mask_asset = 0;
+        cr::LayerOptions lo;
+        std::vector<uint8_t> atlas, alpha;
+        size_t want = 0;
+        int64_t last_ms = 0;
+        bool has_frame = false;      /* it has had a picture on this connection */
+        bool refused = false;        /* a frame of its size was refused; said once */
+        uint32_t dropped = 0;        /* a refused layer's ref: its echo is not an error */
+        void reset()
+        {
+            const uint32_t d = dropped;
+            *this = SpeedPodSlot();
+            dropped = d;
+        }
+    };
+    SpeedPodSlot pod_;
     /* The test picture (set_test_pattern): its own atlas, rebuilt each step,
      * and the id that makes the renderer take each one for a new picture. */
     bool test_on_ = false;

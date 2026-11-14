@@ -62,6 +62,14 @@
       ]
     },
     "de.bmw.infotainment.vehicle.Vehicle": "*",
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "instances": [
+        "1"
+      ],
+      "attributes": {
+        "statusCarSpeed2": "rs"
+      }
+    },
     "de.bmw.infrastructure.EnvironmentalInformation": "*",
     "de.bmw.infotainment.certification.Certification": "*",
     "de.bmw.infotainment.personalization.SessionManager": {

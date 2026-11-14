@@ -286,6 +286,8 @@ MapFeed::MapFeed(const FeedConfig &cfg)
         for (unsigned i = 0; i < kMaxRoadBands; i++)
             if (op == "drop" && bands_[i].dropped && ref == bands_[i].dropped)
                 return;
+        if (op == "drop" && pod_.dropped && ref == pod_.dropped)
+            return;
         log_error("render: %s refused: %s", op.c_str(), reason.c_str());
         if (op != "layer")
             return;
@@ -302,6 +304,17 @@ MapFeed::MapFeed(const FeedConfig &cfg)
             bs.want = 0;
             bs.has_frame = false;
             bs.refused = false;
+            return;
+        }
+        /* The pod's refusal is not the map's, and must not become the app's
+         * error state for the layer underneath it. */
+        if (pod_.layer && ref == pod_.layer) {
+            pod_.dropped = pod_.layer;
+            client_.drop(pod_.layer);
+            pod_.layer = 0;
+            pod_.want = 0;
+            pod_.has_frame = false;
+            pod_.refused = false;
             return;
         }
         refused_ = reason;
@@ -333,6 +346,13 @@ void MapFeed::make_layer()
             client_.drop(bands_[i].mask_asset);
         bands_[i].reset();
     }
+    /* The pod's glass and its layer belong to the map layer they were made
+     * beside: a re-made map gets a re-made pod. */
+    if (pod_.layer)
+        client_.drop(pod_.layer);
+    if (pod_.mask_asset)
+        client_.drop(pod_.mask_asset);
+    pod_.reset();
     uint32_t tw = 0, th = 0;
     if (!target_size(client_.targets, cfg_.target, &tw, &th)) {
         refused_ = "the cluster renderer has no target " + cfg_.target;
@@ -358,6 +378,17 @@ void MapFeed::make_layer()
      * shader; stretch (the default for every other profile) is the old
      * edge-to-edge fit. Neither changes the quad or the silhouette mask. */
     vo.fit = fv.fit;
+    compat_applied_old_ios_ = old_ios_fallback();
+    if (compat_applied_old_ios_) {
+        vo.fit = 0;   /* stretch: the whole frame, no centre crop */
+        log_warn("render: old-iOS fallback (phone ignored our %ux%u size, rendering %ux%u) on target '%s'; "
+                 "keeping the whole frame, no crop",
+                 cfg_.res_compat ? cfg_.res_compat->declared_w() : 0,
+                 cfg_.res_compat ? cfg_.res_compat->declared_h() : 0,
+                 cfg_.res_compat ? cfg_.res_compat->sps_w() : 0,
+                 cfg_.res_compat ? cfg_.res_compat->sps_h() : 0,
+                 cfg_.target.c_str());
+    }
     /* The profile's silhouette mask, read before the layer is made: it
      * decides whether the parametric clip is sent at all. A mask that cannot
      * be read leaves the tuned parametric shape in place, so a bad path
@@ -451,9 +482,19 @@ void MapFeed::make_layer()
     target_state_.clear();
     holder_.clear();
     layer_ = client_.video(lo_, vo);
-    log_info("render: map layer on %s (%ux%u), quad %ux%u at %u,%u, fit %s%s", cfg_.target.c_str(), tw, th,
+    log_info("render: map layer on %s (%ux%u), quad %ux%u at %u,%u, fit %s%s%s", cfg_.target.c_str(), tw, th,
              q.w, q.h, q.x, q.y, vo.fit == 1 ? "cover" : "stretch",
-             scaling_ ? ", the frame scaled to it on the head unit" : "");
+             scaling_ ? ", the frame scaled to it on the head unit" : "",
+             compat_applied_old_ios_ ? ", old-iOS compat (whole frame)" : "");
+    /* An arc-mode profile (shape_arch == 400, the sentinel in shape_mask.h)
+     * sends no r8 silhouette: the four shape_* radii are cy, ry_top,
+     * ry_bottom and the feather, in this quad's own pixels. Say so on the
+     * car, so a hard rectangle can be told from an arc the renderer refused
+     * without pulling the package apart. */
+    if (layer_ && fv.enabled && fv.target == "panel" && !masked && fv.shape.arch == 400)
+        log_info("render: ID7 inner-arc contour is the map layer's alpha "
+                 "(cy %u, ry %u/%u, feather %u, quad %ux%u)",
+                 fv.shape.top_rx, fv.shape.top_ry, fv.shape.bottom_rx, fv.shape.bottom_ry, q.w, q.h);
     /* A layer made while the test picture is on is shown from the start:
      * its pictures do not come from the phone. */
     if (layer_ && test_on_) {
@@ -492,6 +533,10 @@ void MapFeed::make_layer()
             log_warn("render: road band %u left out: rows %u+%u of a %ux%u frame, rect %d,%d %ux%u in %ux%u",
                      i + 1, b.src_y, b.src_h, cfg_.video.w, cfg_.video.h, b.x, b.y, b.w, b.h, tw, th);
     }
+    /* The speed needs the map's quad: its glass blurs the part of the phone's
+     * frame the layer under it is showing, which cover scales and crops. */
+    if (layer_ && fv.enabled && fv.target == "panel" && fv.speed_pod.enabled)
+        make_speed_pod(fv, q, tw, th);
 }
 
 /* One strip's own layer, asked for with the map's and again on poll() while
@@ -626,6 +671,101 @@ void MapFeed::show_band(unsigned i, bool want)
     client_.set(bs.layer, bs.lo);
 }
 
+/* One more overlay layer for the self-drawn speed. The frame is 228x116 or
+ * thereabouts, so it costs a fraction of the map's upload; its r8 glass is
+ * a fixed shape uploaded once, and only the small NV12 picture changes. */
+void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th)
+{
+    SpeedPodSlot &ps = pod_;
+    const SpeedPod &pod = fv.speed_pod;
+    ps.pod = pod;
+    if (!layer_ || !pod.enabled || cfg_.target == "hud")
+        return;
+    if (!pod.rect.fits(tw, th)) {
+        log_warn("render: speed pod rect %u,%u %ux%u is outside %s (%ux%u); left out", pod.rect.x, pod.rect.y,
+                 pod.rect.w, pod.rect.h, cfg_.target.c_str(), tw, th);
+        return;
+    }
+    SpeedOverlaySpec spec;
+    spec.w = pod.rect.w;
+    spec.h = pod.rect.h;
+    spec.blur = pod.blur;
+    spec.feather = pod.feather;
+    spec.alpha = (uint8_t)pod.alpha;
+    spec.digits = pod.digits;
+    spec.unit = pod.unit;
+    spec.kmh = -1;
+    if (!speed_spec_valid(spec)) {
+        log_warn("render: speed pod %ux%u is not a usable video frame; left out", spec.w, spec.h);
+        return;
+    }
+    ps.window = speed_cover_window((int32_t)q.x, (int32_t)q.y, q.w, q.h, cfg_.video.w, cfg_.video.h,
+                                   (int32_t)pod.rect.x, (int32_t)pod.rect.y, pod.rect.w, pod.rect.h,
+                                   fv.fit == 1);
+    cr::VideoOptions pvo;
+    pvo.w = pod.rect.w;
+    pvo.h = pod.rect.h;
+    pvo.fps = pod.fps;
+    pvo.level_bits = cfg_.video.level_bits;
+    pvo.dirty_threshold = cfg_.video.dirty_threshold;
+    pvo.settle_ms = cfg_.video.settle_ms;
+    pvo.pan_blocks = false;
+    pvo.stall_ms = cfg_.video.stall_ms;
+    pvo.fit = 0;
+    cr::LayerOptions plo;
+    plo.target = cfg_.target;
+    plo.klass = "overlay";
+    plo.contend = false;
+    plo.guide_hold = cfg_.guide_hold;
+    plo.yield = 1;
+    plo.x = (int)pod.rect.x;
+    plo.y = (int)pod.rect.y;
+    plo.w = pod.rect.w;
+    plo.h = pod.rect.h;
+    plo.visible = false;
+    ps.lo = plo;
+    ps.want = (size_t)pod.rect.w * (pod.rect.h + pod.rect.h / 2);
+    ps.layer = client_.video(plo, pvo);
+    if (!ps.layer)
+        return;
+
+    /* The glass never changes shape, so its alpha goes up once. Digits are
+     * in the Y plane instead: an alpha that followed them would leave the
+     * last reading's silhouette behind when the number changed. */
+    if (speed_overlay_draw(nullptr, 0, 0, ps.window, spec, &ps.atlas, &ps.alpha)) {
+        cr::AssetOptions ao;
+        ao.target = cfg_.target;
+        ao.r8 = true;
+        ao.w = pod.rect.w;
+        ao.h = pod.rect.h;
+        ao.bilinear = true;
+        ps.mask_asset = client_.asset(ao);
+        if (ps.mask_asset && client_.pixels(ps.mask_asset, {}, ps.alpha.data(), ps.alpha.size()))
+            client_.bind(ps.layer, "u_mask", ps.mask_asset);
+        else {
+            if (ps.mask_asset)
+                client_.drop(ps.mask_asset);
+            ps.mask_asset = 0;
+            log_warn("render: speed pod keeps a hard edge: its %ux%u glass mask was refused", pod.rect.w,
+                     pod.rect.h);
+        }
+    }
+    log_info("render: speed pod %ux%u at %u,%u on %s, %u fps, map rows %u..%u cols %u..%u", pod.rect.w,
+             pod.rect.h, pod.rect.x, pod.rect.y, cfg_.target.c_str(), pod.fps, ps.window.y,
+             ps.window.y + ps.window.h, ps.window.x, ps.window.x + ps.window.w);
+}
+
+void MapFeed::show_pod(bool want)
+{
+    if (!pod_.layer)
+        return;
+    const bool visible = want && pod_.has_frame;
+    if (pod_.lo.visible == visible)
+        return;
+    pod_.lo.visible = visible;
+    client_.set(pod_.layer, pod_.lo);
+}
+
 /* The strips whose layer the renderer has not given: a place frees when
  * another video layer goes, so ask again -- kBandTries times, kBandRetryMs
  * apart. A car that never has a place free should say so five times, not
@@ -721,6 +861,7 @@ void MapFeed::set_test_pattern(bool on)
     const bool want = !on && live_ && !frozen_ && picture_ == Picture::Shown;
     for (unsigned i = 0; i < kMaxRoadBands; i++)
         show_band(i, want);
+    show_pod(want);
     if (!layer_) {
         log_info("render: %s test picture %s (no layer yet)", cfg_.target.c_str(), on ? "on" : "off");
         return;
@@ -814,10 +955,20 @@ void MapFeed::set_guide_hold(bool hold)
         bs.lo.guide_hold = hold;
         client_.set(bs.layer, bs.lo);
     }
+    if (pod_.layer && pod_.lo.guide_hold != hold) {
+        pod_.lo.guide_hold = hold;
+        client_.set(pod_.layer, pod_.lo);
+    }
 }
 
 void MapFeed::poll(int64_t now_ms)
 {
+    if (layer_ && old_ios_fallback() != compat_applied_old_ios_) {
+        keep_newest();
+        client_.drop(layer_);
+        layer_ = 0;
+        make_layer();
+    }
     client_.poll(now_ms);
     ask_bands(now_ms);
     send_pending(now_ms);
@@ -890,6 +1041,41 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
             }
         }
     }
+    /* The pod's glass blurs this very frame, so compose it before the map
+     * layer swaps the atlas away. A frame is due at the pod's own fps, not
+     * the map's: the number changes far more slowly than the picture. */
+    if (pod_.layer && pod_.pod.enabled && client_.connected() && !scaling_ && !test_on_ && sending() &&
+        atlas->size() == whole &&
+        (pod_.last_ms == 0 ||
+         now_ms - pod_.last_ms >= (int64_t)(1000 / (pod_.pod.fps ? pod_.pod.fps : 1)))) {
+        SpeedOverlaySpec spec;
+        spec.w = pod_.pod.rect.w;
+        spec.h = pod_.pod.rect.h;
+        spec.blur = pod_.pod.blur;
+        spec.feather = pod_.pod.feather;
+        spec.alpha = (uint8_t)pod_.pod.alpha;
+        spec.digits = pod_.pod.digits;
+        spec.unit = pod_.pod.unit;
+        spec.kmh = SpeedStore::instance().get(now_ms);
+        if (speed_overlay_draw(atlas->data(), cfg_.video.w, cfg_.video.h, pod_.window, spec, &pod_.atlas,
+                               &pod_.alpha)) {
+            if (pod_.atlas.size() != pod_.want) {
+                if (!pod_.refused) {
+                    pod_.refused = true;
+                    log_warn("render: speed pod draws %zu bytes, its layer takes %zu; not sent", pod_.atlas.size(),
+                             pod_.want);
+                }
+            } else if (client_.frame(pod_.layer, pod_.atlas.data(), pod_.atlas.size(), id)) {
+                pod_.last_ms = now_ms;
+                pod_.has_frame = true;
+                pod_.refused = false;
+                show_pod(live_ && !frozen_ && picture_ == Picture::Shown);
+            } else if (!pod_.refused) {
+                pod_.refused = true;
+                log_warn("render: the speed pod's frame was refused");
+            }
+        }
+    }
     if (scaling_ || !sending() || !client_.frame(layer_, atlas, id)) {
         hold(atlas, id);
     } else {
@@ -917,6 +1103,10 @@ void MapFeed::repeat(uint64_t id, int64_t now_ms)
                 show_band(i, live_ && !frozen_ && picture_ == Picture::Shown);
             }
         }
+        /* A reconnect leaves the pod's new layer empty while the client
+         * still holds its last picture: a repeat brings it back whole. */
+        if (pod_.layer && pod_.has_frame && client_.repeat(pod_.layer, id))
+            show_pod(live_ && !frozen_ && picture_ == Picture::Shown);
     }
     if (sending())
         send_newest();
@@ -1041,6 +1231,7 @@ void MapFeed::set_stream(bool live, bool frozen, Picture picture)
     if (!test_on_ && (!live || frozen || picture != Picture::Shown)) {
         for (unsigned i = 0; i < kMaxRoadBands; i++)
             show_band(i, false);
+        show_pod(false);
     }
     if (test_on_)
         return;
@@ -1110,6 +1301,7 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     auto g = client_.guide_disabled.find(cfg_.target);
     s.guide_disabled = client_.connected() && g != client_.guide_disabled.end() && g->second;
     s.disabled = disabled();
+    s.resolution_compat = cfg_.res_compat ? cfg_.res_compat->describe() : std::string();
     char cap[96] = "";
     if (cap_kb_ && cap_kb_ < max_kb_)
         std::snprintf(cap, sizeof cap, ", upload cap %u KB/s", cap_kb_);

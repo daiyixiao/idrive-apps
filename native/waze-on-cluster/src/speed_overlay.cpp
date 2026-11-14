@@ -1,0 +1,500 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Robert Nisipeanu
+#include "speed_overlay.h"
+
+#include <sys/stat.h>
+#include <ctime>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace woc {
+namespace {
+
+const uint32_t kSub = 4;   /* antialias subsamples per axis for the segments */
+
+struct Pt {
+    double x, y;
+};
+
+bool inside(const Pt *p, size_t n, double x, double y)
+{
+    bool c = false;
+    for (size_t i = 0, j = n - 1; i < n; j = i++) {
+        if ((p[i].y > y) != (p[j].y > y) &&
+            x < (p[j].x - p[i].x) * (y - p[i].y) / (p[j].y - p[i].y) + p[i].x)
+            c = !c;
+    }
+    return c;
+}
+
+void fill_poly(std::vector<uint8_t> *dst, uint32_t w, uint32_t h, const Pt *p, size_t n)
+{
+    for (uint32_t y = 0; y < h; y++) {
+        for (uint32_t x = 0; x < w; x++) {
+            unsigned hits = 0;
+            for (uint32_t sy = 0; sy < kSub; sy++) {
+                for (uint32_t sx = 0; sx < kSub; sx++) {
+                    const double px = (double)x + ((double)sx + 0.5) / kSub;
+                    const double py = (double)y + ((double)sy + 0.5) / kSub;
+                    if (inside(p, n, px, py))
+                        hits++;
+                }
+            }
+            if (!hits)
+                continue;
+            const uint8_t a = (uint8_t)(255u * hits / (kSub * kSub));
+            uint8_t &d = (*dst)[(size_t)y * w + x];
+            if (a > d)
+                d = a;
+        }
+    }
+}
+
+void hseg(std::vector<uint8_t> *dst, uint32_t w, uint32_t h, double x0, double y0, double len, double t)
+{
+    const double b = t / 2;
+    const Pt p[6] = {{x0 + b, y0},          {x0 + len - b, y0}, {x0 + len, y0 + b},
+                     {x0 + len - b, y0 + t}, {x0 + b, y0 + t},   {x0, y0 + b}};
+    fill_poly(dst, w, h, p, 6);
+}
+
+void vseg(std::vector<uint8_t> *dst, uint32_t w, uint32_t h, double x0, double y0, double t, double len)
+{
+    const double b = t / 2;
+    const Pt p[6] = {{x0 + b, y0},          {x0 + t, y0 + b}, {x0 + t, y0 + len - b},
+                     {x0 + b, y0 + len},     {x0, y0 + len - b}, {x0, y0 + b}};
+    fill_poly(dst, w, h, p, 6);
+}
+
+/* bits: a=1 b=2 c=4 d=8 e=16 f=32 g=64 */
+const uint8_t kSegments[10] = {0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f};
+
+/* 5x5 letters for the unit, bit 4 is the left column. */
+const uint8_t kUnit[4][5] = {
+    {0x12, 0x14, 0x18, 0x14, 0x12},   /* k */
+    {0x00, 0x1a, 0x15, 0x15, 0x15},   /* m */
+    {0x01, 0x02, 0x04, 0x08, 0x10},   /* / */
+    {0x10, 0x10, 0x16, 0x19, 0x11},   /* h */
+};
+
+uint8_t sat(int v)
+{
+    return (uint8_t)(v < 0 ? 0 : (v > 255 ? 255 : v));
+}
+
+void blur_pass(const uint8_t *in, uint8_t *out, uint32_t w, uint32_t h, uint32_t r)
+{
+    if (!r) {
+        std::memcpy(out, in, (size_t)w * h);
+        return;
+    }
+    const int win = (int)(2 * r + 1);
+    std::vector<uint8_t> tmp((size_t)w * h);
+    for (uint32_t y = 0; y < h; y++) {
+        const uint8_t *row = in + (size_t)y * w;
+        /* the window is x-r .. x+r clamped at the edges: r+1 copies of the
+         * first pixel stand in for the negative indices at x = 0 */
+        int sum = (int)(r + 1) * row[0];
+        for (uint32_t k = 1; k <= r; k++)
+            sum += row[std::min<uint32_t>(k, w - 1)];
+        for (uint32_t x = 0; x < w; x++) {
+            tmp[(size_t)y * w + x] = (uint8_t)(sum / win);
+            const int32_t drop = (int32_t)x - (int32_t)r;
+            const uint32_t di = drop < 0 ? 0 : std::min<uint32_t>((uint32_t)drop, w - 1);
+            const uint32_t ai = std::min<uint32_t>(x + r + 1, w - 1);
+            sum += (int)row[ai] - (int)row[di];
+        }
+    }
+    for (uint32_t x = 0; x < w; x++) {
+        int sum = (int)(r + 1) * tmp[x];
+        for (uint32_t k = 1; k <= r; k++)
+            sum += tmp[(size_t)std::min<uint32_t>(k, h - 1) * w + x];
+        for (uint32_t y = 0; y < h; y++) {
+            out[(size_t)y * w + x] = (uint8_t)(sum / win);
+            const int32_t drop = (int32_t)y - (int32_t)r;
+            const uint32_t di = drop < 0 ? 0 : std::min<uint32_t>((uint32_t)drop, h - 1);
+            const uint32_t ai = std::min<uint32_t>(y + r + 1, h - 1);
+            sum += (int)tmp[(size_t)ai * w + x] - (int)tmp[(size_t)di * w + x];
+        }
+    }
+}
+
+uint8_t sample_y(const uint8_t *src, uint32_t sw, uint32_t sh, double x, double y)
+{
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x > (double)sw - 1) x = (double)sw - 1;
+    if (y > (double)sh - 1) y = (double)sh - 1;
+    const uint32_t x0 = (uint32_t)x, y0 = (uint32_t)y;
+    const uint32_t x1 = std::min<uint32_t>(x0 + 1, sw - 1);
+    const uint32_t y1 = std::min<uint32_t>(y0 + 1, sh - 1);
+    const double fx = x - x0, fy = y - y0;
+    const double a = src[(size_t)y0 * sw + x0] * (1 - fx) + src[(size_t)y0 * sw + x1] * fx;
+    const double b = src[(size_t)y1 * sw + x0] * (1 - fx) + src[(size_t)y1 * sw + x1] * fx;
+    return (uint8_t)(a * (1 - fy) + b * fy);
+}
+
+/* plane 0: U in the row's left half, 1: V in its right half. */
+uint8_t sample_chroma(const uint8_t *src, uint32_t sw, uint32_t sh, uint32_t half, double x, double y)
+{
+    const uint32_t cw = sw / 2;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x > (double)cw - 1) x = (double)cw - 1;
+    if (y > (double)(sh / 2) - 1) y = (double)(sh / 2) - 1;
+    const uint32_t cx = (uint32_t)x, cy = (uint32_t)y;
+    const uint8_t *row = src + (size_t)(sh + cy) * sw + (half ? cw : 0);
+    return row[std::min<uint32_t>(cx, cw - 1)];
+}
+
+void put_glyph(std::vector<uint8_t> *mask, uint32_t w, uint32_t h, const std::vector<uint8_t> &g,
+               uint32_t gw, uint32_t gh, uint32_t x0, uint32_t y0)
+{
+    for (uint32_t y = 0; y < gh; y++) {
+        if (y0 + y >= h)
+            break;
+        for (uint32_t x = 0; x < gw; x++) {
+            if (x0 + x >= w)
+                break;
+            const uint8_t a = g[(size_t)y * gw + x];
+            uint8_t &d = (*mask)[(size_t)(y0 + y) * w + x0 + x];
+            if (a > d)
+                d = a;
+        }
+    }
+}
+
+void put_unit(std::vector<uint8_t> *mask, uint32_t w, uint32_t h, uint32_t x0, uint32_t y0, uint32_t s)
+{
+    for (uint32_t c = 0; c < 4; c++) {
+        for (uint32_t row = 0; row < 5; row++) {
+            for (uint32_t col = 0; col < 5; col++) {
+                if (!(kUnit[c][row] & (1u << (4 - col))))
+                    continue;
+                const uint32_t px = x0 + (c * 6 + col) * s;
+                const uint32_t py = y0 + row * s;
+                for (uint32_t dy = 0; dy < s; dy++)
+                    for (uint32_t dx = 0; dx < s; dx++)
+                        if (px + dx < w && py + dy < h)
+                            (*mask)[(size_t)(py + dy) * w + px + dx] = 255;
+            }
+        }
+    }
+}
+
+/* The glyphs depend only on their size, not on the frame or the reading.
+ * Rasterising all ten with 4x4 supersampling on every 5 fps tick would cost
+ * more than the blur it sits beside, so keep the one set the pod uses. */
+const std::vector<uint8_t> *cached_glyphs(uint32_t dw, uint32_t dh, uint32_t t)
+{
+    static std::vector<uint8_t> cache[10];
+    static uint32_t cdw = 0, cdh = 0, ct = 0;
+    if (cdw != dw || cdh != dh || ct != t) {
+        speed_seven_segment(dw, dh, t, cache);
+        cdw = dw;
+        cdh = dh;
+        ct = t;
+    }
+    return cache;
+}
+
+void draw_digits(std::vector<uint8_t> *mask, const SpeedOverlaySpec &spec)
+{
+    const uint32_t w = spec.w, h = spec.h;
+    mask->assign((size_t)w * h, 0);
+    const uint32_t dh = (uint32_t)(h * 0.60);
+    const uint32_t dw = (uint32_t)(dh * 0.56);
+    const uint32_t t = std::max<uint32_t>(4, dh / 9);
+    if (dh < 8 * t || dw < 3 * t)
+        return;
+
+    const std::vector<uint8_t> *glyphs = cached_glyphs(dw, dh, t);
+
+    const uint32_t gap = std::max<uint32_t>(3, dw / 6);
+    const uint32_t n = std::min<uint32_t>(std::max<uint32_t>(spec.digits, 1u), 3u);
+    const uint32_t us = std::max<uint32_t>(2u, h / 44);
+    const uint32_t unit_w = spec.unit ? 23 * us : 0;
+    const uint32_t total = n * dw + (n - 1) * gap + (spec.unit ? gap * 2 : 0) + unit_w;
+    const uint32_t x0 = total < w ? (w - total) / 2 : 0;
+    const uint32_t y0 = (h - dh) / 2;
+
+    int value = spec.kmh;
+    if (value < 0) {
+        /* two dashes: no number is better than a stale or invented one */
+        const uint32_t dash_w = dw;
+        for (uint32_t i = 0; i < 2; i++)
+            hseg(mask, w, h, (double)x0 + i * (dash_w + gap), (double)(y0 + dh / 2 - t / 2),
+                 (double)dash_w, (double)t);
+        return;
+    }
+    if (value > 999)
+        value = 999;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t place = n - 1 - i;
+        const uint32_t digit = (uint32_t)(value / (int)(place ? (place == 2 ? 100 : 10) : 1)) % 10;
+        /* no leading zeroes: blank, not 0, to the left of the number */
+        if (place && value < (int)(place == 2 ? 100 : 10))
+            continue;
+        put_glyph(mask, w, h, glyphs[digit], dw, dh, x0 + i * (dw + gap), y0);
+    }
+    if (spec.unit)
+        put_unit(mask, w, h, x0 + n * dw + (n - 1) * gap + gap * 2, y0 + dh - 5 * us - us, us);
+}
+
+void make_alpha(const SpeedOverlaySpec &spec, std::vector<uint8_t> *alpha)
+{
+    const uint32_t w = spec.w, h = spec.h;
+    alpha->assign((size_t)w * h, 0);
+    const uint32_t r = std::min<uint32_t>(spec.feather ? spec.feather : 1, std::min(w, h) / 2);
+    const int32_t cx = (int32_t)w / 2, cy = (int32_t)h / 2;
+    const int32_t ex = (int32_t)w / 2 - (int32_t)r;
+    const int32_t ey = (int32_t)h / 2 - (int32_t)r;
+    for (uint32_t y = 0; y < h; y++) {
+        for (uint32_t x = 0; x < w; x++) {
+            const int32_t qx = std::abs((int32_t)x - cx) - ex;
+            const int32_t qy = std::abs((int32_t)y - cy) - ey;
+            const double q = std::sqrt((double)std::max(qx, 0) * std::max(qx, 0) +
+                                       (double)std::max(qy, 0) * std::max(qy, 0));
+            const double d = (double)r - q - std::min(std::max(qx, qy), 0);
+            const double t = std::min(std::max(d, 0.0), (double)r) / (double)r;
+            /* The glass shape is fixed, so this r8 is uploaded once when the
+             * layer is made. Bringing the digits up to full alpha here would
+             * freeze the last reading into the mask and leave a bright ghost
+             * where a digit used to be; the digits read as solid white in the
+             * Y plane instead. */
+            (*alpha)[(size_t)y * w + x] = (uint8_t)(spec.alpha * t);
+        }
+    }
+}
+
+}  // namespace
+
+SpeedStore &SpeedStore::instance()
+{
+    static SpeedStore s;
+    return s;
+}
+
+void SpeedStore::set(int kmh, int64_t now_ms)
+{
+    std::lock_guard<std::mutex> lock(mu_);
+    kmh_ = (kmh < 0 || kmh > 300) ? -1 : kmh;
+    at_ms_ = now_ms;
+}
+
+int SpeedStore::get(int64_t now_ms) const
+{
+    std::lock_guard<std::mutex> lock(mu_);
+    if (test_ >= 0)
+        return test_;
+    if (kmh_ < 0 || at_ms_ == 0)
+        return -1;
+    /* A parked car's speed is 0 and stays 0: when the reading goes stale (the
+     * companion app was backgrounded and its poll timer stopped) keep showing
+     * 0 rather than flashing dashes -- a stale zero is still a zero. A stale
+     * non-zero reading drops to dashes so we never hold a speed the car may
+     * have left behind while moving. */
+    if (now_ms - at_ms_ > kSpeedStaleMs)
+        return kmh_ == 0 ? 0 : -1;
+    return kmh_;
+}
+
+void SpeedStore::set_test(int kmh)
+{
+    std::lock_guard<std::mutex> lock(mu_);
+    test_ = kmh;
+}
+
+int SpeedStore::test() const
+{
+    std::lock_guard<std::mutex> lock(mu_);
+    return test_;
+}
+
+bool speed_read_shared(int *kmh)
+{
+    if (!kmh)
+        return false;
+    struct stat st;
+    if (stat(kSpeedSharedPath, &st) != 0)
+        return false;
+    /* Read the last written value first: when the reading is stale a parked
+     * car's 0 is still a 0, so we keep it instead of flashing dashes. */
+    int v = -1;
+    FILE *f = fopen(kSpeedSharedPath, "r");
+    if (f) {
+        if (fscanf(f, "%d", &v) != 1)
+            v = -1;
+        fclose(f);
+    }
+    if (v < 0 || v > 300)
+        v = -1;
+    const int64_t age = (int64_t)(time(nullptr) - st.st_mtime);
+    if (age < 0 || age > kSpeedStaleMs / 1000) {
+        /* Stale. A confirmed zero (parked) is held as 0; a stale non-zero
+         * reading drops to dashes so we never hold a speed the car may have
+         * left behind while moving. */
+        *kmh = (v == 0) ? 0 : -1;
+        return true;
+    }
+    *kmh = v;
+    return true;
+}
+
+void speed_seven_segment(uint32_t dw, uint32_t dh, uint32_t thickness, std::vector<uint8_t> glyphs[10])
+{
+    const double t = (double)std::max<uint32_t>(2u, thickness);
+    const double W = (double)dw, H = (double)dh;
+    for (uint32_t d = 0; d < 10; d++) {
+        std::vector<uint8_t> g((size_t)dw * dh, 0);
+        const uint8_t m = kSegments[d];
+        if (m & 1)
+            hseg(&g, dw, dh, t / 2, 0, W - t, t);
+        if (m & 2)
+            vseg(&g, dw, dh, W - t, t / 2, t, H / 2 - t);
+        if (m & 4)
+            vseg(&g, dw, dh, W - t, H / 2, t, H / 2 - t / 2);
+        if (m & 8)
+            hseg(&g, dw, dh, t / 2, H - t, W - t, t);
+        if (m & 16)
+            vseg(&g, dw, dh, 0, H / 2, t, H / 2 - t / 2);
+        if (m & 32)
+            vseg(&g, dw, dh, 0, t / 2, t, H / 2 - t);
+        if (m & 64)
+            hseg(&g, dw, dh, t / 2, H / 2 - t / 2, W - t, t);
+        glyphs[d] = std::move(g);
+    }
+}
+
+bool speed_spec_valid(const SpeedOverlaySpec &spec)
+{
+    return spec.w >= 64 && spec.h >= 32 && !(spec.w & 3u) && !(spec.h & 1u) && spec.w <= 1024 &&
+           spec.h <= 512 && spec.blur <= 64 && spec.feather <= std::min(spec.w, spec.h) / 2 &&
+           spec.digits >= 1 && spec.digits <= 3 && spec.alpha > 0;
+}
+
+SpeedSourceWindow speed_cover_window(int32_t quad_x, int32_t quad_y, uint32_t quad_w, uint32_t quad_h,
+                                     uint32_t src_w, uint32_t src_h, int32_t rect_x, int32_t rect_y,
+                                     uint32_t rect_w, uint32_t rect_h, bool cover)
+{
+    SpeedSourceWindow r;
+    if (!quad_w || !quad_h || !src_w || !src_h || !rect_w || !rect_h || (src_w & 1u) || (src_h & 1u))
+        return r;
+    const double scale = std::max((double)quad_w / src_w, (double)quad_h / src_h);
+    if (scale <= 0)
+        return r;
+    const double sx = cover ? scale : (double)quad_w / src_w;
+    const double sy = cover ? scale : (double)quad_h / src_h;
+    const double off_x = cover ? ((double)src_w * scale - quad_w) / 2 : 0;
+    const double off_y = cover ? ((double)src_h * scale - quad_h) / 2 : 0;
+    double x = ((double)(rect_x - quad_x) + off_x) / sx;
+    double y = ((double)(rect_y - quad_y) + off_y) / sy;
+    double w = (double)rect_w / sx;
+    double hh = (double)rect_h / sy;
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { hh += y; y = 0; }
+    w = std::min(w, (double)src_w - x);
+    hh = std::min(hh, (double)src_h - y);
+    if (w < 2 || hh < 2)
+        return r;
+    r.x = (uint32_t)x & ~1u;
+    r.y = (uint32_t)y & ~1u;
+    r.w = (uint32_t)w & ~1u;
+    r.h = (uint32_t)hh & ~1u;
+    if (r.w < 2 || r.h < 2 || r.x + r.w > src_w || r.y + r.h > src_h)
+        return SpeedSourceWindow();
+    return r;
+}
+
+bool speed_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h, const SpeedSourceWindow &win,
+                        const SpeedOverlaySpec &spec, std::vector<uint8_t> *atlas, std::vector<uint8_t> *alpha)
+{
+    if (!atlas || !alpha || !speed_spec_valid(spec))
+        return false;
+    const uint32_t w = spec.w, h = spec.h;
+    const uint32_t cw = w / 2, ch = h / 2;
+    const bool have_frame = src && src_w && src_h && !(src_w & 1u) && !(src_h & 1u) && win.w >= 2 &&
+                            win.h >= 2 && win.x + win.w <= src_w && win.y + win.h <= src_h;
+
+    std::vector<uint8_t> yp((size_t)w * h, 24);
+    std::vector<uint8_t> up((size_t)cw * ch, 128), vp((size_t)cw * ch, 128);
+    if (have_frame) {
+        const double sx = (double)win.w / w, sy = (double)win.h / h;
+        for (uint32_t y = 0; y < h; y++) {
+            for (uint32_t x = 0; x < w; x++) {
+                const double fx = (double)win.x + ((double)x + 0.5) * sx - 0.5;
+                const double fy = (double)win.y + ((double)y + 0.5) * sy - 0.5;
+                yp[(size_t)y * w + x] = sample_y(src, src_w, src_h, fx, fy);
+            }
+        }
+        const double cx = (double)(win.x / 2), cy = (double)(win.y / 2);
+        const double csx = (double)(win.w / 2) / cw, csy = (double)(win.h / 2) / ch;
+        for (uint32_t y = 0; y < ch; y++)
+            for (uint32_t x = 0; x < cw; x++) {
+                const double fx = cx + ((double)x + 0.5) * csx;
+                const double fy = cy + ((double)y + 0.5) * csy;
+                up[(size_t)y * cw + x] = sample_chroma(src, src_w, src_h, 0, fx, fy);
+                vp[(size_t)y * cw + x] = sample_chroma(src, src_w, src_h, 1, fx, fy);
+            }
+        const uint32_t r = std::max<uint32_t>(1, spec.blur / 4);
+        std::vector<uint8_t> a((size_t)w * h), b((size_t)w * h);
+        blur_pass(yp.data(), a.data(), w, h, r);
+        blur_pass(a.data(), b.data(), w, h, r);
+        yp.swap(b);
+        std::vector<uint8_t> ca((size_t)cw * ch), cb((size_t)cw * ch);
+        blur_pass(up.data(), ca.data(), cw, ch, r);
+        blur_pass(ca.data(), up.data(), cw, ch, r);
+        blur_pass(vp.data(), cb.data(), cw, ch, r);
+        blur_pass(cb.data(), vp.data(), cw, ch, r);
+    }
+
+    /* glass: a cool white that lets the blurred map through, brighter at the
+     * top, with a lit rim. Chroma is pulled towards neutral, not removed. */
+    for (uint32_t y = 0; y < h; y++) {
+        const double tint = 0.30 + 0.14 * (1.0 - (double)y / (double)(h - 1));
+        for (uint32_t x = 0; x < w; x++) {
+            const size_t i = (size_t)y * w + x;
+            int v = (int)(yp[i] * (1.0 - tint) + 226.0 * tint);
+            if (y < 2)
+                v += (2 - y) * 18;
+            yp[i] = sat(v);
+        }
+    }
+    for (size_t i = 0; i < up.size(); i++) {
+        up[i] = sat(128 + ((int)up[i] - 128) / 2 + 3);
+        vp[i] = sat(128 + ((int)vp[i] - 128) / 2 - 2);
+    }
+
+    std::vector<uint8_t> digits;
+    draw_digits(&digits, spec);
+    std::vector<uint8_t> glow((size_t)w * h);
+    blur_pass(digits.data(), glow.data(), w, h, 2);
+    for (size_t i = 0; i < yp.size(); i++)
+        yp[i] = sat((int)yp[i] + (int)glow[i] * 40 / 255);
+    for (size_t i = 0; i < yp.size(); i++) {
+        const int a = digits[i];
+        if (!a)
+            continue;
+        yp[i] = (uint8_t)(((int)yp[i] * (255 - a) + 245 * a) / 255);
+        const size_t ci = (i / w / 2) * cw + (i % w) / 2;
+        if (ci < up.size()) {
+            up[ci] = (uint8_t)(((int)up[ci] * (255 - a) + 128 * a) / 255);
+            vp[ci] = (uint8_t)(((int)vp[ci] * (255 - a) + 128 * a) / 255);
+        }
+    }
+
+    atlas->assign((size_t)w * h + (size_t)w * ch, 128);
+    std::memcpy(atlas->data(), yp.data(), yp.size());
+    for (uint32_t y = 0; y < ch; y++) {
+        uint8_t *row = atlas->data() + (size_t)(h + y) * w;
+        std::memcpy(row, up.data() + (size_t)y * cw, cw);
+        std::memcpy(row + cw, vp.data() + (size_t)y * cw, cw);
+    }
+    make_alpha(spec, alpha);
+    return true;
+}
+
+}  // namespace woc

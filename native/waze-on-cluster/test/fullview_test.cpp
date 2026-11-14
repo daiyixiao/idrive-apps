@@ -132,12 +132,14 @@ int main()
     rect_is(testing_car.plan(1920, 720, 1088, 480).rect, 217, 87, 1504, 520,
             "G20 auto uses the shared G08 panel quad");
 
-    /* The settled "perfect" outline shows the stock CarPlay box: the whole
-     * phone frame (no src_crop) centre-cropped by fit=cover into the bezier
-     * quad, the factory speed readout left showing through a hole cut in the
-     * mask. No profile draws a road band / ETA pod -- a strip over the bar
-     * read as a hard black box on the glass, and the renderer clips the panel
-     * atlas to its silhouette anyway, so every band slot stays off. */
+    /* The settled outline shows the stock CarPlay box: the whole phone frame
+     * (no src_crop) centre-cropped by fit=cover into the bezier quad. The
+     * speed is no longer a hole cut in the mask for the KOMBI's readout: we
+     * draw a liquid-glass pod over the map on its own overlay layer, fed the
+     * car's live speed by the app. No profile draws a road band / ETA pod --
+     * a strip over the bar read as a hard black box on the glass, and the
+     * renderer clips the panel atlas to its silhouette anyway, so every band
+     * slot stays off. */
     for (const char *car : {"ID7", "G05", "G08", "G20", "G28", "G30", "G38"}) {
         FullViewEngine whole;
         check(whole.load_profile(source_root() + "vehicles/" + car + ".conf", &err),
@@ -148,7 +150,12 @@ int main()
               std::string(car) + " keeps the whole frame: no src_crop, fit=cover centre-crops it");
         check(p.fit == 1, std::string(car) + " asks for a centre crop, not a stretched frame");
         check(!p.bands.v[0].enabled && !p.bands.v[1].enabled && !p.bands.v[2].enabled,
-              std::string(car) + " ships no road band: the speed is a mask hole, not a strip");
+              std::string(car) + " ships no road band: the speed is a self-drawn pod, not a strip");
+        check(!p.speed_window.set(), std::string(car) + " leaves the silhouette uncut");
+        check(p.speed_pod.enabled && p.speed_pod.rect.set() &&
+                  p.speed_pod.rect.x == 376 && p.speed_pod.rect.y == 318 &&
+                  p.speed_pod.rect.w == 228 && p.speed_pod.rect.h == 116,
+              std::string(car) + " draws the shrunken 228x116 liquid-glass speed pod");
     }
 
     /* The universal default. A store install runs no script, so the profile
@@ -431,40 +438,44 @@ int main()
 
     FullViewEngine g08;
     check(g08.load_profile(source_root() + "vehicles/G08.conf", &err), "loads the G08 profile: " + err);
-    check(g08.profile().shape.set() && g08.profile().shape.top_rx == 220 &&
-              g08.profile().shape.top_ry == 220 && g08.profile().shape.bottom_rx == 220 &&
-              g08.profile().shape.bottom_ry == 220 && g08.profile().shape.arch == 40,
-          "G08 carries the capsule ends: rx = ry = half height - arch");
+    /* ID7 ordinary inner arc: shape_arch == 400 is the sentinel selecting
+     * cluster_arc() in shape_mask.h. In that mode the four shape_* radii are
+     * (centre y, ry above, ry below, feather) in quad-local pixels, not corner
+     * ellipses, and there is no r8 silhouette at all. */
+    check(g08.profile().shape.set() && g08.profile().shape.top_rx == 374 &&
+              g08.profile().shape.top_ry == 354 && g08.profile().shape.bottom_rx == 408 &&
+              g08.profile().shape.bottom_ry == 168 && g08.profile().shape.arch == 400,
+          "G08 carries the inner-arc parameters: cy / ry_top / ry_bottom / feather");
     check(g08.set_mode("panel-safe", &err), "G08 panel-safe parses");
     const FullViewPlan g08_safe = g08.plan(1920, 720, 1088, 480);
-    rect_is(g08_safe.rect, 217, 87, 1504, 520, "G08 panel-safe starts at its own map area");
+    rect_is(g08_safe.rect, 144, 0, 1632, 720, "G08 panel-safe is the whole panel quad");
     check(g08.profile().fit == 1, "G08 asks for a centre crop, not a stretched frame");
     check(g08_safe.fit == 1, "the G08 plan carries fit=cover to the map layer");
     check(g08.set_scale_pct(120, &err), "G08 panel-safe 120 % parses");
-    rect_is(g08.plan(1920, 720, 1088, 480).rect, 217, 87, 1504, 520,
+    rect_is(g08.plan(1920, 720, 1088, 480).rect, 144, 0, 1632, 720,
             "G08 keeps its measured size whatever the scale");
     check(g08.set_scale_pct(100, &err) && g08.set_offset(20, 10, &err), "G08 scale and position reset");
-    rect_is(g08.plan(1920, 720, 1088, 480).rect, 237, 97, 1504, 520,
+    /* The quad already fills the panel's height, so the vertical offset is
+     * clamped away and only x moves. */
+    rect_is(g08.plan(1920, 720, 1088, 480).rect, 164, 0, 1632, 720,
             "G08 position moves the map inside the safe ring");
-    /* The bitmap silhouette: relative to the profile's own directory, and its
-     * pixel size has to travel with it -- map_feed.cpp stretches the mask over
-     * the quad, so a size that does not match the rect feathered the edge onto
-     * the wrong pixels on 2026-11-10. */
-    check(g08.profile().shape_mask == source_root() + "vehicles/masks/G08-mask-1504x520.r8",
-          "G08 resolves shape_mask beside the profile: " + g08.profile().shape_mask);
-    check(g08.profile().shape_mask_w == 1504 && g08.profile().shape_mask_h == 520,
-          "G08 carries the mask's own 1504x520 size");
-    /* The speed window: mask pixels, carried to the plan that uploads the
-     * mask, and refused where it cannot be cut. */
-    check(g08.profile().speed_window.set() && g08.profile().speed_window.x == 133 &&
-              g08.profile().speed_window.y == 203 && g08.profile().speed_window.w == 280 &&
-              g08.profile().speed_window.h == 173,
-          "G08 carries the speed window over the factory readout, in mask pixels");
-    check(g08_safe.speed_window.set(), "the G08 plan carries the speed window to the mask upload");
-    check(g08.profile().speed_window_skew == 24 && g08_safe.speed_window_skew == 24,
-          "G08 leans the speed window into a parallelogram, carried to the mask upload");
-    check(g08.profile().speed_window_feather == 32 && g08_safe.speed_window_feather == 32,
-          "G08 softens the speed window's edge, carried to the mask upload");
+    check(g08.profile().shape_mask.empty() && g08.profile().shape_mask_w == 0 &&
+              g08.profile().shape_mask_h == 0,
+          "G08 sends no bitmap silhouette in arc mode");
+    /* The speed is self-drawn now: the silhouette stays whole, and the pod's
+     * rect is in panel pixels (it doubles as the overlay layer's frame). The
+     * 228x116 frame is the 280x173 window pulled in one step, same centre. */
+    check(!g08.profile().speed_window.set() && !g08_safe.speed_window.set(),
+          "G08 cuts no speed hole in the silhouette any more");
+    check(g08.profile().speed_pod.enabled && g08_safe.speed_pod.enabled,
+          "G08 asks for the self-drawn liquid-glass speed pod");
+    check(g08.profile().speed_pod.rect.x == 376 && g08.profile().speed_pod.rect.y == 318 &&
+              g08.profile().speed_pod.rect.w == 228 && g08.profile().speed_pod.rect.h == 116,
+          "G08 carries the shrunken pod rect in panel pixels");
+    check(g08_safe.speed_pod.rect.w == 228 && g08_safe.speed_pod.digits == 3 &&
+              g08_safe.speed_pod.alpha == 214 && g08_safe.speed_pod.fps == 5 &&
+              g08_safe.speed_pod.unit,
+          "the G08 plan carries the pod's glass and digit settings to the overlay layer");
     const std::string win_path = source_root() + "build/host/fullview-speed-window.conf";
     FullViewEngine win;
     std::ofstream win_conf(win_path);

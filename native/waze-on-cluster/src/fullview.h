@@ -116,6 +116,23 @@ struct RoadBands {
     }
 };
 
+/* The self-drawn speed: a small liquid-glass pod on its own overlay video
+ * layer, fed the car's live speed over the control socket. `rect` is in the
+ * target's pixels and is also the layer's frame size, so w must be a multiple
+ * of four and h even. It replaces the mask's speed_window: nothing is cut
+ * out of the silhouette, the KOMBI's own readout stays covered, and this pod
+ * is the number the driver sees. */
+struct SpeedPod {
+    bool enabled = false;
+    MapRect rect;
+    uint32_t blur = 12;         /* background blur of the map under the glass */
+    uint32_t feather = 14;      /* rounded corner radius and edge ramp */
+    uint32_t alpha = 214;       /* the glass's opacity, 1..255 */
+    uint32_t digits = 3;        /* seven-segment digits, right aligned */
+    uint32_t fps = 5;           /* refresh cap */
+    bool unit = true;           /* small km/h beside the digits */
+};
+
 struct FullViewProfile {
     std::string car_code = "unknown";
     std::string mgu_version;
@@ -159,6 +176,7 @@ struct FullViewProfile {
         the silhouette mask or its feather. */
     std::string compatibility = "unverified";   /* unverified/testing/verified/blocked */
     RoadBands bands;            /* the phone frame's info strips on the bezel */
+    SpeedPod speed_pod;         /* the self-drawn liquid-glass speed */
 };
 
 struct FullViewPlan {
@@ -180,6 +198,7 @@ struct FullViewPlan {
     std::string daynight = "auto";
     uint32_t fit = 0;                   /* 0 stretch, 1 centre crop (cover) */
     RoadBands bands;                   /* the phone frame's info strips on the bezel */
+    SpeedPod speed_pod;                /* the self-drawn liquid-glass speed */
     std::string warning;
 };
 
