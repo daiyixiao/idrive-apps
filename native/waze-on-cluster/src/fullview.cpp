@@ -218,6 +218,13 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("guidance_pod_alpha", "214");
     cfg.define("guidance_pod_fps", "5");
     cfg.define("guidance_pod_liquid", "1");
+    cfg.define("arrival_pod", "0");
+    cfg.define("arrival_pod_rect", "");
+    cfg.define("arrival_pod_blur", "12");
+    cfg.define("arrival_pod_feather", "14");
+    cfg.define("arrival_pod_alpha", "214");
+    cfg.define("arrival_pod_fps", "5");
+    cfg.define("arrival_pod_liquid", "1");
     for (unsigned i = 0; i < kMaxInfoPods; i++) {
         cfg.define(pod_key(i).c_str(), "0");
         cfg.define(pod_key(i, "_rect").c_str(), "");
@@ -425,48 +432,55 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         }
         p.speed_pod.liquid = (liquid == 1);
     }
-    /* The PMG guidance card: a third independent overlay layer. Its rect is
-     * a panel position, not a rect of the phone's frame -- the arrow,
-     * distance and arrival clock are drawn from carplay's route data. */
-    {
+    /* The PMG guidance cards: two independent overlay layers. The top one
+     * draws the next maneuver, the bottom one the arrival clock. Neither is
+     * a rect of the phone's frame -- both are drawn from carplay's route
+     * data, so they can sit anywhere on the panel without touching the
+     * map's shape or falloff bands. */
+    const char *card_names[] = {"guidance_pod", "arrival_pod"};
+    GuidancePod *cards[] = {&p.guidance_pod, &p.arrival_pod};
+    for (unsigned c = 0; c < 2; c++) {
+        const std::string key = card_names[c];
+        GuidancePod &card = *cards[c];
         long v = 0;
-        if (!whole(cfg.str("guidance_pod"), 0, 1, &v)) {
-            *err = "guidance_pod must be 0 or 1";
+        if (!whole(cfg.str(key.c_str()), 0, 1, &v)) {
+            *err = key + " must be 0 or 1";
             return false;
         }
-        p.guidance_pod.enabled = (v == 1);
-    }
-    if (p.guidance_pod.enabled) {
-        const char *why = parse_map_rect(cfg.str("guidance_pod_rect"), &p.guidance_pod.rect);
+        card.enabled = (v == 1);
+        card.kind = (int)c;
+        if (!card.enabled)
+            continue;
+        const std::string rect_key = key + "_rect";
+        const char *why = parse_map_rect(cfg.str(rect_key.c_str()), &card.rect);
         if (why) {
-            *err = std::string("guidance_pod_rect: ") + why;
+            *err = rect_key + ": " + why;
             return false;
         }
-        const MapRect &r = p.guidance_pod.rect;
+        const MapRect &r = card.rect;
         if (!r.set() || (r.w & 3u) || (r.h & 1u) || r.w < 64 || r.h < 32 || r.w > 1024 || r.h > 512) {
-            *err = "guidance_pod_rect needs W a multiple of 4, H even, 64x32..1024x512";
+            *err = rect_key + " needs W a multiple of 4, H even, 64x32..1024x512";
             return false;
         }
-        const char *keys[] = {"guidance_pod_blur", "guidance_pod_feather",
-                              "guidance_pod_alpha", "guidance_pod_fps"};
+        const char *suffix[] = {"_blur", "_feather", "_alpha", "_fps"};
         const long maxes[] = {64, 64, 255, 30};
         const long mins[] = {0, 0, 1, 1};
-        uint32_t *dst[] = {&p.guidance_pod.blur, &p.guidance_pod.feather,
-                           &p.guidance_pod.alpha, &p.guidance_pod.fps};
+        uint32_t *dst[] = {&card.blur, &card.feather, &card.alpha, &card.fps};
         for (unsigned i = 0; i < 4; i++) {
-            long v = 0;
-            if (!whole(cfg.str(keys[i]), mins[i], maxes[i], &v)) {
-                *err = std::string(keys[i]) + " is out of range";
+            long n = 0;
+            const std::string k = key + suffix[i];
+            if (!whole(cfg.str(k.c_str()), mins[i], maxes[i], &n)) {
+                *err = k + " is out of range";
                 return false;
             }
-            *dst[i] = (uint32_t)v;
+            *dst[i] = (uint32_t)n;
         }
         long liquid = 1;
-        if (!whole(cfg.str("guidance_pod_liquid"), 0, 1, &liquid)) {
-            *err = "guidance_pod_liquid is out of range";
+        if (!whole(cfg.str((key + "_liquid").c_str()), 0, 1, &liquid)) {
+            *err = key + "_liquid is out of range";
             return false;
         }
-        p.guidance_pod.liquid = (liquid == 1);
+        card.liquid = (liquid == 1);
     }
     /* The phone's maneuver card and arrival time: two glass pods, each with
      * its own rect on the panel and its own source rect in the decoded frame.
@@ -777,6 +791,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.speed_window_feather = profile_.speed_window_feather;
         p.speed_pod = profile_.speed_pod;
         p.guidance_pod = profile_.guidance_pod;
+        p.arrival_pod = profile_.arrival_pod;
         p.warning = profile_.safe_area.set()
             ? "panel-full fills the cluster's visible area inset one ring; the outer gauge ring stays clear"
             : "panel-full is experimental and can cover the gauges, tell-tales and guidance";
@@ -819,6 +834,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
     p.speed_window_feather = profile_.speed_window_feather;
     p.speed_pod = profile_.speed_pod;
     p.guidance_pod = profile_.guidance_pod;
+    p.arrival_pod = profile_.arrival_pod;
     return p;
 }
 

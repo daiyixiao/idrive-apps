@@ -24,12 +24,28 @@ var pmgSchema = require('./pmg_schema.js');
 
 var IFACES = '/etc/oap/someip/someip-interfaces.json';
 var PMG = 'de.bmw.infotainment.navigation.projectedmodeguiding.ProjectedModeGuiding';
+/* The native BMW navigation service. CarPlay reports itself through
+ * guidingProvider = CAR_PLAY here; waypoints/ETA come from PMG, but the NEXT
+ * TURN lives in this service's nextIntersection field (IntersectionInformation:
+ * distance + a Description of icon/text elements). That is the same reading
+ * the HUD shows as "38 m right into Wufu 2nd St". */
+var GUIDANCE = 'de.bmw.infotainment.navigation.guiding.Guidance';
+var GUIDANCE_FIELDS = ['nextIntersection', 'currentRoad', 'currentLaneGuiding',
+                       'guidanceState', 'finalDestinationInfo',
+                       'nextDestinationInfo', 'guidingProvider', 'isOnGuidableRoad'];
 var OUT = '/dev/shm/waze-on-cluster-guidance';
 var RAW = '/var/opt/waze-on-cluster/guidance-raw.log';
 var STALE_MS = 12000;       /* no guidance notification for this long: hide */
+var TURN_TTL_MS = 45000;    /* a maneuver no longer refreshed is over */
 var TICK_MS = 500;
 var CALL_MS = 1500;
-var RAW_MAX = 200000;       /* keep the field-name log bounded */
+var POLL_MS = 6000;         /* getters come up late on this unit; retry */
+var RAW_MAX = 300000;       /* keep the field-name log bounded */
+/* BMW uses UInt32_MAX (4294967295) and invalid=true as "no data" sentinels on
+ * cold-start notifications. Without a ceiling they become a 4:07 arrival and
+ * a 1,193,046-minute ETA. No real route is longer than a week. */
+var MAX_REMAIN_S = 7 * 86400;
+var MAX_DIST_M = 10000000;
 
 /* The card's turn codes. Kept in step with guidance_overlay.h. */
 var TURN_NONE = 0, TURN_STRAIGHT = 1, TURN_SLIGHT_RIGHT = 2, TURN_RIGHT = 3,
@@ -47,6 +63,7 @@ var TURNS = {
     HARD_RIGHT: TURN_HARD_RIGHT, SHARP_RIGHT: TURN_HARD_RIGHT,
     TURN_SHARP_RIGHT: TURN_HARD_RIGHT, STRONG_RIGHT: TURN_HARD_RIGHT,
     UTURN: TURN_UTURN, U_TURN: TURN_UTURN, TURN_AROUND: TURN_UTURN,
+    UTURN_LEFT: TURN_UTURN, UTURN_RIGHT: TURN_UTURN,
     REVERSE: TURN_UTURN, BACK: TURN_UTURN,
     HARD_LEFT: TURN_HARD_LEFT, SHARP_LEFT: TURN_HARD_LEFT,
     TURN_SHARP_LEFT: TURN_HARD_LEFT, STRONG_LEFT: TURN_HARD_LEFT,
@@ -96,14 +113,14 @@ function finite(n) { return typeof n === 'number' && isFinite(n); }
 
 function blank() {
     return { turn: TURN_NONE, distance_m: -1, arrival_hh: -1, arrival_mm: -1,
-             eta_min: -1, road: '', last: 0 };
+             eta_min: -1, road: '', last: 0, maneuver_at: 0 };
 }
 
 /* A scratch accumulator: field names tell us which numbers are which. */
 function scratch() {
     return { turn: 0, dist: undefined, unit: '', eta: undefined,
              remain: undefined, road: '', dist_m: undefined,
-             arrival_hh: undefined, arrival_mm: undefined };
+             maneuver_dist: false, arrival_hh: undefined, arrival_mm: undefined };
 }
 
 /* The unit's ProjectedModeGuiding "waypoints" field is a DestinationInfo[]
@@ -128,7 +145,7 @@ function extractStructured(v, s) {
         }
         var fd = w.formattedDistance;
         if (fd) {
-            if (finite(fd.rawDistance) && fd.rawDistance > 0) {
+            if (finite(fd.rawDistance) && fd.rawDistance > 0 && fd.rawDistance < MAX_DIST_M) {
                 s.dist_m = fd.rawDistance;              /* already metres */
             } else {
                 var d = parseFloat(fd.distance);
@@ -139,7 +156,8 @@ function extractStructured(v, s) {
                 }
             }
         }
-        if (finite(w.travelTime)) s.remain = w.travelTime;
+        if (finite(w.travelTime) && w.travelTime > 0 && w.travelTime < MAX_REMAIN_S)
+            s.remain = w.travelTime;
         ['roadName', 'streetName', 'road', 'street', 'junctionName',
          'destinationName'].forEach(function (k) {
             var r = w[k];
@@ -148,6 +166,70 @@ function extractStructured(v, s) {
             }
         });
     }
+}
+
+/* BMW GuidingTypes.TurnDirection, as it arrives when the enum is numeric:
+ * NONE 0, STRAIGHT_ON 1, LEFT 2, SLIGHT_LEFT 3, HARD_LEFT 4, RIGHT 5,
+ * SLIGHT_RIGHT 6, HARD_RIGHT 7, UTURN_RIGHT 8, UTURN_LEFT 9. */
+var TURN_DIRECTION = {
+    0: TURN_NONE, 1: TURN_STRAIGHT, 2: TURN_LEFT, 3: TURN_SLIGHT_LEFT,
+    4: TURN_HARD_LEFT, 5: TURN_RIGHT, 6: TURN_SLIGHT_RIGHT,
+    7: TURN_HARD_RIGHT, 8: TURN_UTURN, 9: TURN_UTURN
+};
+
+function mapTurn(s, v) {
+    if (v === undefined || v === null) return;
+    if (typeof v === 'object') {
+        v = v.icon !== undefined ? v.icon
+            : (v.value !== undefined ? v.value : v.id);
+        if (v === undefined || v === null) return;
+    }
+    var up = String(v).toUpperCase().replace(/[\s.\-]/g, '_');
+    if (TURNS[up] !== undefined) { s.turn = TURNS[up]; return; }
+    var n = Number(v);
+    if (finite(n) && TURN_DIRECTION[n] !== undefined)
+        s.turn = TURN_DIRECTION[n];
+    /* ResourceIcon ids are firmware specific. Unknown ones stay in the raw
+     * log and can be specialised here without touching the native side. */
+}
+
+/* Description = { elements: DescriptionElement[] }, where each element is a
+ * union of { text } / { icon } / { spacer }. The text is the road being
+ * entered ("进入五福二街"); the icon carries the turn. */
+function extractDescription(desc, s) {
+    var els = Array.isArray(desc) ? desc : (desc && desc.elements);
+    if (!Array.isArray(els)) return;
+    els.forEach(function (e) {
+        if (!e || typeof e !== 'object') return;
+        if (typeof e.text === 'string' && e.text.length > 0 && e.text.length < 64)
+            s.road = e.text.replace(/[^A-Za-z0-9 ._/-]/g, '');
+        if (e.icon !== undefined) mapTurn(s, e.icon);
+        if (e.direction !== undefined) mapTurn(s, e.direction);
+        if (e.turn !== undefined) mapTurn(s, e.turn);
+    });
+}
+
+/* Guidance.nextIntersection is the HUD's own reading. Its distance is the
+ * distance to the NEXT TURN, which takes precedence over the total remaining
+ * distance from waypoints while a maneuver is being announced. */
+function extractIntersection(v, s) {
+    var x = Array.isArray(v) ? v[0] : v;
+    if (!x || typeof x !== 'object') return;
+    var d = x.distance;
+    if (d && finite(d.rawDistance) && d.rawDistance > 0) {
+        s.dist_m = d.rawDistance;
+        s.maneuver_dist = true;      /* distance to the NEXT TURN, not total */
+    } else if (d && d.distance) {
+        var n = parseFloat(d.distance);
+        if (finite(n)) {
+            s.dist = n;
+            s.unit = String(d.unit || 'METER').toUpperCase();
+        }
+    }
+    extractDescription(x.intersection, s);
+    if (x.direction !== undefined) mapTurn(s, x.direction);
+    if (Array.isArray(x.serviceIcons))
+        x.serviceIcons.forEach(function (ic) { mapTurn(s, ic); });
 }
 
 function walk(v, key, s, depth) {
@@ -186,9 +268,9 @@ function walk(v, key, s, depth) {
         /* A zero distance is a placeholder (DestinationInfo carries a
          * distanceFromCurrentToFinalDestination: 0 after the real one); do
          * not let it clobber a value already read. */
-        if (RE_DIST.test(k) && n > 0) s.dist = n;
-        else if (RE_ETA.test(k)) s.eta = n;
-        else if (RE_REMAIN.test(k) && n > 0) s.remain = n;
+        if (RE_DIST.test(k) && n > 0 && n < MAX_DIST_M) s.dist = n;
+        else if (RE_ETA.test(k) && n > 0 && n < MAX_DIST_M) s.eta = n;
+        else if (RE_REMAIN.test(k) && n > 0 && n < MAX_REMAIN_S) s.remain = n;
     }
 }
 
@@ -216,8 +298,22 @@ function merge(live, s, now) {
     /* A structured rawDistance (metres) is exact; the generic distance+unit
      * path is only a fallback for other firmware shapes. */
     var m = finite(s.dist_m) ? Math.round(s.dist_m) : toMetres(s);
-    if (s.turn > 0) { live.turn = s.turn; found = true; }
-    if (m > 0) { live.distance_m = Math.min(m, 999999); found = true; }
+    if (s.turn > 0) {
+        live.turn = s.turn;
+        live.maneuver_at = now;
+        found = true;
+    }
+    /* waypoints arrives once a second with the TOTAL remaining distance. It
+     * must not overwrite the "38 m to the turn" reading from nextIntersection,
+     * which is on-change and therefore rarer. */
+    if (s.maneuver_dist && m > 0) {
+        live.distance_m = Math.min(m, 999999);
+        live.maneuver_at = now;
+        found = true;
+    } else if (m > 0 && now - live.maneuver_at > TURN_TTL_MS) {
+        live.distance_m = Math.min(m, 999999);
+        found = true;
+    }
     if (s.road) { live.road = s.road; found = true; }
 
     /* estimatedArrivalTime.time is already the driver's LOCAL clock. Using
@@ -230,19 +326,21 @@ function merge(live, s, now) {
     }
 
     var eta = s.eta, rem = s.remain;
-    if (finite(s.arrival_hh) && finite(rem)) {
+    var etaOK = finite(eta) && eta > 0 && eta < MAX_DIST_M;
+    var remOK = finite(rem) && rem > 0 && rem < MAX_REMAIN_S;
+    if (finite(s.arrival_hh) && remOK) {
         /* travelTime is seconds remaining; the arrival clock came from the
          * car, so only the countdown needs deriving. */
         var r = rem > 43200 ? rem / 60 : rem;
         live.eta_min = Math.max(0, Math.round(r / 60));
         found = true;
-    } else if (finite(eta) || finite(rem)) {
+    } else if (etaOK || remOK) {
         var nowSec = now / 1000, epoch = -1, mins = -1;
-        if (finite(eta)) {
+        if (etaOK) {
             if (eta > 1e11) epoch = eta / 1000;          /* epoch milliseconds */
             else if (eta > 1e8) epoch = eta;              /* epoch seconds */
             else epoch = nowSec + eta;                    /* relative seconds */
-        } else if (finite(rem)) {
+        } else if (remOK) {
             /* iAP2 TimeRemainingToDestination is seconds; some builds use
              * minutes. Anything under 12 h is treated as seconds. */
             var r = rem > 43200 ? rem / 60 : rem;
@@ -282,32 +380,49 @@ function publish(live, active) {
     } catch (e) { log('publish failed: ' + e); }
 }
 
+var lastFrequentLog = 0;
 function rawLine(field, v) {
+    var key = norm(field), now = Date.now();
+    /* waypoints / *DestinationInfo arrive once a second. Sampling them keeps
+     * the log useful for hours instead of minutes, so a rare on-change
+     * nextIntersection notification is not rotated away before we read it. */
+    if (/waypoints|destinationinfo/i.test(key)) {
+        if (now - lastFrequentLog < 10000) return;
+        lastFrequentLog = now;
+    }
     try {
         var st = fs.statSync(RAW);
         if (st.size > RAW_MAX) fs.writeFileSync(RAW, '');
     } catch (e) { /* no log yet */ }
-    try { fs.appendFileSync(RAW, Date.now() + ' ' + field + ' ' + short(v) + '\n'); }
+    try { fs.appendFileSync(RAW, now + ' ' + field + ' ' + short(v) + '\n'); }
     catch (e) { /* /var is read-only in some boots; the card still works */ }
 }
 
 function main() {
     var all = JSON.parse(fs.readFileSync(IFACES, 'utf8'));
-    var schema = pmgSchema(all, PMG);
-    var fields = Object.keys(schema.fields || {});
+    var pmg = pmgSchema(all, PMG);
+    var guidance = pmgSchema(all, GUIDANCE);
+    var pmgFields = Object.keys(pmg.fields || {});
+    var guidanceFields = GUIDANCE_FIELDS.filter(function (f) {
+        return !!(guidance.fields || {})[f];
+    });
     var live = blank(), lastPublished = 0, publishedActive = false;
-    log('PMG fields: ' + short(fields));
+    log('PMG fields: ' + short(pmgFields));
+    log('Guidance fields: ' + short(guidanceFields));
 
-    function ingest(field, v) {
+    function ingest(field, v, quiet) {
         var s = scratch();
-        extractStructured(v, s);   /* known DestinationInfo shape first */
-        walk(v, norm(field), s, 0); /* generic discovery for everything else */
+        var key = norm(field);
+        if (key === 'nextintersection') extractIntersection(v, s);
+        else if (key === 'currentroad' || key === 'currentlaneguiding')
+            extractDescription(v, s);
+        else extractStructured(v, s);   /* DestinationInfo from either service */
+        walk(v, key, s, 0);            /* generic discovery for other shapes */
         var now = Date.now();
         /* Log every notification verbatim, including ones whose leaves the
-         * extractor does not recognise yet. The real PMG field names and
-         * enums are only observable on the unit; without this the log stays
-         * empty and there is nothing to specialise against. */
-        rawLine(field, v);
+         * extractor does not recognise yet. Real icon ids are only observable
+         * on the unit; without this there is nothing to specialise against. */
+        if (!quiet) rawLine(field, v);
         if (merge(live, s, now)) {
             publish(live, true);
             publishedActive = true;
@@ -317,6 +432,15 @@ function main() {
 
     setInterval(function () {
         var now = Date.now();
+        /* nextIntersection is on-change: a maneuver that stops being
+         * refreshed must not leave a stale arrow on the cluster forever. */
+        if (publishedActive && live.maneuver_at > 0 &&
+                now - live.maneuver_at > TURN_TTL_MS) {
+            live.turn = 0;
+            live.maneuver_at = 0;
+            publish(live, true);
+            log('maneuver expired; arrow hidden');
+        }
         if (publishedActive && (now - live.last > STALE_MS || now - lastPublished > STALE_MS)) {
             live = blank();
             publishedActive = false;
@@ -325,22 +449,40 @@ function main() {
         }
     }, TICK_MS);
 
-    Promise.resolve(someip.buildProxy(schema, 'Main_Instance')).then(function (p) {
-        return p.init().then(function () { return p; });
-    }).then(function (p) {
-        log('PMG proxy ready; subscribing to ' + fields.length + ' fields (read-only)');
-        return Promise.all(fields.map(function (f) {
-            /* A cold start can join a route already in progress: a one-off
-             * getValue picks up the fields that will not change again. */
-            var seed = Promise.resolve(p.getValue(f, CALL_MS)).then(function (v) {
-                ingest(f, v);
-            }, function () { /* some fields are write-only */ });
-            var sub = Promise.resolve(p.subscribe({ name: f, onReceive: function (v) { ingest(f, v); } }))
-                .catch(function (e) { log('subscribe ' + f + ': ' + e); });
-            return Promise.all([seed, sub]);
-        }));
-    }).then(function () {
-        log('listening for carplay guidance');
+    /* Both services are read-only: subscribe to field notifications and, for
+     * the few fields that matter, retry the getter. The provider can appear
+     * after we start, and getters report "Service unavailable" until it does.
+     * No PMG/Guidance method is ever called, so the HUD arrow is untouched. */
+    function attach(label, schema, fields, pollFields) {
+        return Promise.resolve(someip.buildProxy(schema, 'Main_Instance'))
+            .then(function (p) { return p.init().then(function () { return p; }); })
+            .then(function (p) {
+                log(label + ' proxy ready; subscribing to ' + fields.length + ' fields (read-only)');
+                return Promise.all(fields.map(function (f) {
+                    return Promise.resolve(p.subscribe({
+                        name: f, onReceive: function (v) { ingest(f, v); }
+                    })).catch(function (e) { log(label + ' subscribe ' + f + ': ' + e); });
+                })).then(function () { return p; });
+            }).then(function (p) {
+                var poll = function () {
+                    pollFields.forEach(function (f) {
+                        Promise.resolve(p.getValue(f, CALL_MS)).then(function (v) {
+                            if (v !== undefined && v !== null) ingest(f, v, true);
+                        }, function () { /* getter not available yet */ });
+                    });
+                };
+                poll();
+                setInterval(poll, POLL_MS);
+                return label;
+            });
+    }
+
+    Promise.all([
+        attach('PMG', pmg, pmgFields, ['waypoints']),
+        attach('Guidance', guidance, guidanceFields,
+               ['nextIntersection', 'currentRoad', 'finalDestinationInfo'])
+    ]).then(function () {
+        log('listening for carplay guidance on PMG + Guidance (read-only)');
     }).catch(function (e) {
         log('FATAL ' + String(e && e.stack || e));
         process.exit(1);

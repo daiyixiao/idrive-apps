@@ -612,6 +612,33 @@ static void put_label(std::vector<uint8_t> *mask, uint32_t w, uint32_t h, const 
     }
 }
 
+/* "到达" as two 16x16 bitmaps, rasterised from SimSun. The 5x5 Latin label
+ * font above cannot draw Han characters, and the card must not depend on a
+ * font file at runtime. */
+static const uint16_t kCnArrival[2][16] = {
+    {0x0004, 0xFF84, 0x0804, 0x1024, 0x2224, 0x4124, 0xFFA4, 0x08A4,
+     0x0824, 0x0824, 0x7F24, 0x0824, 0x0804, 0x0F84, 0xF814, 0x4008},
+    {0x0040, 0x2040, 0x1040, 0x1040, 0x07FE, 0x0040, 0xF040, 0x10A0,
+     0x1090, 0x1108, 0x1204, 0x1404, 0x1000, 0x2800, 0x47FE, 0x0000}
+};
+
+static void put_cn_label(std::vector<uint8_t> *mask, uint32_t w, uint32_t h,
+                         uint32_t x0, uint32_t y0, uint32_t s)
+{
+    if (s == 0) s = 1;
+    for (uint32_t g = 0; g < 2; g++)
+        for (uint32_t row = 0; row < 16; row++)
+            for (uint32_t col = 0; col < 16; col++) {
+                if (!(kCnArrival[g][row] & (1u << (15 - col))))
+                    continue;
+                const uint32_t px = x0 + (g * 16 + col) * s, py = y0 + row * s;
+                for (uint32_t dy = 0; dy < s; dy++)
+                    for (uint32_t dx = 0; dx < s; dx++)
+                        if (px + dx < w && py + dy < h)
+                            (*mask)[(size_t)(py + dy) * w + px + dx] = 255;
+            }
+}
+
 /* One upward arrow, rotated into the maneuver's direction. Screen y grows
  * downwards, so a positive angle turns clockwise (right). */
 static double turn_angle(int turn)
@@ -672,99 +699,134 @@ bool guidance_spec_valid(const GuidanceOverlaySpec &spec)
            spec.h >= 32 && spec.h <= 512 && !(spec.h & 1u);
 }
 
-void guidance_overlay_content(const GuidanceOverlaySpec &spec, std::vector<uint8_t> *mask)
+/* A compact single row: [maneuver arrow] [distance] [unit]. The whole group
+ * is centred, so a short reading or an empty arrow slot does not leave the
+ * card lopsided. Nothing stacks into a second line. */
+static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8_t> *mask)
 {
     const uint32_t w = spec.w, h = spec.h;
-    if (!mask)
-        return;
-    mask->assign((size_t)w * h, 0);
-    if (!guidance_spec_valid(spec) || !spec.data.active())
-        return;                       /* an empty glass, not a stale card */
-
-    const uint32_t pad = std::max<uint32_t>(10u, h / 7);
-    const uint32_t arrow_w = (uint32_t)(h * 0.80);
-    const double ar = std::min((double)h * 0.36, (double)arrow_w * 0.46);
-
-    /* Left: the maneuver arrow. No maneuver in the feed => leave this slot
-     * empty. Drawing a straight arrow would invent a driving instruction. */
-    if (spec.data.turn > kTurnNone) {
-        if (spec.data.turn == kTurnArrive)
-            put_destination(mask, w, h, (double)(pad + arrow_w / 2), (double)h / 2, ar);
-        else
-            put_arrow(mask, w, h, (double)(pad + arrow_w / 2), (double)h / 2, ar, spec.data.turn);
-    }
-
-    /* Middle: the distance. Under a kilometre it is metres, above it km with
-     * one decimal place folded into a two-digit reading. */
-    const uint32_t dh = (uint32_t)(h * 0.50);
+    const uint32_t pad = std::max<uint32_t>(8u, h / 8);
+    const uint32_t arrow_w = (uint32_t)(h * 0.72);
+    const uint32_t dh = (uint32_t)(h * 0.56);
     const uint32_t dw = (uint32_t)(dh * 0.56);
     const uint32_t t = std::max<uint32_t>(3u, dh / 9);
     const uint32_t gap = std::max<uint32_t>(3u, dw / 6);
-    const uint32_t base_x = pad + arrow_w + pad;
+    const uint32_t ls = std::max<uint32_t>(2u, h / 42);
+    const uint32_t digits_w = 3 * dw + 2 * gap;
+    const uint32_t unit_w = 3 * 6 * ls;
+    const uint32_t group_w = arrow_w + pad + digits_w + gap + unit_w;
+    const uint32_t x0 = group_w < w ? (w - group_w) / 2 : 0;
     const uint32_t y0 = (h - dh) / 2;
+
+    /* No maneuver in the feed => leave this slot empty. Drawing a straight
+     * arrow would invent a driving instruction. */
+    if (spec.data.turn > kTurnNone) {
+        const double ar = std::min((double)h * 0.30, (double)arrow_w * 0.44);
+        const double cx = (double)(x0 + arrow_w / 2), cy = (double)h / 2;
+        if (spec.data.turn == kTurnArrive)
+            put_destination(mask, w, h, cx, cy, ar);
+        else
+            put_arrow(mask, w, h, cx, cy, ar, spec.data.turn);
+    }
+
+    const uint32_t base_x = x0 + arrow_w + pad;
     int value = spec.data.distance_m;
     const char *unit = "m";
+    bool decimal = false;
     if (value >= 1000) {
         value = (value + 50) / 100;      /* tenths of a km */
         unit = "km";
+        decimal = (value >= 10);         /* 83 reads as 8.3 */
     }
     if (value >= 0) {
         const uint32_t n = value >= 100 ? 3u : (value >= 10 ? 2u : 1u);
-        const uint32_t x0 = base_x + (3u - n) * (dw + gap);
+        const uint32_t dx0 = base_x + (3u - n) * (dw + gap);
         const std::vector<uint8_t> *glyphs = cached_glyphs(dw, dh, t);
         for (uint32_t i = 0; i < n; i++) {
             const uint32_t place = n - 1 - i;
             int p = 1;
             for (uint32_t k = 0; k < place; k++) p *= 10;
-            put_glyph(mask, w, h, glyphs[(value / p) % 10], dw, dh, x0 + i * (dw + gap), y0);
+            put_glyph(mask, w, h, glyphs[(value / p) % 10], dw, dh, dx0 + i * (dw + gap), y0);
         }
-        const uint32_t ls = std::max<uint32_t>(2u, h / 42);
-        put_label(mask, w, h, unit, base_x + 3 * dw + 2 * gap + gap, y0 + dh - 5 * ls, ls);
+        /* The point lives in the gap before the last digit: 83 -> 8.3. */
+        if (decimal) {
+            const uint32_t ds = std::min(t, gap + 2u);
+            const uint32_t dx = dx0 + (n - 1) * (dw + gap) - ds - 1u;
+            const uint32_t dy = y0 + dh - ds;
+            for (uint32_t yy = 0; yy < ds; yy++)
+                for (uint32_t xx = 0; xx < ds; xx++)
+                    if (dx + xx < w && dy + yy < h)
+                        (*mask)[(size_t)(dy + yy) * w + dx + xx] = 255;
+        }
+        put_label(mask, w, h, unit, base_x + digits_w + gap, y0 + dh - 5 * ls, ls);
     } else {
         hseg(mask, w, h, (double)base_x, (double)(y0 + dh / 2 - t / 2), (double)(dw * 2), (double)t);
     }
+}
 
-    /* A hairline between the distance and the arrival clock. */
-    if (w > 380) {
-        const uint32_t sx = base_x + 3 * dw + 2 * gap + 12u * std::max<uint32_t>(2u, h / 42) + pad;
-        if (sx + 2 < w - pad - 84u)
-            vseg(mask, w, h, (double)sx, (double)(h / 5), 1.0, (double)(h * 3 / 5));
-    }
-
-    /* Right: the arrival clock above a small ETA label. */
-    const uint32_t sh = (uint32_t)(h * 0.28);
+/* A compact single row: [HH:MM] [到达] [NN min]. The Han glyphs share the
+ * digits' baseline, so "time + 到达" reads as one line, not a stacked label. */
+static void arrival_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8_t> *mask)
+{
+    const uint32_t w = spec.w, h = spec.h;
+    const uint32_t sh = (uint32_t)(h * 0.44);
     const uint32_t sw = (uint32_t)(sh * 0.56);
     const uint32_t st = std::max<uint32_t>(2u, sh / 9);
     const uint32_t sgap = std::max<uint32_t>(2u, sw / 6);
     const uint32_t colon = std::max<uint32_t>(2u, sw / 4);
     const uint32_t clock_w = 4 * sw + 4 * sgap + colon;
-    const uint32_t rx = w - pad - clock_w;
-    const uint32_t ry = (uint32_t)(h * 0.16);
+    const uint32_t cn_s = std::max<uint32_t>(1u, h / 64);   /* 16x16 glyph scale */
+    const uint32_t cn_w = 32 * cn_s, cn_h = 16 * cn_s;
+    const uint32_t gap = std::max<uint32_t>(6u, h / 8);
+    const uint32_t ls = std::max<uint32_t>(2u, h / 42);
+    const uint32_t mins_w = 2 * sw + sgap + 3 * 6 * ls;
+    const uint32_t group_w = clock_w + gap + cn_w + gap + mins_w;
+    const uint32_t x0 = group_w < w ? (w - group_w) / 2 : 0;
+    const uint32_t y0 = (h - sh) / 2;
+
     if (spec.data.arrival_hh >= 0 && spec.data.arrival_mm >= 0) {
         const std::vector<uint8_t> *g = cached_glyphs(sw, sh, st);
         int hh = spec.data.arrival_hh % 24, mm = spec.data.arrival_mm % 60;
         const int d[4] = {hh / 10, hh % 10, mm / 10, mm % 10};
-        uint32_t x = rx;
+        uint32_t x = x0;
         for (uint32_t i = 0; i < 4; i++) {
             if (i == 2) {
-                const uint32_t cy = ry + sh / 3;
-                hseg(mask, w, h, (double)x, (double)cy, (double)std::max(2u, st), (double)std::max(2u, st));
-                hseg(mask, w, h, (double)x, (double)(ry + 2 * sh / 3), (double)std::max(2u, st),
-                     (double)std::max(2u, st));
+                hseg(mask, w, h, (double)x, (double)(y0 + sh / 3),
+                     (double)std::max(2u, st), (double)std::max(2u, st));
+                hseg(mask, w, h, (double)x, (double)(y0 + 2 * sh / 3),
+                     (double)std::max(2u, st), (double)std::max(2u, st));
                 x += colon + sgap;
             }
-            put_glyph(mask, w, h, g[d[i]], sw, sh, x, ry);
+            put_glyph(mask, w, h, g[d[i]], sw, sh, x, y0);
             x += sw + sgap;
         }
-    } else if (spec.data.eta_min >= 0) {
-        const std::vector<uint8_t> *g = cached_glyphs(sw, sh, st);
-        int m = std::min(999, spec.data.eta_min);
-        put_glyph(mask, w, h, g[m / 100 ? m / 100 : (m / 10) % 10], sw, sh, rx, ry);
     } else {
-        hseg(mask, w, h, (double)rx, (double)(ry + sh / 2), (double)(sw * 2), (double)st);
+        hseg(mask, w, h, (double)x0, (double)(y0 + sh / 2), (double)(sw * 2), (double)st);
     }
-    const uint32_t ls2 = std::max<uint32_t>(2u, h / 56);
-    put_label(mask, w, h, "ETA", rx + 2, ry + sh + std::max<uint32_t>(4u, h / 20), ls2);
+
+    put_cn_label(mask, w, h, x0 + clock_w + gap, (h - cn_h) / 2, cn_s);
+
+    if (spec.data.eta_min >= 0) {
+        const uint32_t mx = x0 + clock_w + gap + cn_w + gap;
+        const int m = std::min(99, spec.data.eta_min);
+        const std::vector<uint8_t> *g = cached_glyphs(sw, sh, st);
+        put_glyph(mask, w, h, g[m / 10], sw, sh, mx, y0);
+        put_glyph(mask, w, h, g[m % 10], sw, sh, mx + sw + sgap, y0);
+        put_label(mask, w, h, "min", mx + 2 * sw + 2 * sgap, y0 + sh - 5 * ls, ls);
+    }
+}
+
+void guidance_overlay_content(const GuidanceOverlaySpec &spec, std::vector<uint8_t> *mask)
+{
+    if (!mask)
+        return;
+    mask->assign((size_t)spec.w * spec.h, 0);
+    if (!guidance_spec_valid(spec) || !spec.data.active())
+        return;                       /* an empty glass, not a stale card */
+    if (spec.kind == kCardArrival)
+        arrival_card_content(spec, mask);
+    else
+        turn_card_content(spec, mask);
 }
 
 bool guidance_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h,

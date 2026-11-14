@@ -17,7 +17,8 @@ from contour_preview import (PANEL_W, PANEL_H, QUAD_X, QUAD_Y, QUAD_W, QUAD_H,
                              arc_alpha, dials)
 
 SPEED = (376, 318, 228, 116)
-CARD = (1040, 282, 560, 152)   # bottom edge y=434 matches the speed pod
+TURN = (820, 56, 280, 64)      # top centre, single row
+ARRIVAL = (820, 370, 280, 64)  # bottom centre, bottom edge y=434 as before
 
 
 def font(size):
@@ -25,6 +26,14 @@ def font(size):
         if os.path.exists(p):
             return ImageFont.truetype(p, size)
     return ImageFont.load_default()
+
+
+def cnfont(size):
+    for p in ("C:/Windows/Fonts/msyh.ttc", "C:/Windows/Fonts/simsun.ttc",
+              "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc"):
+        if os.path.exists(p):
+            return ImageFont.truetype(p, size)
+    return font(size)
 
 
 def plain_map(w, h):
@@ -69,7 +78,8 @@ def main(out):
     glass = Image.new("RGBA", (PANEL_W, PANEL_H), (0, 0, 0, 0))
     g = ImageDraw.Draw(glass)
     capsule(g, SPEED)
-    capsule(g, CARD)
+    capsule(g, TURN)
+    capsule(g, ARRIVAL)
     base = Image.alpha_composite(base, glass)
 
     d = ImageDraw.Draw(base)
@@ -77,29 +87,33 @@ def main(out):
     sx, sy, sw, sh = SPEED
     d.text((sx + 62, sy + 20), "88", font=font(64), fill=(242, 248, 252, 255))
     d.text((sx + 158, sy + 66), "km/h", font=font(15), fill=(198, 214, 230, 255))
-    # guidance card: the same three blocks as guidance_overlay_content(),
-    # positioned by fractions of the rect so a bigger card stays balanced.
-    cx, cy, cw, ch = CARD
-    pad = max(10, ch // 7)
-    arrow(d, cx + pad + ch * 0.40, cy + ch / 2, ch * 0.36, 90)
-    d.text((cx + 0.29 * cw, cy + 0.10 * ch), "300", font=font(int(ch * 0.42)),
+
+    # Top turn card: one row, arrow + distance + unit. No maneuver is
+    # currently reported by PMG, so the arrow slot is left empty rather than
+    # faking a straight-ahead instruction.
+    tx, ty, tw, th = TURN
+    d.text((tx + 0.28 * tw, ty + 0.16 * th), "8.3", font=font(int(th * 0.52)),
            fill=(242, 248, 252, 255))
-    d.text((cx + 0.55 * cw, cy + 0.52 * ch), "m", font=font(int(ch * 0.15)),
-           fill=(198, 214, 230, 255))
-    d.line([(cx + 0.64 * cw, cy + 0.16 * ch), (cx + 0.64 * cw, cy + 0.84 * ch)],
-           fill=(220, 232, 242, 90), width=1)
-    d.text((cx + 0.77 * cw, cy + 0.09 * ch), "18:42", font=font(int(ch * 0.24)),
-           fill=(242, 248, 252, 255))
-    d.text((cx + 0.77 * cw + 4, cy + 0.62 * ch), "ETA", font=font(int(ch * 0.11)),
+    d.text((tx + 0.62 * tw, ty + 0.52 * th), "km", font=font(int(th * 0.24)),
            fill=(198, 214, 230, 255))
 
-    # a ruler showing the two pods share a bottom edge
+    # Bottom arrival card: one row, HH:MM + 到达 + NN min.
+    ax, ay, aw, ah = ARRIVAL
+    d.text((ax + 0.06 * aw, ay + 0.22 * ah), "00:31", font=font(int(ah * 0.40)),
+           fill=(242, 248, 252, 255))
+    d.text((ax + 0.44 * aw, ay + 0.30 * ah), "到达", font=cnfont(int(ah * 0.30)),
+           fill=(242, 248, 252, 255))
+    d.text((ax + 0.68 * aw, ay + 0.26 * ah), "24", font=font(int(ah * 0.34)),
+           fill=(242, 248, 252, 255))
+    d.text((ax + 0.83 * aw, ay + 0.52 * ah), "min", font=font(int(ah * 0.19)),
+           fill=(198, 214, 230, 255))
+
     bottom = sy + sh
-    d.line([(sx, bottom + 10), (CARD[0] + CARD[2], bottom + 10)],
+    d.line([(sx, bottom + 10), (ARRIVAL[0] + ARRIVAL[2], bottom + 10)],
            fill=(120, 220, 150, 160), width=1)
-    d.text((sx, bottom + 16), "shared bottom edge y=434  |  card 560x152, speed 228x116",
+    d.text((sx, bottom + 16), "bottom edge y=434  |  both cards 280x64, speed 228x116, centred on x=960",
            font=font(14), fill=(120, 220, 150, 255))
-    d.text((20, 10), "PMG guidance card | map shape / falloff bands untouched",
+    d.text((20, 10), "PMG turn + arrival cards | map shape / falloff bands untouched",
            font=font(18), fill=(230, 236, 244, 255))
 
     base.convert("RGB").save(out)

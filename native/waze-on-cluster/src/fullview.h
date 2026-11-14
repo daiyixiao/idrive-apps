@@ -156,6 +156,7 @@ struct GuidancePod {
     uint32_t alpha = 214;
     uint32_t fps = 5;
     bool liquid = true;
+    int kind = 0;               /* 0: top turn card, 1: bottom arrival card */
 };
 
 /* The phone's maneuver card and its arrival-time bar, lifted out of the
@@ -242,7 +243,8 @@ struct FullViewProfile {
     std::string compatibility = "unverified";   /* unverified/testing/verified/blocked */
     RoadBands bands;            /* the phone frame's info strips on the bezel */
     SpeedPod speed_pod;         /* the self-drawn liquid-glass speed */
-    GuidancePod guidance_pod;    /* the PMG turn / distance / ETA card */
+    GuidancePod guidance_pod;    /* top: PMG turn + distance to the maneuver */
+    GuidancePod arrival_pod;     /* bottom: PMG arrival clock + minutes left */
     InfoPods info_pods;         /* maneuver card and arrival time, as glass */
 };
 
@@ -266,7 +268,8 @@ struct FullViewPlan {
     uint32_t fit = 0;                   /* 0 stretch, 1 centre crop (cover) */
     RoadBands bands;                   /* the phone frame's info strips on the bezel */
     SpeedPod speed_pod;                /* the self-drawn liquid-glass speed */
-    GuidancePod guidance_pod;           /* the PMG turn / distance / ETA card */
+    GuidancePod guidance_pod;           /* top: turn + distance */
+    GuidancePod arrival_pod;            /* bottom: arrival clock + ETA */
     InfoPods info_pods;                /* maneuver card and arrival time, as glass */
     std::string warning;
 };

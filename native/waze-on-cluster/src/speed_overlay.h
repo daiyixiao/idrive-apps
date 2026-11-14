@@ -221,12 +221,21 @@ private:
 /* Same glass as SpeedOverlaySpec, with a turn arrow, the distance and the
  * arrival clock in place of the seven-segment speed. w must be a multiple
  * of four and h even, exactly as a video layer's frame requires. */
+/* One PMG reading now feeds two small, single-row glass cards: the turn
+ * card at the top of the map and the arrival card at the bottom. Both are
+ * drawn by guidance_overlay_content(); `kind` picks which row is drawn. */
+enum GuidanceCardKind {
+    kCardTurn = 0,     /* arrow + distance to the next maneuver */
+    kCardArrival = 1,  /* arrival clock + 到达 + minutes left */
+};
+
 struct GuidanceOverlaySpec {
     uint32_t w = 0, h = 0;
     uint32_t blur = 12;
     uint32_t feather = 14;
     uint8_t alpha = 214;
     bool liquid = true;
+    int kind = kCardTurn;
     GuidanceData data;
 };
 

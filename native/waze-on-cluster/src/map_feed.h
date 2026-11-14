@@ -281,6 +281,7 @@ private:
      * ProjectedModeGuiding fields the BMW HUD arrow comes from. It is
      * visible only while that feed reports an active maneuver. */
     void make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th);
+    void show_guidance_slot(unsigned c, bool want);
     void show_guidance_pod(bool want);
     /* The phone's maneuver card and arrival time, as two more glass pods.
      * They use the speed pod's overlay layer, small NV12 atlas and fixed r8
@@ -388,7 +389,9 @@ private:
             dropped = d;
         }
     };
-    GuidancePodSlot guidance_;
+    /* Two cards from the same PMG reading: [0] top turn, [1] bottom arrival.
+     * Each has its own layer, glass, fps and visibility. */
+    GuidancePodSlot guidance_[2];
     /* The two guidance pods. `under` is where the pod's rect sits in the
      * decoded frame (for the glass blur); `card` is where the phone drew the
      * card or the ETA (for the content). Both are frame pixels. */

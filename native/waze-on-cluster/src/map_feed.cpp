@@ -291,8 +291,9 @@ MapFeed::MapFeed(const FeedConfig &cfg)
                 return;
         if (op == "drop" && pod_.dropped && ref == pod_.dropped)
             return;
-        if (op == "drop" && guidance_.dropped && ref == guidance_.dropped)
-            return;
+        for (unsigned c = 0; c < 2; c++)
+            if (op == "drop" && guidance_[c].dropped && ref == guidance_[c].dropped)
+                return;
         for (unsigned i = 0; i < kMaxInfoPods; i++)
             if (op == "drop" && info_[i].dropped && ref == info_[i].dropped)
                 return;
@@ -325,14 +326,17 @@ MapFeed::MapFeed(const FeedConfig &cfg)
             pod_.refused = false;
             return;
         }
-        if (guidance_.layer && ref == guidance_.layer) {
-            guidance_.dropped = guidance_.layer;
-            client_.drop(guidance_.layer);
-            guidance_.layer = 0;
-            guidance_.want = 0;
-            guidance_.has_frame = false;
-            guidance_.refused = false;
-            return;
+        for (unsigned c = 0; c < 2; c++) {
+            GuidancePodSlot &gs = guidance_[c];
+            if (gs.layer && ref == gs.layer) {
+                gs.dropped = gs.layer;
+                client_.drop(gs.layer);
+                gs.layer = 0;
+                gs.want = 0;
+                gs.has_frame = false;
+                gs.refused = false;
+                return;
+            }
         }
         /* A guidance pod's refusal is not the map's either: five video
          * places are shared with the HUD map and the road bands, so one of
@@ -386,11 +390,14 @@ void MapFeed::make_layer()
     if (pod_.mask_asset)
         client_.drop(pod_.mask_asset);
     pod_.reset();
-    if (guidance_.layer)
-        client_.drop(guidance_.layer);
-    if (guidance_.mask_asset)
-        client_.drop(guidance_.mask_asset);
-    guidance_.reset();
+    for (unsigned c = 0; c < 2; c++) {
+        GuidancePodSlot &gs = guidance_[c];
+        if (gs.layer)
+            client_.drop(gs.layer);
+        if (gs.mask_asset)
+            client_.drop(gs.mask_asset);
+        gs.reset();
+    }
     for (unsigned i = 0; i < kMaxInfoPods; i++) {
         if (info_[i].layer)
             client_.drop(info_[i].layer);
@@ -831,100 +838,113 @@ void MapFeed::show_pod(bool want)
     client_.set(pod_.layer, pod_.lo);
 }
 
-/* The PMG guidance card's own overlay layer. This is the speed pod's plumbing
- * -- one small NV12 frame, one fixed r8 glass, its own fps -- with carplay's
- * route guidance in place of the seven-segment digits. It is a layer of its
- * own, so the map's shape and falloff bands are left exactly as they were. */
+/* The two PMG guidance cards each get their own overlay layer. This is the
+ * speed pod's plumbing -- one small NV12 frame, one fixed r8 glass, its own
+ * fps -- with carplay's route guidance in place of the seven-segment
+ * digits. Both layers sit above the map's inner-arc falloff, so the map's
+ * shape, vignette and falloff bands are left exactly as they were. */
 void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th)
 {
-    GuidancePodSlot &ps = guidance_;
-    const GuidancePod &pod = fv.guidance_pod;
-    ps.pod = pod;
-    if (ps.layer || !layer_ || !pod.enabled || cfg_.target == "hud")
-        return;
-    if (!pod.rect.fits(tw, th)) {
-        log_warn("render: guidance card rect %u,%u %ux%u is outside %s (%ux%u); left out", pod.rect.x,
-                 pod.rect.y, pod.rect.w, pod.rect.h, cfg_.target.c_str(), tw, th);
-        return;
+    const GuidancePod *pods[2] = {&fv.guidance_pod, &fv.arrival_pod};
+    for (unsigned c = 0; c < 2; c++) {
+        GuidancePodSlot &ps = guidance_[c];
+        const GuidancePod &pod = *pods[c];
+        const char *name = c ? "arrival" : "turn";
+        ps.pod = pod;
+        if (ps.layer || !layer_ || !pod.enabled || cfg_.target == "hud")
+            continue;
+        if (!pod.rect.fits(tw, th)) {
+            log_warn("render: %s card rect %u,%u %ux%u is outside %s (%ux%u); left out", name,
+                     pod.rect.x, pod.rect.y, pod.rect.w, pod.rect.h, cfg_.target.c_str(), tw, th);
+            continue;
+        }
+        GuidanceOverlaySpec spec;
+        spec.w = pod.rect.w;
+        spec.h = pod.rect.h;
+        spec.blur = pod.blur;
+        spec.feather = pod.feather;
+        spec.alpha = (uint8_t)pod.alpha;
+        spec.liquid = pod.liquid;
+        spec.kind = pod.kind;
+        if (!guidance_spec_valid(spec)) {
+            log_warn("render: %s card %ux%u is not a usable video frame; left out", name, spec.w, spec.h);
+            continue;
+        }
+        ps.window = speed_cover_window((int32_t)q.x, (int32_t)q.y, q.w, q.h, cfg_.video.w, cfg_.video.h,
+                                       (int32_t)pod.rect.x, (int32_t)pod.rect.y, pod.rect.w, pod.rect.h,
+                                       fv.fit == 1);
+        cr::VideoOptions pvo;
+        pvo.w = pod.rect.w;
+        pvo.h = pod.rect.h;
+        pvo.fps = pod.fps;
+        pvo.level_bits = cfg_.video.level_bits;
+        pvo.dirty_threshold = cfg_.video.dirty_threshold;
+        pvo.settle_ms = cfg_.video.settle_ms;
+        pvo.pan_blocks = false;
+        pvo.stall_ms = cfg_.video.stall_ms;
+        pvo.fit = 0;
+        cr::LayerOptions plo;
+        plo.target = cfg_.target;
+        plo.klass = "overlay";
+        plo.contend = false;
+        plo.guide_hold = cfg_.guide_hold;
+        plo.yield = 1;
+        plo.x = (int)pod.rect.x;
+        plo.y = (int)pod.rect.y;
+        plo.w = pod.rect.w;
+        plo.h = pod.rect.h;
+        plo.visible = false;
+        ps.lo = plo;
+        ps.want = (size_t)pod.rect.w * (pod.rect.h + pod.rect.h / 2);
+        ps.layer = client_.video(plo, pvo);
+        if (!ps.layer)
+            continue;
+
+        /* An empty glass first, so the layer has a picture before it is
+         * shown. The arrow and the clock are in the Y plane, never in the r8
+         * mask: a mask that followed them would freeze the last reading. */
+        if (guidance_overlay_draw(nullptr, 0, 0, ps.window, spec, &ps.atlas, &ps.alpha)) {
+            cr::AssetOptions ao;
+            ao.target = cfg_.target;
+            ao.r8 = true;
+            ao.w = pod.rect.w;
+            ao.h = pod.rect.h;
+            ao.bilinear = true;
+            ps.mask_asset = client_.asset(ao);
+            if (ps.mask_asset && client_.pixels(ps.mask_asset, {}, ps.alpha.data(), ps.alpha.size()))
+                client_.bind(ps.layer, "u_mask", ps.mask_asset);
+            else {
+                if (ps.mask_asset)
+                    client_.drop(ps.mask_asset);
+                ps.mask_asset = 0;
+                log_warn("render: %s card keeps a hard edge: its %ux%u glass mask was refused",
+                         name, pod.rect.w, pod.rect.h);
+            }
+        }
+        log_info("render: PMG %s card %ux%u at %u,%u on %s, %u fps, map rows %u..%u cols %u..%u",
+                 name, pod.rect.w, pod.rect.h, pod.rect.x, pod.rect.y, cfg_.target.c_str(), pod.fps,
+                 ps.window.y, ps.window.y + ps.window.h, ps.window.x, ps.window.x + ps.window.w);
     }
-    GuidanceOverlaySpec spec;
-    spec.w = pod.rect.w;
-    spec.h = pod.rect.h;
-    spec.blur = pod.blur;
-    spec.feather = pod.feather;
-    spec.alpha = (uint8_t)pod.alpha;
-    spec.liquid = pod.liquid;
-    if (!guidance_spec_valid(spec)) {
-        log_warn("render: guidance card %ux%u is not a usable video frame; left out", spec.w, spec.h);
-        return;
-    }
-    ps.window = speed_cover_window((int32_t)q.x, (int32_t)q.y, q.w, q.h, cfg_.video.w, cfg_.video.h,
-                                   (int32_t)pod.rect.x, (int32_t)pod.rect.y, pod.rect.w, pod.rect.h,
-                                   fv.fit == 1);
-    cr::VideoOptions pvo;
-    pvo.w = pod.rect.w;
-    pvo.h = pod.rect.h;
-    pvo.fps = pod.fps;
-    pvo.level_bits = cfg_.video.level_bits;
-    pvo.dirty_threshold = cfg_.video.dirty_threshold;
-    pvo.settle_ms = cfg_.video.settle_ms;
-    pvo.pan_blocks = false;
-    pvo.stall_ms = cfg_.video.stall_ms;
-    pvo.fit = 0;
-    cr::LayerOptions plo;
-    plo.target = cfg_.target;
-    plo.klass = "overlay";
-    plo.contend = false;
-    plo.guide_hold = cfg_.guide_hold;
-    plo.yield = 1;
-    plo.x = (int)pod.rect.x;
-    plo.y = (int)pod.rect.y;
-    plo.w = pod.rect.w;
-    plo.h = pod.rect.h;
-    plo.visible = false;
-    ps.lo = plo;
-    ps.want = (size_t)pod.rect.w * (pod.rect.h + pod.rect.h / 2);
-    ps.layer = client_.video(plo, pvo);
+}
+
+void MapFeed::show_guidance_slot(unsigned c, bool want)
+{
+    GuidancePodSlot &ps = guidance_[c];
     if (!ps.layer)
         return;
-
-    /* An empty glass first, so the layer has a picture before it is shown.
-     * The arrow and the clock are in the Y plane, never in the r8 mask:
-     * a mask that followed them would freeze the last reading's shape. */
-    if (guidance_overlay_draw(nullptr, 0, 0, ps.window, spec, &ps.atlas, &ps.alpha)) {
-        cr::AssetOptions ao;
-        ao.target = cfg_.target;
-        ao.r8 = true;
-        ao.w = pod.rect.w;
-        ao.h = pod.rect.h;
-        ao.bilinear = true;
-        ps.mask_asset = client_.asset(ao);
-        if (ps.mask_asset && client_.pixels(ps.mask_asset, {}, ps.alpha.data(), ps.alpha.size()))
-            client_.bind(ps.layer, "u_mask", ps.mask_asset);
-        else {
-            if (ps.mask_asset)
-                client_.drop(ps.mask_asset);
-            ps.mask_asset = 0;
-            log_warn("render: guidance card keeps a hard edge: its %ux%u glass mask was refused",
-                     pod.rect.w, pod.rect.h);
-        }
-    }
-    log_info("render: PMG guidance card %ux%u at %u,%u on %s, %u fps, map rows %u..%u cols %u..%u",
-             pod.rect.w, pod.rect.h, pod.rect.x, pod.rect.y, cfg_.target.c_str(), pod.fps,
-             ps.window.y, ps.window.y + ps.window.h, ps.window.x, ps.window.x + ps.window.w);
+    /* No active reading means no card at all: an empty glass on the map
+     * would be worse than nothing, and a stale turn must never be shown. */
+    const bool visible = want && ps.has_frame && ps.card_active;
+    if (ps.lo.visible == visible)
+        return;
+    ps.lo.visible = visible;
+    client_.set(ps.layer, ps.lo);
 }
 
 void MapFeed::show_guidance_pod(bool want)
 {
-    if (!guidance_.layer)
-        return;
-    /* No active maneuver means no card at all: an empty glass on the map
-     * would be worse than nothing, and a stale turn must never be shown. */
-    const bool visible = want && guidance_.has_frame && guidance_.card_active;
-    if (guidance_.lo.visible == visible)
-        return;
-    guidance_.lo.visible = visible;
-    client_.set(guidance_.layer, guidance_.lo);
+    for (unsigned c = 0; c < 2; c++)
+        show_guidance_slot(c, want);
 }
 
 /* A guidance pod's own overlay layer. This is the speed pod's plumbing --
@@ -1250,9 +1270,12 @@ void MapFeed::set_guide_hold(bool hold)
         pod_.lo.guide_hold = hold;
         client_.set(pod_.layer, pod_.lo);
     }
-    if (guidance_.layer && guidance_.lo.guide_hold != hold) {
-        guidance_.lo.guide_hold = hold;
-        client_.set(guidance_.layer, guidance_.lo);
+    for (unsigned c = 0; c < 2; c++) {
+        GuidancePodSlot &gs = guidance_[c];
+        if (gs.layer && gs.lo.guide_hold != hold) {
+            gs.lo.guide_hold = hold;
+            client_.set(gs.layer, gs.lo);
+        }
     }
     for (unsigned i = 0; i < kMaxInfoPods; i++) {
         InfoPodSlot &ps = info_[i];
@@ -1409,40 +1432,44 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
             }
         }
     }
-    /* The PMG guidance card: the arrow, distance and arrival clock come from
-     * carplay's route guidance, not from the picture. Compose it before the
-     * map layer swaps the atlas away, at the card's own low fps. */
-    if (guidance_.layer && guidance_.pod.enabled && client_.connected() && !scaling_ && !test_on_ &&
-        sending() && atlas->size() == whole &&
-        (guidance_.last_ms == 0 ||
-         now_ms - guidance_.last_ms >= (int64_t)(1000 / (guidance_.pod.fps ? guidance_.pod.fps : 1)))) {
-        GuidanceOverlaySpec spec;
-        spec.w = guidance_.pod.rect.w;
-        spec.h = guidance_.pod.rect.h;
-        spec.blur = guidance_.pod.blur;
-        spec.feather = guidance_.pod.feather;
-        spec.alpha = (uint8_t)guidance_.pod.alpha;
-        spec.liquid = guidance_.pod.liquid;
-        spec.data = GuidanceStore::instance().get(now_ms);
-        guidance_.card_active = spec.data.active();
-        guidance_.last_ms = now_ms;
-        if (!guidance_.card_active) {
-            show_guidance_pod(false);
-        } else if (guidance_overlay_draw(atlas->data(), cfg_.video.w, cfg_.video.h, guidance_.window,
-                                         spec, &guidance_.atlas, &guidance_.alpha)) {
-            if (guidance_.atlas.size() != guidance_.want) {
-                if (!guidance_.refused) {
-                    guidance_.refused = true;
-                    log_warn("render: guidance card draws %zu bytes, its layer takes %zu; not sent",
-                             guidance_.atlas.size(), guidance_.want);
+    /* The two PMG guidance cards: the top one draws the maneuver, the
+     * bottom one the arrival clock. Both come from carplay's route data,
+     * not from the picture, and each keeps its own low fps. */
+    for (unsigned c = 0; c < 2; c++) {
+        GuidancePodSlot &gs = guidance_[c];
+        if (gs.layer && gs.pod.enabled && client_.connected() && !scaling_ && !test_on_ &&
+            sending() && atlas->size() == whole &&
+            (gs.last_ms == 0 ||
+             now_ms - gs.last_ms >= (int64_t)(1000 / (gs.pod.fps ? gs.pod.fps : 1)))) {
+            GuidanceOverlaySpec spec;
+            spec.w = gs.pod.rect.w;
+            spec.h = gs.pod.rect.h;
+            spec.blur = gs.pod.blur;
+            spec.feather = gs.pod.feather;
+            spec.alpha = (uint8_t)gs.pod.alpha;
+            spec.liquid = gs.pod.liquid;
+            spec.kind = gs.pod.kind;
+            spec.data = GuidanceStore::instance().get(now_ms);
+            gs.card_active = spec.data.active();
+            gs.last_ms = now_ms;
+            if (!gs.card_active) {
+                show_guidance_slot(c, false);
+            } else if (guidance_overlay_draw(atlas->data(), cfg_.video.w, cfg_.video.h, gs.window,
+                                             spec, &gs.atlas, &gs.alpha)) {
+                if (gs.atlas.size() != gs.want) {
+                    if (!gs.refused) {
+                        gs.refused = true;
+                        log_warn("render: %s card draws %zu bytes, its layer takes %zu; not sent",
+                                 c ? "arrival" : "turn", gs.atlas.size(), gs.want);
+                    }
+                } else if (client_.frame(gs.layer, gs.atlas.data(), gs.atlas.size(), id)) {
+                    gs.has_frame = true;
+                    gs.refused = false;
+                    show_guidance_slot(c, live_ && !frozen_ && picture_ == Picture::Shown);
+                } else if (!gs.refused) {
+                    gs.refused = true;
+                    log_warn("render: the %s card's frame was refused", c ? "arrival" : "turn");
                 }
-            } else if (client_.frame(guidance_.layer, guidance_.atlas.data(), guidance_.atlas.size(), id)) {
-                guidance_.has_frame = true;
-                guidance_.refused = false;
-                show_guidance_pod(live_ && !frozen_ && picture_ == Picture::Shown);
-            } else if (!guidance_.refused) {
-                guidance_.refused = true;
-                log_warn("render: the guidance card's frame was refused");
             }
         }
     }
@@ -1515,8 +1542,11 @@ void MapFeed::repeat(uint64_t id, int64_t now_ms)
          * still holds its last picture: a repeat brings it back whole. */
         if (pod_.layer && pod_.has_frame && client_.repeat(pod_.layer, id))
             show_pod(live_ && !frozen_ && picture_ == Picture::Shown);
-        if (guidance_.layer && guidance_.has_frame && client_.repeat(guidance_.layer, id))
-            show_guidance_pod(live_ && !frozen_ && picture_ == Picture::Shown);
+        for (unsigned c = 0; c < 2; c++) {
+            GuidancePodSlot &gs = guidance_[c];
+            if (gs.layer && gs.has_frame && client_.repeat(gs.layer, id))
+                show_guidance_slot(c, live_ && !frozen_ && picture_ == Picture::Shown);
+        }
         /* The guidance pods' last card comes back the same way. */
         for (unsigned i = 0; i < kMaxInfoPods; i++) {
             InfoPodSlot &ps = info_[i];

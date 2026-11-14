@@ -260,9 +260,10 @@ int main()
                 if (m[(size_t)y * w + x]) n++;
         return n;
     };
-    check(region(fg, 480, 10, 10, 115, 106) > 400, "the turn arrow is drawn at the left");
-    check(region(fg, 480, 120, 20, 300, 100) > 400, "the distance digits are drawn in the middle");
-    check(region(fg, 480, 370, 10, 470, 100) > 100, "the arrival clock is drawn at the right");
+    check(region(fg, 480, 120, 20, 195, 100) > 400, "the turn arrow is drawn at the row's left");
+    check(region(fg, 480, 205, 20, 330, 100) > 400, "the distance digits share the same row");
+    check(region(fg, 480, 370, 10, 470, 100) == 0,
+          "the top turn card carries no arrival clock -- that is the bottom card's job");
 
     std::vector<uint8_t> fg_left;
     GuidanceOverlaySpec gl = gp; gl.data.turn = kTurnLeft;
@@ -275,7 +276,7 @@ int main()
 
     /* PMG publishes waypoints (arrival clock, travel time, distance) once a
      * second, but the maneuver only travels in method arguments. That is
-     * still a live card: show the clock/distance, leave the arrow slot empty
+     * still a live card: show the distance, leave the arrow slot empty
      * rather than inventing a straight-ahead instruction. */
     GuidanceData eta_only;
     eta_only.arrival_hh = 23; eta_only.arrival_mm = 29;
@@ -285,13 +286,56 @@ int main()
     std::vector<uint8_t> fg_noarrow;
     GuidanceOverlaySpec gna = gp; gna.data = eta_only;
     guidance_overlay_content(gna, &fg_noarrow);
-    check(region(fg_noarrow, 480, 10, 10, 115, 106) == 0,
+    check(region(fg_noarrow, 480, 120, 20, 195, 100) == 0,
           "no maneuver leaves the arrow slot empty, never a fake straight arrow");
-    check(region(fg_noarrow, 480, 120, 20, 300, 100) > 400,
+    check(region(fg_noarrow, 480, 205, 20, 330, 100) > 400,
           "the distance is still drawn without a maneuver");
-    check(region(fg_noarrow, 480, 370, 10, 470, 100) > 100,
-          "the arrival clock is still drawn without a maneuver");
 
+    /* 8.3 km must read "8.3", not "83": a filled dot sits in the gap just
+     * before the last digit. All the geometry follows the single-row card. */
+    std::vector<uint8_t> fg_km;
+    GuidanceOverlaySpec gkm = gp; gkm.data.distance_m = 8300;
+    guidance_overlay_content(gkm, &fg_km);
+    const uint32_t kdh = (uint32_t)(gp.h * 0.56);
+    const uint32_t kdw = (uint32_t)(kdh * 0.56);
+    const uint32_t kgap = std::max<uint32_t>(3u, kdw / 6);
+    const uint32_t kpad = std::max<uint32_t>(8u, gp.h / 8);
+    const uint32_t karrow = (uint32_t)(gp.h * 0.72);
+    const uint32_t kdigits = 3 * kdw + 2 * kgap;
+    const uint32_t kls = std::max<uint32_t>(2u, gp.h / 42);
+    const uint32_t kunit = 3 * 6 * kls;
+    const uint32_t kgroup = karrow + kpad + kdigits + kgap + kunit;
+    const uint32_t kx0 = (gp.w - kgroup) / 2 + karrow + kpad + (kdw + kgap);
+    const uint32_t kt = std::max<uint32_t>(3u, kdh / 9);
+    const uint32_t kds = kt < kgap + 2u ? kt : kgap + 2u;
+    const uint32_t kdotx = kx0 + (kdw + kgap) - kds - 1u;
+    const uint32_t kdoty = (gp.h - kdh) / 2 + kdh - kds;
+    check(region(fg_km, gp.w, kdotx, kdoty, kdotx + kds, kdoty + kds) ==
+              (size_t)kds * kds,
+          "a decimal point is drawn between the km digits");
+
+    /* The bottom card is one line: HH:MM, 到达, NN min. It is a different
+     * picture from the top card, and the Han glyphs sit on that one line. */
+    GuidanceOverlaySpec ap = gp; ap.kind = kCardArrival;
+    std::vector<uint8_t> afg;
+    guidance_overlay_content(ap, &afg);
+    check(differs(fg, afg), "the arrival card is not a copy of the turn card");
+    const uint32_t ash = (uint32_t)(gp.h * 0.44);
+    const uint32_t asw = (uint32_t)(ash * 0.56);
+    const uint32_t asg = std::max<uint32_t>(2u, asw / 6);
+    const uint32_t acolon = std::max<uint32_t>(2u, asw / 4);
+    const uint32_t aclock = 4 * asw + 4 * asg + acolon;
+    const uint32_t acn_s = std::max<uint32_t>(1u, gp.h / 64);
+    const uint32_t acn_w = 32 * acn_s, acn_h = 16 * acn_s;
+    const uint32_t agap = std::max<uint32_t>(6u, gp.h / 8);
+    const uint32_t amins = 2 * asw + asg + 3 * 6 * kls;
+    const uint32_t agroup = aclock + agap + acn_w + agap + amins;
+    const uint32_t ax0 = (gp.w - agroup) / 2;
+    const uint32_t acnx = ax0 + aclock + agap, acny = (gp.h - acn_h) / 2;
+    check(region(afg, gp.w, acnx, acny, acnx + acn_w, acny + acn_h) > 20,
+          "the arrival clock is captioned with 到达 on the same line");
+    check(region(afg, gp.w, ax0, (gp.h - ash) / 2, ax0 + aclock, (gp.h + ash) / 2) > 100,
+          "the HH:MM clock starts the single row");
     std::vector<uint8_t> g_atlas, g_alpha, s_atlas, s_alpha;
     SpeedOverlaySpec same_glass;
     same_glass.w = gp.w; same_glass.h = gp.h; same_glass.blur = gp.blur;
