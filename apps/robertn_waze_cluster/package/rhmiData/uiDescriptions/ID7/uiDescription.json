@@ -479,28 +479,6 @@
             }
           ]
         },
-        "98": {
-          "type": "button",
-          "name": "wocModeOem",
-          "properties": {
-            "Visible": {
-              "value": 1,
-              "type": "UInt"
-            },
-            "Focusable": {
-              "value": 3,
-              "type": "UInt"
-            }
-          },
-          "rows": [
-            {
-              "Text": {
-                "value": "OEM display",
-                "type": "Text"
-              }
-            }
-          ]
-        },
         "94": {
           "type": "label",
           "name": "wocFullviewCar",

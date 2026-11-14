@@ -293,7 +293,7 @@ async function main() {
         'wocHeadHud HUD', 'wocHud HUD map: \u2014', "wocHudKeep Keep HUD map over BMW's pop-ups", 'wocHudSize Size: \u2014', 'wocHudPos Position: \u2014', 'wocHudLeft Move left',
         'wocHudRight Move right', 'wocHudUp Move up', 'wocHudDown Move down', 'wocHudCentre Centre',
         'wocHeadFullview Full view',
-        'wocModeImmersive Immersive fullscreen', 'wocModeStandard Standard view', 'wocModeOem OEM display',
+        'wocModeImmersive Immersive fullscreen', 'wocModeStandard Standard view',
         'wocFullviewCar Car: \u2014',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocWifi ', 'wocWifiHint ',
                 'wocRestart Restart head unit', 'wocRestartStatus '],
@@ -365,7 +365,7 @@ async function main() {
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
         assert.deepStrictEqual(bound, ['wocCapture',
             'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp',
-            'wocLogs', 'wocLogsSave', 'wocModeImmersive', 'wocModeOem', 'wocModeStandard', 'wocProfile', 'wocRestart'],
+            'wocLogs', 'wocLogsSave', 'wocModeImmersive', 'wocModeStandard', 'wocProfile', 'wocRestart'],
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
         console.log('ok   a page opened while the map is up shows it');

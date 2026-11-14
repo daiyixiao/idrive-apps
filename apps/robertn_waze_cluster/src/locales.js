@@ -108,8 +108,7 @@ module.exports = [
    "unknown": "غير معروف",
    "Keep HUD map over BMW's pop-ups": "إبقاء خريطة HUD فوق النوافذ المنبثقة من BMW",
    "Immersive fullscreen": "الشاشة الكاملة الغامرة",
-   "Standard view": "العرض القياسي",
-   "OEM display": "شاشة المصنع"
+   "Standard view": "العرض القياسي"
   }
  },
  {
@@ -219,8 +218,7 @@ module.exports = [
    "unknown": "neznámé",
    "Keep HUD map over BMW's pop-ups": "Ponechat mapu na HUD přes vyskakovací okna BMW",
    "Immersive fullscreen": "Celou obrazovkou bez okrajů",
-   "Standard view": "Standardní zobrazení",
-   "OEM display": "Výrobní zobrazení"
+   "Standard view": "Standardní zobrazení"
   }
  },
  {
@@ -330,8 +328,7 @@ module.exports = [
    "unknown": "ukendt",
    "Keep HUD map over BMW's pop-ups": "Behold kort i HUD over BMW's pop-ups",
    "Immersive fullscreen": "Fuldskærm uden kanter",
-   "Standard view": "Standardvisning",
-   "OEM display": "Fabriksvisning"
+   "Standard view": "Standardvisning"
   }
  },
  {
@@ -441,8 +438,7 @@ module.exports = [
    "unknown": "unbekannt",
    "Keep HUD map over BMW's pop-ups": "Karte im HUD vor BMW-Pop-ups behalten",
    "Immersive fullscreen": "Vollbild ohne Ränder",
-   "Standard view": "Standardansicht",
-   "OEM display": "Serienanzeige"
+   "Standard view": "Standardansicht"
   }
  },
  {
@@ -552,8 +548,7 @@ module.exports = [
    "unknown": "άγνωστο",
    "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW",
    "Immersive fullscreen": "Πλήρης οθόνη χωρίς πλαίσια",
-   "Standard view": "Τυπική προβολή",
-   "OEM display": "Προβολή κατασκευαστή"
+   "Standard view": "Τυπική προβολή"
   }
  },
  {
@@ -663,8 +658,7 @@ module.exports = [
    "unknown": "desconocido",
    "Keep HUD map over BMW's pop-ups": "Mantener mapa en el HUD sobre ventanas emergentes de BMW",
    "Immersive fullscreen": "Pantalla completa sin bordes",
-   "Standard view": "Vista estándar",
-   "OEM display": "Pantalla de fábrica"
+   "Standard view": "Vista estándar"
   }
  },
  {
@@ -774,8 +768,7 @@ module.exports = [
    "unknown": "desconocido",
    "Keep HUD map over BMW's pop-ups": "Mantener mapa en el HUD sobre ventanas emergentes de BMW",
    "Immersive fullscreen": "Pantalla completa sin bordes",
-   "Standard view": "Vista estándar",
-   "OEM display": "Pantalla de fábrica"
+   "Standard view": "Vista estándar"
   }
  },
  {
@@ -885,8 +878,7 @@ module.exports = [
    "unknown": "tuntematon",
    "Keep HUD map over BMW's pop-ups": "Pidä HUD-kartta BMW:n ponnahdusikkunoiden päällä",
    "Immersive fullscreen": "Koko näytön kattava",
-   "Standard view": "Vakionäkymä",
-   "OEM display": "Tehdasnäkymä"
+   "Standard view": "Vakionäkymä"
   }
  },
  {
@@ -996,8 +988,7 @@ module.exports = [
    "unknown": "inconnu",
    "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les fenêtres contextuelles BMW",
    "Immersive fullscreen": "Plein écran sans bord",
-   "Standard view": "Vue standard",
-   "OEM display": "Affichage d'origine"
+   "Standard view": "Vue standard"
   }
  },
  {
@@ -1107,8 +1098,7 @@ module.exports = [
    "unknown": "inconnu",
    "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les pop-up BMW",
    "Immersive fullscreen": "Plein écran sans bord",
-   "Standard view": "Vue standard",
-   "OEM display": "Affichage d'origine"
+   "Standard view": "Vue standard"
   }
  },
  {
@@ -1218,8 +1208,7 @@ module.exports = [
    "unknown": "לא ידוע",
    "Keep HUD map over BMW's pop-ups": "השארת המפה ב-HUD מעל החלונות הקופצים של BMW",
    "Immersive fullscreen": "מסך מלא ללא גבולות",
-   "Standard view": "תצוגה רגילה",
-   "OEM display": "תצוגת יצרן"
+   "Standard view": "תצוגה רגילה"
   }
  },
  {
@@ -1329,8 +1318,7 @@ module.exports = [
    "unknown": "ismeretlen",
    "Keep HUD map over BMW's pop-ups": "Térkép megtartása a HUD-on a BMW felugró ablakai felett",
    "Immersive fullscreen": "Keret nélküli teljes képernyő",
-   "Standard view": "Szokásos nézet",
-   "OEM display": "Gyári kijelzés"
+   "Standard view": "Szokásos nézet"
   }
  },
  {
@@ -1440,8 +1428,7 @@ module.exports = [
    "unknown": "tidak diketahui",
    "Keep HUD map over BMW's pop-ups": "Pertahankan peta di HUD di atas pop-up BMW",
    "Immersive fullscreen": "Layar penuh tanpa tepi",
-   "Standard view": "Tampilan standar",
-   "OEM display": "Tampilan pabrikan"
+   "Standard view": "Tampilan standar"
   }
  },
  {
@@ -1551,8 +1538,7 @@ module.exports = [
    "unknown": "sconosciuta",
    "Keep HUD map over BMW's pop-ups": "Mantieni la mappa sull'HUD sopra i pop-up BMW",
    "Immersive fullscreen": "Schermo intero senza bordi",
-   "Standard view": "Vista standard",
-   "OEM display": "Visualizzazione di serie"
+   "Standard view": "Vista standard"
   }
  },
  {
@@ -1662,8 +1648,7 @@ module.exports = [
    "unknown": "不明",
    "Keep HUD map over BMW's pop-ups": "HUDの地図をBMWのポップアップより優先",
    "Immersive fullscreen": "フルスクリーン表示",
-   "Standard view": "標準表示",
-   "OEM display": "純正表示"
+   "Standard view": "標準表示"
   }
  },
  {
@@ -1773,8 +1758,7 @@ module.exports = [
    "unknown": "알 수 없음",
    "Keep HUD map over BMW's pop-ups": "BMW 팝업 위에 HUD 지도 유지",
    "Immersive fullscreen": "전체 화면 표시",
-   "Standard view": "표준 보기",
-   "OEM display": "순정 표시"
+   "Standard view": "표준 보기"
   }
  },
  {
@@ -1884,8 +1868,7 @@ module.exports = [
    "unknown": "ukjent",
    "Keep HUD map over BMW's pop-ups": "Behold kart i HUD over BMWs popup-vinduer",
    "Immersive fullscreen": "Fullskjerm uten kanter",
-   "Standard view": "Standardvisning",
-   "OEM display": "Fabrikkvisning"
+   "Standard view": "Standardvisning"
   }
  },
  {
@@ -1997,8 +1980,7 @@ module.exports = [
    "unknown": "onbekend",
    "Keep HUD map over BMW's pop-ups": "Kaart in HUD boven BMW-pop-ups houden",
    "Immersive fullscreen": "Volledig scherm zonder rand",
-   "Standard view": "Standaardweergave",
-   "OEM display": "Fabrieksweergave"
+   "Standard view": "Standaardweergave"
   }
  },
  {
@@ -2108,8 +2090,7 @@ module.exports = [
    "unknown": "nieznany",
    "Keep HUD map over BMW's pop-ups": "Zachowaj mapę na HUD nad wyskakującymi oknami BMW",
    "Immersive fullscreen": "Pełny ekran bez ramki",
-   "Standard view": "Widok standardowy",
-   "OEM display": "Wyświetlanie fabryczne"
+   "Standard view": "Widok standardowy"
   }
  },
  {
@@ -2219,8 +2200,7 @@ module.exports = [
    "unknown": "desconhecido",
    "Keep HUD map over BMW's pop-ups": "Manter mapa no HUD sobre pop-ups da BMW",
    "Immersive fullscreen": "Tela inteira sem margens",
-   "Standard view": "Visualização padrão",
-   "OEM display": "Visualização de fábrica"
+   "Standard view": "Visualização padrão"
   }
  },
  {
@@ -2330,8 +2310,7 @@ module.exports = [
    "unknown": "desconhecido",
    "Keep HUD map over BMW's pop-ups": "Manter mapa no HUD sobre pop-ups BMW",
    "Immersive fullscreen": "Ecrã inteiro sem margens",
-   "Standard view": "Vista padrão",
-   "OEM display": "Visualização de origem"
+   "Standard view": "Vista padrão"
   }
  },
  {
@@ -2441,8 +2420,7 @@ module.exports = [
    "unknown": "necunoscut",
    "Keep HUD map over BMW's pop-ups": "Păstrare hartă pe HUD peste ferestrele pop-up BMW",
    "Immersive fullscreen": "Ecran complet fără margini",
-   "Standard view": "Vizualizare standard",
-   "OEM display": "Afișare de origine"
+   "Standard view": "Vizualizare standard"
   }
  },
  {
@@ -2552,8 +2530,7 @@ module.exports = [
    "unknown": "неизвестно",
    "Keep HUD map over BMW's pop-ups": "Оставлять карту на HUD поверх всплывающих окон BMW",
    "Immersive fullscreen": "Полный экран без рамок",
-   "Standard view": "Стандартный вид",
-   "OEM display": "Штатный экран"
+   "Standard view": "Стандартный вид"
   }
  },
  {
@@ -2663,8 +2640,7 @@ module.exports = [
    "unknown": "neznáme",
    "Keep HUD map over BMW's pop-ups": "Ponechať mapu na HUD nad kontextovými oknami BMW",
    "Immersive fullscreen": "Celou obrazovkou bez okrajov",
-   "Standard view": "Štandardné zobrazenie",
-   "OEM display": "Výrobné zobrazenie"
+   "Standard view": "Štandardné zobrazenie"
   }
  },
  {
@@ -2774,8 +2750,7 @@ module.exports = [
    "unknown": "neznano",
    "Keep HUD map over BMW's pop-ups": "Ohrani zemljevid na HUD nad pojavnimi okni BMW",
    "Immersive fullscreen": "Celozaslonski brez robov",
-   "Standard view": "Standardni prikaz",
-   "OEM display": "Tovarniški prikaz"
+   "Standard view": "Standardni prikaz"
   }
  },
  {
@@ -2885,8 +2860,7 @@ module.exports = [
    "unknown": "okänd",
    "Keep HUD map over BMW's pop-ups": "Behåll karta i HUD över BMW:s popup-fönster",
    "Immersive fullscreen": "Helskärm utan kanter",
-   "Standard view": "Standardvy",
-   "OEM display": "Fabriksvisning"
+   "Standard view": "Standardvy"
   }
  },
  {
@@ -2996,8 +2970,7 @@ module.exports = [
    "unknown": "ไม่ทราบ",
    "Keep HUD map over BMW's pop-ups": "คงแผนที่บน HUD ไว้เหนือป๊อปอัปของ BMW",
    "Immersive fullscreen": "เต็มหน้าจอขอบกลม",
-   "Standard view": "ภาพมาตรฐาน",
-   "OEM display": "ภาพจากโรงงาน"
+   "Standard view": "ภาพมาตรฐาน"
   }
  },
  {
@@ -3107,8 +3080,7 @@ module.exports = [
    "unknown": "bilinmiyor",
    "Keep HUD map over BMW's pop-ups": "HUD haritasını BMW açılır pencerelerinin üstünde tut",
    "Immersive fullscreen": "Kenarsız tam ekran",
-   "Standard view": "Standart görünüm",
-   "OEM display": "Fabrika görünümü"
+   "Standard view": "Standart görünüm"
   }
  },
  {
@@ -3218,8 +3190,7 @@ module.exports = [
    "unknown": "невідомо",
    "Keep HUD map over BMW's pop-ups": "Залишати карту на HUD поверх спливних вікон BMW",
    "Immersive fullscreen": "Повноекранний без рамок",
-   "Standard view": "Стандартний вигляд",
-   "OEM display": "Штатний екран"
+   "Standard view": "Стандартний вигляд"
   }
  },
  {
@@ -3329,8 +3300,7 @@ module.exports = [
    "unknown": "không rõ",
    "Keep HUD map over BMW's pop-ups": "Giữ bản đồ trên HUD phía trên cửa sổ bật lên của BMW",
    "Immersive fullscreen": "Toàn màn hình không viền",
-   "Standard view": "Xem chuẩn",
-   "OEM display": "Hiển thị gốc"
+   "Standard view": "Xem chuẩn"
   }
  },
  {
@@ -3442,8 +3412,7 @@ module.exports = [
    "unknown": "未知",
    "Keep HUD map over BMW's pop-ups": "HUD 地图保持在 BMW 弹窗之上",
    "Immersive fullscreen": "全屏地图",
-   "Standard view": "标准视图",
-   "OEM display": "原厂显示"
+   "Standard view": "标准视图"
   }
  },
  {
@@ -3555,8 +3524,7 @@ module.exports = [
    "unknown": "未知",
    "Keep HUD map over BMW's pop-ups": "HUD 地圖保持在 BMW 彈出視窗之上",
    "Immersive fullscreen": "全螢幕地圖",
-   "Standard view": "標準檢視",
-   "OEM display": "原廠顯示"
+   "Standard view": "標準檢視"
   }
  }
 ];

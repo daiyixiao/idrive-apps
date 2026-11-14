@@ -86,18 +86,17 @@ const HUD_MOVE_NAMES = { left: 'wocHudLeft', right: 'wocHudRight', up: 'wocHudUp
 const HUD_CENTRE_NAME = 'wocHudCentre';
 const HEAD_FULLVIEW_NAME = 'wocHeadFullview';
 const FULLVIEW_CAR_NAME = 'wocFullviewCar';
-/* The mode picker: three explicit choices instead of a drop-down. The
- * engine's three modes are immersive / standard / oem; no preview picture.
+/* The mode picker: two explicit choices instead of a drop-down. The page
+ * offers the immersive panel and the stock box only; the engine's off
+ * mode stays reachable through Show on, and no preview picture.
  */
 const MODE_BUTTONS = {
     'panel-safe': 'wocModeImmersive',
-    'stock': 'wocModeStandard',
-    'off': 'wocModeOem'
+    'stock': 'wocModeStandard'
 };
 const MODE_WORDS = {
     'panel-safe': 'Immersive fullscreen',
-    'stock': 'Standard view',
-    'off': 'OEM display'
+    'stock': 'Standard view'
 };
 const CAPTURE_NAME = 'wocCapture';
 const CAPTURE_STATUS = 'wocCaptureStatus';
