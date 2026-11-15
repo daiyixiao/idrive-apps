@@ -1,7 +1,19 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""build_on_linux.py — build the head-unit artifacts on the Linux builder.
+"""build_on_linux.py — DEPRECATED / DISABLED (2026-11-15).
 
+This remote-240 builder is no longer a supported build path. The ONLY
+supported release build is the git-tracked local WSL2 chain, from the repo
+root:
+
+    bash tools/wsl_build.sh build [all|woc|cr|app]
+
+Running this file now exits immediately, before any SSH connection. It is
+kept for reference / historical reproduction only; set
+WOC_ALLOW_LEGACY_BUILD=1 to bypass the guard in a genuine emergency (it can
+overwrite build/artifact/ with packages from a stale remote tree).
+
+Historical description (unmaintained below):
 The G08's binaries are amd64, so they need no cross toolchain: the repo's
 own Dockerfile (Ubuntu 18.04 amd64, gcc 7.5 / glibc 2.27, the unit's ABI)
 builds them natively. This script mirrors the working tree onto the builder,
@@ -192,4 +204,12 @@ def main():
 
 
 if __name__ == "__main__":
+    # Single-channel guard: never let a stale remote tree publish artifacts.
+    if os.environ.get("WOC_ALLOW_LEGACY_BUILD") != "1":
+        sys.exit(
+            "DEPRECATED: the remote 192.168.20.240 builder is disabled.\n"
+            "Use the only supported build path from the repo root:\n"
+            "    bash tools/wsl_build.sh build [all|woc|cr|app]\n"
+            "Set WOC_ALLOW_LEGACY_BUILD=1 only to reproduce an old package."
+        )
     sys.exit(main())

@@ -71,6 +71,28 @@ Each folder's README has the details; [`release/README.md`](release/README.md)
 covers versions, the catalog and publishing. Before opening a pull request,
 read [`CONTRIBUTING.md`](CONTRIBUTING.md): the release sets versions.
 
+### Release packages: WSL2 only
+
+Publishing `.tgz` packages for the head unit has exactly one supported path,
+[`tools/wsl_build.sh`](tools/wsl_build.sh), run from inside WSL2:
+
+```sh
+bash tools/wsl_build.sh check                 # read-only tool / image check
+bash tools/wsl_build.sh build                # all three apps -> build/artifact/
+bash tools/wsl_build.sh build woc|cr|app     # one component
+```
+
+It mirrors the tree into WSL's ext4 filesystem, normalises CRLF to LF,
+compiles inside the pinned Ubuntu 18.04 image (gcc 7.5 / glibc 2.27), and
+refuses to publish a package containing CRLF shell scripts. The 101 MB
+offline Docker image archive is not in git: place it beside the script or in
+the workspace's `wsl/` directory, or point `IMAGE_ARCHIVE` at it. `WIN_SRC`,
+`WSL_SRC`, `OUT_DIR` and `ART_WIN` are overridable environment variables.
+
+The old remote-builder scripts `tools/build_on_linux.py`, `_build_2023.py` and
+`_build_2024.py` are **disabled**: they exit immediately unless
+`WOC_ALLOW_LEGACY_BUILD=1` is set to reproduce a historical package.
+
 ## License
 
 GPL-3.0-or-later ([`LICENSE`](LICENSE)), unless a file's SPDX header says

@@ -1,3 +1,6 @@
 # A pull request adds its lines under "## Unreleased"; two of them merge
 # with both sets of lines kept.
 CHANGELOG.md merge=union
+# The WSL2 release build script is executed from /mnt/d inside WSL; a CRLF
+# checkout breaks its shebang (core.autocrlf=true on the Windows host).
+tools/wsl_build.sh text eol=lf
