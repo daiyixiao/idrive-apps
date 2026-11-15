@@ -243,8 +243,8 @@ struct FullViewProfile {
     std::string compatibility = "unverified";   /* unverified/testing/verified/blocked */
     RoadBands bands;            /* the phone frame's info strips on the bezel */
     SpeedPod speed_pod;         /* the self-drawn liquid-glass speed */
-    GuidancePod guidance_pod;    /* top: PMG turn + distance to the maneuver */
-    GuidancePod arrival_pod;     /* bottom: PMG arrival clock + minutes left */
+    GuidancePod guidance_pod;    /* top: arrow + distance + the road */
+    GuidancePod trip_pod;        /* top right: what is left, and when we arrive */
     InfoPods info_pods;         /* maneuver card and arrival time, as glass */
 };
 
@@ -268,8 +268,8 @@ struct FullViewPlan {
     uint32_t fit = 0;                   /* 0 stretch, 1 centre crop (cover) */
     RoadBands bands;                   /* the phone frame's info strips on the bezel */
     SpeedPod speed_pod;                /* the self-drawn liquid-glass speed */
-    GuidancePod guidance_pod;           /* top: turn + distance */
-    GuidancePod arrival_pod;            /* bottom: arrival clock + ETA */
+    GuidancePod guidance_pod;           /* top: arrow, distance, road */
+    GuidancePod trip_pod;               /* top right: remaining and arrival */
     InfoPods info_pods;                /* maneuver card and arrival time, as glass */
     std::string warning;
 };

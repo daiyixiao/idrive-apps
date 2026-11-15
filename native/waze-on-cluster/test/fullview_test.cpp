@@ -2,6 +2,7 @@
 // Copyright (C) 2026 FullView contributors
 #include "fullview.h"
 
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -154,9 +155,23 @@ int main()
               std::string(car) + " ships no road band: the speed is a self-drawn pod, not a strip");
         check(!p.speed_window.set(), std::string(car) + " leaves the silhouette uncut");
         check(p.speed_pod.enabled && p.speed_pod.rect.set() &&
-                  p.speed_pod.rect.x == 376 && p.speed_pod.rect.y == 318 &&
-                  p.speed_pod.rect.w == 228 && p.speed_pod.rect.h == 116 && p.speed_pod.liquid,
-              std::string(car) + " draws the shrunken 228x116 liquid-glass speed pod");
+                  p.speed_pod.rect.x == 370 && p.speed_pod.rect.y == 326 &&
+                  p.speed_pod.rect.w == 240 && p.speed_pod.rect.h == 96 && p.speed_pod.liquid,
+              std::string(car) + " draws the 240x96 speed pod at the stock speed readout");
+        /* ALL seven ID7 profiles carry the same three cards. Only G08 used to
+         * define guidance_pod / trip_pod; every other chassis fell back to
+         * the engine's defaults (both off), i.e. it drew the speed alone. */
+        check(p.guidance_pod.enabled && p.trip_pod.enabled &&
+                  p.guidance_pod.rect.x == 1304 && p.guidance_pod.rect.y == 326 &&
+                  p.guidance_pod.rect.w == 332 && p.guidance_pod.rect.h == 96 &&
+                  p.trip_pod.rect.x == 720 && p.trip_pod.rect.y == 514 &&
+                  p.trip_pod.rect.w == 480 && p.trip_pod.rect.h == 72 &&
+                  p.speed_pod.blur == 20 && p.guidance_pod.blur == 20 &&
+                  p.trip_pod.blur == 20 &&
+                  p.guidance_pod.alpha == 214 && p.trip_pod.alpha == 214 &&
+                  p.guidance_pod.fps == 5 && p.trip_pod.fps == 5 &&
+                  p.guidance_pod.liquid && p.trip_pod.liquid,
+              std::string(car) + " carries G08's whole three-card layout, not just the speed");
         /* One geometry for the whole platform: the inner arc is not a G08
          * special case. Every iDrive 7 profile must carry the same quad and
          * the same arc parameters, or a store install (ID7.conf) and a car
@@ -511,44 +526,136 @@ int main()
               g08.profile().shape_mask_h == 0,
           "G08 sends no bitmap silhouette in arc mode");
     /* The speed is self-drawn now: the silhouette stays whole, and the pod's
-     * rect is in panel pixels (it doubles as the overlay layer's frame). The
-     * 228x116 frame is the 280x173 window pulled in one step, same centre. */
+     * rect is in panel pixels (it doubles as the overlay layer's frame). */
     check(!g08.profile().speed_window.set() && !g08_safe.speed_window.set(),
           "G08 cuts no speed hole in the silhouette any more");
     check(g08.profile().speed_pod.enabled && g08_safe.speed_pod.enabled,
           "G08 asks for the self-drawn liquid-glass speed pod");
-    check(g08.profile().speed_pod.rect.x == 376 && g08.profile().speed_pod.rect.y == 318 &&
-              g08.profile().speed_pod.rect.w == 228 && g08.profile().speed_pod.rect.h == 116,
-          "G08 carries the shrunken pod rect in panel pixels");
-    check(g08_safe.speed_pod.rect.w == 228 && g08_safe.speed_pod.digits == 3 &&
+    check(g08.profile().speed_pod.rect.x == 370 && g08.profile().speed_pod.rect.y == 326 &&
+              g08.profile().speed_pod.rect.w == 240 && g08.profile().speed_pod.rect.h == 96,
+          "G08 carries the pod rect in panel pixels, over the stock speed digits");
+    check(g08_safe.speed_pod.rect.w == 240 && g08_safe.speed_pod.rect.h == 96 &&
+              g08_safe.speed_pod.digits == 3 &&
               g08_safe.speed_pod.alpha == 214 && g08_safe.speed_pod.fps == 5 &&
               g08_safe.speed_pod.unit,
           "the G08 plan carries the pod's glass and digit settings to the overlay layer");
     check(g08.profile().speed_pod.liquid && g08_safe.speed_pod.liquid,
           "the speed glass pours into the liquid capsule");
     check(g08.profile().guidance_pod.enabled && g08_safe.guidance_pod.enabled &&
-              g08.profile().arrival_pod.enabled && g08_safe.arrival_pod.enabled,
-          "G08 asks for both PMG guidance cards");
-    check(g08.profile().guidance_pod.rect.x == 820 && g08.profile().guidance_pod.rect.y == 56 &&
-              g08.profile().guidance_pod.rect.w == 280 && g08.profile().guidance_pod.rect.h == 64 &&
-              g08.profile().arrival_pod.rect.x == 820 && g08.profile().arrival_pod.rect.y == 370 &&
-              g08.profile().arrival_pod.rect.w == 280 && g08.profile().arrival_pod.rect.h == 64,
-          "two small single-row cards, top and bottom centre of the map");
-    check(g08.profile().guidance_pod.rect.x + g08.profile().guidance_pod.rect.w / 2 == 960 &&
-              g08.profile().arrival_pod.rect.x + g08.profile().arrival_pod.rect.w / 2 == 960,
-          "both cards are centred on the 1920-wide panel");
-    check(g08.profile().arrival_pod.rect.y + g08.profile().arrival_pod.rect.h ==
-              g08.profile().speed_pod.rect.y + g08.profile().speed_pod.rect.h &&
-              g08.profile().guidance_pod.rect.y + g08.profile().guidance_pod.rect.h <
-              g08.profile().arrival_pod.rect.y &&
-              g08.profile().arrival_pod.rect.x > g08.profile().speed_pod.rect.x,
-          "the bottom card shares the speed pod's bottom edge; the rows do not overlap");
-    check(g08.profile().guidance_pod.kind == 0 && g08.profile().arrival_pod.kind == 1 &&
-              g08_safe.guidance_pod.kind == 0 && g08_safe.arrival_pod.kind == 1,
+              g08.profile().trip_pod.enabled && g08_safe.trip_pod.enabled &&
+              g08.profile().speed_pod.enabled,
+          "G08 asks for the maneuver card, the trip card and the speed card");
+    check(g08.profile().guidance_pod.rect.x == 1304 && g08.profile().guidance_pod.rect.y == 326 &&
+              g08.profile().guidance_pod.rect.w == 332 && g08.profile().guidance_pod.rect.h == 96 &&
+              g08.profile().trip_pod.rect.x == 720 && g08.profile().trip_pod.rect.y == 514 &&
+              g08.profile().trip_pod.rect.w == 480 && g08.profile().trip_pod.rect.h == 72,
+          "speed and turn share one row at the stock readout x centres; trip a 480x72 bottom strip");
+
+    /* Every card is measured against the map's OWN alpha, not against a
+     * hand-rounded rectangle. This is the check the 380,40 placement failed:
+     * at x = 380 the contour is already at y = 243, so the card sat on the
+     * black bezel and its dark glass read as a card that was never drawn.
+     *
+     * cluster_arc() in shape_mask.h, with this profile's radii and the
+     * shipped bottom falloff 0.667H..0.889H, is reproduced here verbatim;
+     * a card is "on the map" when its darkest sampled point still has a
+     * quarter of the map under it. */
+    auto smoothstep = [](double e0, double e1, double x) {
+        double t = (x - e0) / (e1 - e0);
+        t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
+        return t * t * (3.0 - 2.0 * t);
+    };
+    auto map_alpha = [&](double px, double py) {
+        const double qx = px - 144.0;            /* quad starts at panel x 144 */
+        const double hsx = 816.0, cy = 374.0, ryt = 354.0, ryb = 408.0, feather = 168.0;
+        const double ry = py < cy ? ryt : ryb;
+        const double nx = (qx - hsx) / hsx, ny = (py - cy) / ry;
+        const double r = std::sqrt(nx * nx + ny * ny);
+        if (r < 1e-6) return 0.0;
+        const double slope = std::sqrt((nx / hsx) * (nx / hsx) + (ny / ry) * (ny / ry)) / r;
+        const double d = (r - 1.0) / slope;
+        double a = 1.0 - smoothstep(-feather, 0.0, d);
+        const double H = 720.0;
+        a *= smoothstep(0.044 * H, 0.194 * H, py);
+        a *= 1.0 - smoothstep(0.667 * H, 0.889 * H, py);
+        return a < 0.0 ? 0.0 : (a > 1.0 ? 1.0 : a);
+    };
+    auto darkest = [&](const MapRect &r) {
+        double m = 1.0;
+        for (uint32_t yy = r.y; yy <= r.y + r.h; yy += 4)
+            for (uint32_t xx = r.x; xx <= r.x + r.w; xx += 4) {
+                const double a = map_alpha(xx, yy);
+                if (a < m) m = a;
+            }
+        return m;
+    };
+    /* The bottom strip is measured against the map's own bottom edge: walk
+     * down a column and find the last row the map still lights. Because the
+     * strip is centred, both ends see the same falloff -- unlike the old
+     * right-hand card, whose outer corner sat on the ellipse as well. */
+    auto map_floor = [&](uint32_t x) {
+        uint32_t y = 720;
+        while (y > 380 && map_alpha(x, y) <= 0.05) y--;
+        return y;
+    };
+    auto mean_alpha = [&](const MapRect &r) -> double {
+        double sum = 0.0; int n = 0;
+        for (uint32_t yy = r.y; yy <= r.y + r.h; yy += 4)
+            for (uint32_t xx = r.x; xx <= r.x + r.w; xx += 4) { sum += map_alpha(xx, yy); n++; }
+        return n ? sum / n : 0.0;
+    };
+    check(darkest(g08.profile().guidance_pod.rect) > 0.75 &&
+              mean_alpha(g08.profile().guidance_pod.rect) > 0.95,
+          "the right-hand turn card stays on the lit map, not on the bezel");
+    check(mean_alpha(g08.profile().speed_pod.rect) > 0.90 &&
+              mean_alpha(g08.profile().trip_pod.rect) > 0.5,
+          "the speed and trip cards are over the lit map, not over the bezel");
+    {
+        const MapRect &sp = g08.profile().speed_pod.rect;
+        const MapRect &tp = g08.profile().trip_pod.rect;
+        const int t_floor = (int)map_floor(tp.x + tp.w);
+        const int t_bottom = (int)(tp.y + tp.h);
+        check(t_bottom == 586 && t_floor - t_bottom >= 28,
+              "the strip rests on the map's last visible bottom line, clear of the faint tail");
+        check(tp.x + tp.w / 2 == 960 && tp.h == 72,
+              "the trip strip is horizontally centred on the map and only one line tall");
+        check(std::fabs(map_alpha(tp.x, t_bottom) - map_alpha(tp.x + tp.w, t_bottom)) < 0.02,
+              "both ends of the centred strip sit on equally bright map");
+        /* The speed card left the bottom row and now sits over the stock
+         * speed digits: the factory readout's centre is (490,376.5), the
+         * 240x96 card centres on (490,374). Every pixel there is fully lit,
+         * unlike the 232,326 stop whose left edge sat in the feather. */
+        check(sp.x + sp.w / 2 == 490 && sp.y + sp.h / 2 == 374,
+              "the speed card centres on the factory speed readout (490,376.5)");
+        check(darkest(sp) > 0.95,
+              "the speed card is on fully lit map, with no feathered corner");
+    }
+    check(g08.profile().guidance_pod.rect.y >= 168,
+          "the maneuver card clears the driver-attention camera housing below y = 152");
+    check(g08.profile().guidance_pod.rect.x >
+              g08.profile().trip_pod.rect.x + g08.profile().trip_pod.rect.w,
+          "the turn card sits clear of the centred strip's right end");
+    check(g08.profile().trip_pod.rect.w >= 2 * g08.profile().speed_pod.rect.w &&
+              g08.profile().trip_pod.rect.h < g08.profile().speed_pod.rect.h,
+          "the one-line strip is wider and thinner than the old two-column card");
+    {   const MapRect &g = g08.profile().guidance_pod.rect;
+        const MapRect &sp = g08.profile().speed_pod.rect;
+        const MapRect &t = g08.profile().trip_pod.rect;
+        check(g.y == sp.y && g.h == sp.h,
+              "the speed and turn cards share exactly one row and one height");
+        check(sp.x + sp.w / 2 == 490 && g.x + g.w / 2 == 1470,
+              "the row's centres are the stock speed (490) and gear (1470) readouts");
+        check(sp.x + sp.w < g.x && sp.x + sp.w < t.x && g.y + g.h < t.y,
+              "no two cards overlap on the panel");
+        check(g.x + g.w < 1776 && t.x > 144 && t.x + t.w < 1776,
+              "the turn card and the centred strip stay inside the map quad");
+    }
+    check(g08.profile().guidance_pod.kind == 0 && g08.profile().trip_pod.kind == 1 &&
+              g08_safe.guidance_pod.kind == 0 && g08_safe.trip_pod.kind == 1,
           "the plan keeps the two cards' kinds apart");
     check(g08_safe.guidance_pod.liquid && g08_safe.guidance_pod.alpha == 214 &&
-              g08_safe.guidance_pod.fps == 5 && g08_safe.arrival_pod.liquid,
-          "the G08 plan carries both cards' glass settings to their own layers");
+              g08_safe.guidance_pod.fps == 5 && g08_safe.trip_pod.liquid,
+          "the G08 plan carries both cards' glass settings to their own layers");;
     const std::string win_path = source_root() + "build/host/fullview-speed-window.conf";
     FullViewEngine win;
     std::ofstream win_conf(win_path);

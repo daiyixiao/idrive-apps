@@ -291,7 +291,7 @@ MapFeed::MapFeed(const FeedConfig &cfg)
                 return;
         if (op == "drop" && pod_.dropped && ref == pod_.dropped)
             return;
-        for (unsigned c = 0; c < 2; c++)
+        for (unsigned c = 0; c < kGuidanceCards; c++)
             if (op == "drop" && guidance_[c].dropped && ref == guidance_[c].dropped)
                 return;
         for (unsigned i = 0; i < kMaxInfoPods; i++)
@@ -326,7 +326,7 @@ MapFeed::MapFeed(const FeedConfig &cfg)
             pod_.refused = false;
             return;
         }
-        for (unsigned c = 0; c < 2; c++) {
+        for (unsigned c = 0; c < kGuidanceCards; c++) {
             GuidancePodSlot &gs = guidance_[c];
             if (gs.layer && ref == gs.layer) {
                 gs.dropped = gs.layer;
@@ -390,7 +390,7 @@ void MapFeed::make_layer()
     if (pod_.mask_asset)
         client_.drop(pod_.mask_asset);
     pod_.reset();
-    for (unsigned c = 0; c < 2; c++) {
+    for (unsigned c = 0; c < kGuidanceCards; c++) {
         GuidancePodSlot &gs = guidance_[c];
         if (gs.layer)
             client_.drop(gs.layer);
@@ -845,11 +845,11 @@ void MapFeed::show_pod(bool want)
  * shape, vignette and falloff bands are left exactly as they were. */
 void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th)
 {
-    const GuidancePod *pods[2] = {&fv.guidance_pod, &fv.arrival_pod};
-    for (unsigned c = 0; c < 2; c++) {
+    const GuidancePod *pods[kGuidanceCards] = {&fv.guidance_pod, &fv.trip_pod};
+    for (unsigned c = 0; c < kGuidanceCards; c++) {
         GuidancePodSlot &ps = guidance_[c];
         const GuidancePod &pod = *pods[c];
-        const char *name = c ? "arrival" : "turn";
+        const char *name = c == 0 ? "turn" : "trip";
         ps.pod = pod;
         if (ps.layer || !layer_ || !pod.enabled || cfg_.target == "hud")
             continue;
@@ -943,7 +943,7 @@ void MapFeed::show_guidance_slot(unsigned c, bool want)
 
 void MapFeed::show_guidance_pod(bool want)
 {
-    for (unsigned c = 0; c < 2; c++)
+    for (unsigned c = 0; c < kGuidanceCards; c++)
         show_guidance_slot(c, want);
 }
 
@@ -1270,7 +1270,7 @@ void MapFeed::set_guide_hold(bool hold)
         pod_.lo.guide_hold = hold;
         client_.set(pod_.layer, pod_.lo);
     }
-    for (unsigned c = 0; c < 2; c++) {
+    for (unsigned c = 0; c < kGuidanceCards; c++) {
         GuidancePodSlot &gs = guidance_[c];
         if (gs.layer && gs.lo.guide_hold != hold) {
             gs.lo.guide_hold = hold;
@@ -1435,7 +1435,17 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
     /* The two PMG guidance cards: the top one draws the maneuver, the
      * bottom one the arrival clock. Both come from carplay's route data,
      * not from the picture, and each keeps its own low fps. */
-    for (unsigned c = 0; c < 2; c++) {
+    /* One card per pass. Three cards drawn in the same pass would put three
+     * raster bursts into one map frame -- 34 ms before the content cache, 10
+     * ms after -- and the map is what stalls when that happens. Rotating
+     * keeps the peak at a single card while every card still refreshes at
+     * its own rate; a card that is not due is simply picked up next pass. */
+    static unsigned rr = 0;
+    const unsigned only = rr;
+    rr = (rr + 1) % kGuidanceCards;
+    for (unsigned c = 0; c < kGuidanceCards; c++) {
+        if (c != only)
+            continue;
         GuidancePodSlot &gs = guidance_[c];
         if (gs.layer && gs.pod.enabled && client_.connected() && !scaling_ && !test_on_ &&
             sending() && atlas->size() == whole &&
@@ -1450,17 +1460,17 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
             spec.liquid = gs.pod.liquid;
             spec.kind = gs.pod.kind;
             spec.data = GuidanceStore::instance().get(now_ms);
-            gs.card_active = spec.data.active();
+            gs.card_active = spec.data.active(gs.pod.kind);
             gs.last_ms = now_ms;
             if (!gs.card_active) {
                 show_guidance_slot(c, false);
             } else if (guidance_overlay_draw(atlas->data(), cfg_.video.w, cfg_.video.h, gs.window,
-                                             spec, &gs.atlas, &gs.alpha)) {
+                                             spec, &gs.atlas, nullptr)) {
                 if (gs.atlas.size() != gs.want) {
                     if (!gs.refused) {
                         gs.refused = true;
                         log_warn("render: %s card draws %zu bytes, its layer takes %zu; not sent",
-                                 c ? "arrival" : "turn", gs.atlas.size(), gs.want);
+                                 c ? "trip" : "turn", gs.atlas.size(), gs.want);
                     }
                 } else if (client_.frame(gs.layer, gs.atlas.data(), gs.atlas.size(), id)) {
                     gs.has_frame = true;
@@ -1468,7 +1478,7 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
                     show_guidance_slot(c, live_ && !frozen_ && picture_ == Picture::Shown);
                 } else if (!gs.refused) {
                     gs.refused = true;
-                    log_warn("render: the %s card's frame was refused", c ? "arrival" : "turn");
+                    log_warn("render: the %s card's frame was refused", c ? "trip" : "turn");
                 }
             }
         }
@@ -1542,7 +1552,7 @@ void MapFeed::repeat(uint64_t id, int64_t now_ms)
          * still holds its last picture: a repeat brings it back whole. */
         if (pod_.layer && pod_.has_frame && client_.repeat(pod_.layer, id))
             show_pod(live_ && !frozen_ && picture_ == Picture::Shown);
-        for (unsigned c = 0; c < 2; c++) {
+        for (unsigned c = 0; c < kGuidanceCards; c++) {
             GuidancePodSlot &gs = guidance_[c];
             if (gs.layer && gs.has_frame && client_.repeat(gs.layer, id))
                 show_guidance_slot(c, live_ && !frozen_ && picture_ == Picture::Shown);

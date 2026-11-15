@@ -389,9 +389,10 @@ private:
             dropped = d;
         }
     };
-    /* Two cards from the same PMG reading: [0] top turn, [1] bottom arrival.
+    /* Three cards from the same PMG reading: [0] turn, [1] 剩余, [2] arrival.
      * Each has its own layer, glass, fps and visibility. */
-    GuidancePodSlot guidance_[2];
+    static const unsigned kGuidanceCards = 2;
+    GuidancePodSlot guidance_[kGuidanceCards];
     /* The two guidance pods. `under` is where the pod's rect sits in the
      * decoded frame (for the glass blur); `card` is where the phone drew the
      * card or the ETA (for the content). Both are frame pixels. */

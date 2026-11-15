@@ -8,3 +8,10 @@ native/*/build/
 *.tgz
 release/out/
 release/published/
+
+# local card-verification artefacts: C++ raster previews and logs
+native/waze-on-cluster/_*.png
+native/waze-on-cluster/_*.log
+native/waze-on-cluster/_arrows/
+# extracted OEM font (8 MB); the baked src/cn_font.h is what ships
+native/waze-on-cluster/_fonts/

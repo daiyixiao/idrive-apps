@@ -137,11 +137,14 @@ int main()
           "the liquid glass draws without a decoded frame");
     check(lalpha.size() == alpha.size(), "liquid keeps the alpha one byte a pixel");
     check(lalpha[(size_t)(liq.h / 2) * liq.w + liq.w / 2] == liq.alpha, "the capsule is opaque in the middle");
-    check(lalpha[(size_t)(liq.h / 2) * liq.w] == 0, "the capsule's left tip stays clear");
-    check(lalpha[0] == 0 && lalpha[(size_t)liq.h * liq.w - 1] == 0, "the capsule's corners stay clear");
+    check(lalpha[(size_t)(liq.h / 2) * liq.w] > 0 &&
+              lalpha[(size_t)(liq.h / 2) * liq.w] < liq.alpha,
+          "the glass's left edge is antialiased, not solid");
+    check(lalpha[0] == 0 && lalpha[(size_t)liq.h * liq.w - 1] == 0, "the squircle's corners stay clear");
     check(lalpha[(size_t)(liq.h / 2) * liq.w + liq.feather * 3] == liq.alpha,
           "the edge ramp ends within the feather");
-    check(lalpha[(size_t)(liq.h / 4) * liq.w + 4] == 0, "above the caps the capsule is not there");
+    check(lalpha[(size_t)(liq.h / 4) * liq.w + liq.feather] > 0,
+          "the squircle's corner is fuller than a capsule's, which would have cut it away");
     std::vector<uint8_t> lwith, lwith_alpha;
     check(speed_overlay_draw(frame.data(), 1088, 480, cover, liq, &lwith, &lwith_alpha),
           "the liquid glass draws over a decoded frame");
@@ -150,8 +153,10 @@ int main()
      * their own white into both glasses */
     const size_t streak_i = (size_t)(liq.h * 9 / 40) * liq.w + 30;
     const size_t pool_i = (size_t)(liq.h * 3 / 4) * liq.w + 30;
-    check(lwith[streak_i] > with_frame[streak_i], "the specular streak brightens the top third");
-    check(lwith[streak_i] > lwith[pool_i], "the streak's top outruns the pooled shadow");
+    const size_t top_edge = (size_t)2 * liq.w + 20;
+    const size_t mid_i = (size_t)(liq.h / 2) * liq.w + 20;
+    check(lwith[top_edge] > lwith[mid_i], "the lit edge is brighter than the middle of the pane");
+    check(lwith[streak_i] > lwith[pool_i], "the streak's top outruns the shadow inside the bottom rim");
     SpeedOverlaySpec liq_off = pod();
     std::vector<uint8_t> off_alpha;
     speed_overlay_draw(nullptr, 0, 0, empty, liq_off, &latlas, &off_alpha);
@@ -245,11 +250,29 @@ int main()
     check(empty_fg.size() == (size_t)480 * 116 && nz == 0,
           "no PMG guidance means an empty glass, never a stale card");
 
+    /* A cancelled route still publishes waypoints with a full arrival clock.
+     * The feed's nav_active flag is the only thing allowed to bring the
+     * cards back, so even complete-looking data must draw nothing without it. */
+    GuidanceOverlaySpec cancelled = gp;
+    cancelled.data.turn = kTurnRight;
+    cancelled.data.distance_m = 300;
+    cancelled.data.arrival_hh = 18; cancelled.data.arrival_mm = 42;
+    cancelled.data.remain_m = 446800; cancelled.data.eta_min = 325;
+    std::vector<uint8_t> off_fg;
+    guidance_overlay_content(cancelled, &off_fg);
+    size_t off_nz = 0;
+    for (size_t i = 0; i < off_fg.size(); i++) if (off_fg[i]) off_nz++;
+    check(off_nz == 0 && !cancelled.data.active((int)kCardTurn) &&
+              !cancelled.data.active((int)kCardTrip),
+          "a cancelled route hides both the arrow and the arrival clock");
+
+    gp.data.nav_active = 1;
     gp.data.turn = kTurnRight;
     gp.data.distance_m = 300;
     gp.data.arrival_hh = 18;
     gp.data.arrival_mm = 42;
     gp.data.eta_min = 18;
+    gp.data.remain_m = 128000;
     std::vector<uint8_t> fg;
     guidance_overlay_content(gp, &fg);
     auto region = [](const std::vector<uint8_t> &m, uint32_t w, uint32_t x0, uint32_t y0,
@@ -260,10 +283,44 @@ int main()
                 if (m[(size_t)y * w + x]) n++;
         return n;
     };
-    check(region(fg, 480, 120, 20, 195, 100) > 400, "the turn arrow is drawn at the row's left");
-    check(region(fg, 480, 205, 20, 330, 100) > 400, "the distance digits share the same row");
-    check(region(fg, 480, 370, 10, 470, 100) == 0,
-          "the top turn card carries no arrival clock -- that is the bottom card's job");
+    /* Geometry of the 480x116 turn card: an arrow slot, the distance on a
+     * reserved three-digit block, then the unit. With no drawable road name
+     * the whole group is centred, so every x below is derived the way the
+     * renderer derives it rather than copied out. */
+    const uint32_t kdh = (uint32_t)(gp.h * 0.46);
+    const uint32_t kdw = (uint32_t)(kdh * 0.56);
+    const uint32_t kgap = std::max<uint32_t>(3u, kdw / 6);
+    const uint32_t kpad = std::max<uint32_t>(10u, gp.w / 36);
+    /* The HUD arrow is a square 84x84 and now sets the arrow slot's width. */
+    const uint32_t kicon_h = kdh;
+    const uint32_t karrow = (uint32_t)(kicon_h * 84 / 84);
+    const uint32_t kucap = std::max<uint32_t>(13u, gp.h * 7 / 50);
+    const uint32_t kdigits = 3 * kdw + 2 * kgap;
+    auto unit_of = [](int m) { return m >= 1000 ? "km" : "m"; };
+    auto group_w = [&](int m) {
+        return karrow + kgap * 2 + kdigits +
+               (m >= 0 ? kgap + guidance_text_width(unit_of(m), kucap) : 0);
+    };
+    auto group_left = [&](int m) {
+        const uint32_t gw = group_w(m);
+        return gw < gp.w ? (gp.w - gw) / 2 : kpad;
+    };
+    auto digits_x = [&](int m) { return group_left(m) + karrow + kgap * 2; };
+
+    const uint32_t la = group_left(300);
+    /* The bent HUD arrow is a light outline (a stem and a head), not a
+     * filled polygon, so a 200-pixel lower bound is what "an arrow is here"
+     * means at this card size. */
+    check(region(fg, 480, la, 24, la + karrow, 100) > 200,
+          "the head unit's own turn arrow opens the centred group");
+    const uint32_t da = digits_x(300);
+    check(region(fg, 480, da, 20, da + kdigits, 96) > 400,
+          "the distance digits share the same row");
+    const uint32_t end_a = da + kdigits + kgap + guidance_text_width("m", kucap);
+    /* +6: the face's antialiasing reaches a few pixels past the advance
+     * sum, which is what text_width() reports. */
+    check(region(fg, 480, end_a + 6, 0, 480, 116) == 0,
+          "with no road name the card ends after the unit -- no clock, no tail");
 
     std::vector<uint8_t> fg_left;
     GuidanceOverlaySpec gl = gp; gl.data.turn = kTurnLeft;
@@ -281,14 +338,17 @@ int main()
     GuidanceData eta_only;
     eta_only.arrival_hh = 23; eta_only.arrival_mm = 29;
     eta_only.distance_m = 8300; eta_only.eta_min = 13;
+    eta_only.nav_active = 1;
     check(eta_only.active(), "an ETA-only PMG reading is a live card");
     check(!GuidanceData().active(), "an all-unknown reading is not a card");
     std::vector<uint8_t> fg_noarrow;
     GuidanceOverlaySpec gna = gp; gna.data = eta_only;
     guidance_overlay_content(gna, &fg_noarrow);
-    check(region(fg_noarrow, 480, 120, 20, 195, 100) == 0,
+    const uint32_t ln = group_left(8300);
+    check(region(fg_noarrow, 480, ln, 24, ln + karrow, 100) == 0,
           "no maneuver leaves the arrow slot empty, never a fake straight arrow");
-    check(region(fg_noarrow, 480, 205, 20, 330, 100) > 400,
+    const uint32_t dn = digits_x(8300);
+    check(region(fg_noarrow, 480, dn, 20, dn + kdigits, 96) > 400,
           "the distance is still drawn without a maneuver");
 
     /* 8.3 km must read "8.3", not "83": a filled dot sits in the gap just
@@ -296,46 +356,166 @@ int main()
     std::vector<uint8_t> fg_km;
     GuidanceOverlaySpec gkm = gp; gkm.data.distance_m = 8300;
     guidance_overlay_content(gkm, &fg_km);
-    const uint32_t kdh = (uint32_t)(gp.h * 0.56);
-    const uint32_t kdw = (uint32_t)(kdh * 0.56);
-    const uint32_t kgap = std::max<uint32_t>(3u, kdw / 6);
-    const uint32_t kpad = std::max<uint32_t>(8u, gp.h / 8);
-    const uint32_t karrow = (uint32_t)(gp.h * 0.72);
-    const uint32_t kdigits = 3 * kdw + 2 * kgap;
-    const uint32_t kls = std::max<uint32_t>(2u, gp.h / 42);
-    const uint32_t kunit = 3 * 6 * kls;
-    const uint32_t kgroup = karrow + kpad + kdigits + kgap + kunit;
-    const uint32_t kx0 = (gp.w - kgroup) / 2 + karrow + kpad + (kdw + kgap);
+    const uint32_t kbase = group_left(8300) + karrow + kgap * 2;
     const uint32_t kt = std::max<uint32_t>(3u, kdh / 9);
     const uint32_t kds = kt < kgap + 2u ? kt : kgap + 2u;
-    const uint32_t kdotx = kx0 + (kdw + kgap) - kds - 1u;
+    const uint32_t kdotx = kbase + (kdw + kgap) + (kdw + kgap) - kds - 1u;
     const uint32_t kdoty = (gp.h - kdh) / 2 + kdh - kds;
     check(region(fg_km, gp.w, kdotx, kdoty, kdotx + kds, kdoty + kds) ==
               (size_t)kds * kds,
           "a decimal point is drawn between the km digits");
 
-    /* The bottom card is one line: HH:MM, 到达, NN min. It is a different
-     * picture from the top card, and the Han glyphs sit on that one line. */
-    GuidanceOverlaySpec ap = gp; ap.kind = kCardArrival;
-    std::vector<uint8_t> afg;
-    guidance_overlay_content(ap, &afg);
-    check(differs(fg, afg), "the arrival card is not a copy of the turn card");
-    const uint32_t ash = (uint32_t)(gp.h * 0.44);
-    const uint32_t asw = (uint32_t)(ash * 0.56);
-    const uint32_t asg = std::max<uint32_t>(2u, asw / 6);
-    const uint32_t acolon = std::max<uint32_t>(2u, asw / 4);
-    const uint32_t aclock = 4 * asw + 4 * asg + acolon;
-    const uint32_t acn_s = std::max<uint32_t>(1u, gp.h / 64);
-    const uint32_t acn_w = 32 * acn_s, acn_h = 16 * acn_s;
-    const uint32_t agap = std::max<uint32_t>(6u, gp.h / 8);
-    const uint32_t amins = 2 * asw + asg + 3 * 6 * kls;
-    const uint32_t agroup = aclock + agap + acn_w + agap + amins;
-    const uint32_t ax0 = (gp.w - agroup) / 2;
-    const uint32_t acnx = ax0 + aclock + agap, acny = (gp.h - acn_h) / 2;
-    check(region(afg, gp.w, acnx, acny, acnx + acn_w, acny + acn_h) > 20,
-          "the arrival clock is captioned with 到达 on the same line");
-    check(region(afg, gp.w, ax0, (gp.h - ash) / 2, ax0 + aclock, (gp.h + ash) / 2) > 100,
-          "the HH:MM clock starts the single row");
+    /* The trip card is ONE single-line strip, 480x72 on the car. Remaining
+     * distance and arrival clock share one baseline; the digit count follows
+     * the real route value, with no 1000 km ceiling. */
+    GuidanceOverlaySpec strip = gp;
+    strip.w = 480; strip.h = 72; strip.kind = kCardTrip;
+    std::vector<uint8_t> tfg;
+    guidance_overlay_content(strip, &tfg);
+    check(tfg.size() == (size_t)480 * 72,
+          "the bottom strip is a 480x72 video frame");
+    GuidanceOverlaySpec turn_same = strip; turn_same.kind = kCardTurn;
+    std::vector<uint8_t> ts_fg;
+    guidance_overlay_content(turn_same, &ts_fg);
+    check(differs(tfg, ts_fg), "the trip strip is not a copy of the turn card");
+
+    /* Mirror the strip's own sizing pass. The car's rect is 480x72, so the
+     * layout is derived at that size rather than at the turn card's 480x116. */
+    const uint32_t sw = 480, sh = 72;
+    const uint32_t spad = std::max<uint32_t>(10u, sw / 48);
+    const uint32_t sgutter = std::max<uint32_t>(20u, sw / 24);
+    const uint32_t scn_h = 32;
+    const uint32_t slab_w = 2 * 32 + 2;
+    uint32_t sdh = 0, sdw = 0, sgap = 0, sucap = 0, snum_w = 0, sclock_w = 0;
+    uint32_t sleft_w = 0, scontent = 0, sinset = 0, sx1 = 0, sx2 = 0;
+    uint32_t srule = 0, sy_line = 0, sy_num = 0, sy_ink = 0, sline_h = 0;
+    auto strip_layout = [&](uint32_t digits, const char *unit) {
+        sdh = (uint32_t)(sh * 0.46);
+        auto measure = [&]() {
+            sdw = (uint32_t)(sdh * 0.56);
+            sgap = std::max<uint32_t>(3u, sdw / 6);
+            sucap = std::max<uint32_t>(9u, std::min<uint32_t>(sh * 7 / 50, sdh * 2 / 5));
+            snum_w = digits * sdw + digits * sgap + guidance_text_width(unit, sucap);
+            sclock_w = 4 * sdw + 5 * sgap + std::max<uint32_t>(2u, sdw / 4);
+            const uint32_t lg = sgap * 2;
+            sleft_w = slab_w + lg + snum_w;
+            scontent = 2 * spad + sgutter + sleft_w + slab_w + lg + sclock_w;
+        };
+        measure();
+        while (scontent > sw - 2 * spad && sdh > 14) { sdh--; measure(); }
+        sline_h = std::max(sdh, scn_h);
+        sy_line = sline_h < sh ? (sh - sline_h) / 2 : 0;
+        sy_num = sy_line + (sline_h - sdh) / 2;
+        sy_ink = sy_line + (sline_h - scn_h) / 2;
+        sinset = scontent < sw ? (sw - scontent) / 2 : 0;
+        sx1 = sinset + spad;
+        srule = sx1 + sleft_w + sgutter / 2;
+        sx2 = sx1 + sleft_w + sgutter;
+    };
+    strip_layout(3, "km");      /* strip inherits gp's 128 km route */
+    const uint32_t snx = sx1 + slab_w + sgap * 2;
+    const uint32_t scx = sx2 + slab_w + sgap * 2;
+    check(region(tfg, sw, sx1, sy_ink, sx1 + slab_w, sy_ink + scn_h) > 20,
+          "the remaining caption is on the single line");
+    check(region(tfg, sw, sx2, sy_ink, sx2 + slab_w, sy_ink + scn_h) > 20,
+          "the arrival caption is on the SAME single line");
+    check(region(tfg, sw, snx, sy_num, snx + snum_w, sy_num + sdh) > 40,
+          "the remaining distance shares that line");
+    check(region(tfg, sw, scx, sy_num, scx + sclock_w, sy_num + sdh) > 40,
+          "the arrival clock shares that line too");
+    check(scx + sclock_w + spad <= sw,
+          "the clock ends inside the strip's right padding");
+    check(region(tfg, sw, srule - 1, sh / 4, srule + 2, sh / 4 + sh / 2) > 10,
+          "one thin rule divides the two readings");
+    check(region(tfg, sw, 0, sy_line + sline_h + 2, sw, sh) == 0,
+          "nothing is stacked under the one line");
+
+    /* A real long route is NOT pinned to 1000 km any more: the feed now
+     * publishes the true metres, and the strip prints its own digits. */
+    GuidanceOverlaySpec big = strip;
+    /* A real waypoints sample from the car's guidance-raw.log:
+     * formattedDistance {"distance":"1,811","unit":"KM","rawDistance":1810700}.
+     * The old 999999 m ceiling turned exactly this into a pinned "1000". */
+    big.data.remain_m = 1810700;                 /* 1811 km */
+    std::vector<uint8_t> big_fg;
+    guidance_overlay_content(big, &big_fg);
+    GuidanceOverlaySpec pinned = strip;
+    pinned.data.remain_m = 999999;               /* 1000 km, the old ceiling */
+    std::vector<uint8_t> pin_fg;
+    guidance_overlay_content(pinned, &pin_fg);
+    check(differs(big_fg, pin_fg),
+          "the real 1811 km route prints 1811, not a pinned 1000");
+    strip_layout(4, "km");
+    const uint32_t bnx = sx1 + slab_w + sgap * 2;
+    const uint32_t bcx = sx2 + slab_w + sgap * 2;
+    check(region(big_fg, sw, bnx, sy_num, bnx + snum_w, sy_num + sdh) > 40,
+          "four digits fit on the one line");
+    check(region(big_fg, sw, bcx, sy_num, bcx + sclock_w, sy_num + sdh) > 40,
+          "the clock is still beside the long distance");
+    /* An antialiased glyph reaches a few pixels past its advance: a real
+     * empty gutter is the test, not an exact right edge. */
+    size_t longest_gap = 0, run = 0;
+    for (uint32_t x = sx1 + sleft_w; x < sx2; x++) {
+        bool ink = false;
+        for (uint32_t y = sy_num; y < sy_num + sdh; y++)
+            if (big_fg[(size_t)y * sw + x]) { ink = true; break; }
+        if (!ink) { run++; if (run > longest_gap) longest_gap = run; }
+        else run = 0;
+    }
+    check(longest_gap >= 4,
+          "a four-digit route leaves a real gutter before the clock");
+
+    /* MAX_DIST_M is 10000000 m = 10000 km: five digits must still fit. */
+    GuidanceOverlaySpec huge = strip;
+    huge.data.remain_m = 10000000;
+    std::vector<uint8_t> huge_fg;
+    guidance_overlay_content(huge, &huge_fg);
+    strip_layout(5, "km");
+    check(scontent <= sw - 2 * spad,
+          "a five-digit route is laid out without shrinking below the floor");
+    const uint32_t hnx = sx1 + slab_w + sgap * 2;
+    check(region(huge_fg, sw, hnx, sy_num, hnx + snum_w, sy_num + sdh) > 40,
+          "all five digits are printed");
+
+    /* A road name now gets its own line under the reading. It used to hang
+     * off a hairline rule on the right, which a 480 px card barely had room
+     * for; the card can set Han now, so the name takes the full width and the
+     * two lines share one left margin. */
+    GuidanceOverlaySpec rp = gp;
+    rp.data.road = "RENMIN SOUTH RD";
+    std::vector<uint8_t> rfg;
+    guidance_overlay_content(rp, &rfg);
+    check(differs(rfg, fg), "the road name changes the turn card");
+    const uint32_t rlead = 6;
+    const uint32_t rroad_h = 32;
+    const uint32_t rlcap = std::max<uint32_t>(14u, gp.h / 6);
+    const uint32_t rroad_w = guidance_text_width("RENMIN SOUTH RD", rlcap);
+    const uint32_t rgroup_left = group_w(300) + 2 * kpad <= gp.w
+                               ? (gp.w - group_w(300)) / 2 : kpad;
+    const uint32_t rroad_left = rroad_w + 2 * kpad <= gp.w
+                              ? (gp.w - rroad_w) / 2 : kpad;
+    const uint32_t rblock_h = kdh + rlead + rroad_h;
+    const uint32_t ry_top = rblock_h < gp.h ? (gp.h - rblock_h) / 2 : 0;
+    check(ry_top < (gp.h - kdh) / 2,
+          "the reading lifts so the name and the number both fit the glass");
+    check(region(rfg, gp.w, rgroup_left, ry_top, rgroup_left + group_w(300), ry_top + kdh) > 400,
+          "the arrow and the distance stay on the first line, centred on themselves");
+    const uint32_t rroad_y = ry_top + kdh + rlead;
+    check(region(rfg, gp.w, rroad_left, rroad_y, rroad_left + rroad_w, rroad_y + rroad_h) > 60,
+          "the road name is drawn on its own line beneath the reading");
+    check(region(rfg, gp.w, 0, rroad_y + rroad_h + 1, gp.w, gp.h) == 0,
+          "and nothing spills past the name into the card's bottom padding");
+
+    /* Han goes through the same pen: the card must set a Han name, not drop it
+     * the way the Latin-only face did, which left the line blank. */
+    GuidanceOverlaySpec hp = gp;
+    hp.data.road = "\xe4\xb8\x89\xe7\x8e\xaf\xe8\xb7\xaf"      /* san huan lu */
+                   "\xe8\xbe\x85\xe9\x81\x93";                     /* fu dao */
+    std::vector<uint8_t> hfg;
+    guidance_overlay_content(hp, &hfg);
+    check(differs(hfg, fg), "a Han name changes the turn card");
+    check(region(hfg, gp.w, 0, rroad_y, gp.w, rroad_y + rroad_h) > 200,
+          "Han glyphs are drawn, not skipped");
     std::vector<uint8_t> g_atlas, g_alpha, s_atlas, s_alpha;
     SpeedOverlaySpec same_glass;
     same_glass.w = gp.w; same_glass.h = gp.h; same_glass.blur = gp.blur;
@@ -348,7 +528,7 @@ int main()
     check(g_alpha.size() == (size_t)480 * 116, "the card's glass is one r8 per pixel");
     check(!differs(g_alpha, s_alpha), "the card pours exactly the speed pod's liquid glass");
     check(g_alpha[(size_t)58 * 480 + 240] > 200 && g_alpha[0] == 0,
-          "the capsule is opaque at its centre and clear at its corner");
+          "the squircle is opaque at its centre and clear at its corner");
     check(differs(g_atlas, s_atlas), "only the foreground differs from the speed pod");
 
     std::vector<uint8_t> g_with_frame, g_frame_alpha;
@@ -359,6 +539,7 @@ int main()
     GuidanceStore::instance().set_test(-1);
     GuidanceData stale;
     stale.turn = kTurnRight; stale.distance_m = 300;
+    stale.nav_active = 1;
     GuidanceStore::instance().set(stale, 1000);
     check(GuidanceStore::instance().get(1000 + kGuidanceStaleMs - 1).active(),
           "a fresh PMG reading is a card");

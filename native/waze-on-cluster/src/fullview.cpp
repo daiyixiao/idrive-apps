@@ -218,13 +218,13 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("guidance_pod_alpha", "214");
     cfg.define("guidance_pod_fps", "5");
     cfg.define("guidance_pod_liquid", "1");
-    cfg.define("arrival_pod", "0");
-    cfg.define("arrival_pod_rect", "");
-    cfg.define("arrival_pod_blur", "12");
-    cfg.define("arrival_pod_feather", "14");
-    cfg.define("arrival_pod_alpha", "214");
-    cfg.define("arrival_pod_fps", "5");
-    cfg.define("arrival_pod_liquid", "1");
+    cfg.define("trip_pod", "0");
+    cfg.define("trip_pod_rect", "");
+    cfg.define("trip_pod_blur", "12");
+    cfg.define("trip_pod_feather", "14");
+    cfg.define("trip_pod_alpha", "214");
+    cfg.define("trip_pod_fps", "5");
+    cfg.define("trip_pod_liquid", "1");
     for (unsigned i = 0; i < kMaxInfoPods; i++) {
         cfg.define(pod_key(i).c_str(), "0");
         cfg.define(pod_key(i, "_rect").c_str(), "");
@@ -432,14 +432,16 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         }
         p.speed_pod.liquid = (liquid == 1);
     }
-    /* The PMG guidance cards: two independent overlay layers. The top one
-     * draws the next maneuver, the bottom one the arrival clock. Neither is
-     * a rect of the phone's frame -- both are drawn from carplay's route
+    /* The PMG guidance cards: three independent overlay layers, stacked down
+     * the panel's centre line. The top one draws the next maneuver, the
+     * middle what is left of the trip, the bottom the arrival clock. None is
+     * a rect of the phone's frame -- all are drawn from carplay's route
      * data, so they can sit anywhere on the panel without touching the
-     * map's shape or falloff bands. */
-    const char *card_names[] = {"guidance_pod", "arrival_pod"};
-    GuidancePod *cards[] = {&p.guidance_pod, &p.arrival_pod};
-    for (unsigned c = 0; c < 2; c++) {
+     * map's shape or falloff bands. The slot order is the card's `kind`. */
+    const char *card_names[] = {"guidance_pod", "trip_pod"};
+    GuidancePod *cards[] = {&p.guidance_pod, &p.trip_pod};
+    const unsigned card_count = (unsigned)(sizeof(cards) / sizeof(cards[0]));
+    for (unsigned c = 0; c < card_count; c++) {
         const std::string key = card_names[c];
         GuidancePod &card = *cards[c];
         long v = 0;
@@ -791,7 +793,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.speed_window_feather = profile_.speed_window_feather;
         p.speed_pod = profile_.speed_pod;
         p.guidance_pod = profile_.guidance_pod;
-        p.arrival_pod = profile_.arrival_pod;
+        p.trip_pod = profile_.trip_pod;
         p.warning = profile_.safe_area.set()
             ? "panel-full fills the cluster's visible area inset one ring; the outer gauge ring stays clear"
             : "panel-full is experimental and can cover the gauges, tell-tales and guidance";
@@ -834,7 +836,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
     p.speed_window_feather = profile_.speed_window_feather;
     p.speed_pod = profile_.speed_pod;
     p.guidance_pod = profile_.guidance_pod;
-    p.arrival_pod = profile_.arrival_pod;
+    p.trip_pod = profile_.trip_pod;
     return p;
 }
 

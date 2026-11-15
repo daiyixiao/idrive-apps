@@ -1,17 +1,37 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Derived from JustAnotherPU/waze-hud (patch/hudguide.js), GPL-3.0-or-later.
-/* Read-only ProjectedModeGuiding feeder for the self-drawn guidance card.
+/* Read-only guidance reader for the self-drawn cards.
  *
- * The BMW HUD arrow is not a picture the phone sends: carplay turns the
- * phone's iAP2 route guidance (0x5201 / 0x5202) into SOME/IP calls on
- * ProjectedModeGuiding, and KOMBI draws the arrow from those fields. This
- * process subscribes to exactly the same fields, lifts the maneuver,
- * distance and arrival time out of them, and publishes a plain key=value
- * file in /dev/shm for the native renderer to rasterise into its own
- * liquid-glass overlay.
+ * Two services feed the card, and neither is called with a setter:
  *
- * It NEVER calls a PMG method and NEVER changes guidanceState. It is a
- * listener only, so it cannot take the HUD arrow away from the car.
+ *   GuidanceEventList.queryContent -- the list the HUD itself reads. CarPlay
+ *     hands BMW its turns through ProjectedModeGuiding.updateEventsOnRoute,
+ *     BMW lists them here, and the first event is the next turn. This is the
+ *     only place the DIRECTION arrives on this unit: Guidance.nextIntersection
+ *     ships an empty serviceIcons[] and no direction field, which is why the
+ *     arrow never appeared from that field alone.
+ *
+ *   Guidance.nextIntersection / currentRoad -- the junction text and distance
+ *     in metres, plus the road the car is on.
+ *
+ * Read from the unit on 2026-11-15 (service 64283, instance 128, method 4):
+ *
+ *   {"intersection":{"uid":"4","distanceToDestination":1383,
+ *                    "formattedDistance":{"distance":"117","unit":"METER",
+ *                                         "rawDistance":1},
+ *                    "guidingStep":"GS2","direction":"RIGHT", ...}}
+ *   {"intersection":{"elements":[{"text":"路口"}]},
+ *    "distance":{"distance":"80","unit":"METER","rawDistance":78}}
+ *   currentRoad {"elements":[{"text":"贝森路"}]}
+ *
+ * Two things that cost a drive to learn:
+ *   - formattedDistance.rawDistance is a dummy 1 on every event, so the
+ *     display string is the number and nextIntersection's rawDistance (which
+ *     IS metres) is the precise one.
+ *   - nextIntersection's elements[].text is the junction word "路口", not a
+ *     road name. currentRoad is not one either: off guidance it reports the
+ *     district ("成都市 青羊区"), so it is skipped and the name comes from
+ *     the event list's intersection.description instead.
  *
  * Run as cia_13002 (the navigation refuses hmi_5000):
  *   node /var/opt/waze-on-cluster/current/guide/guidance_feed.js
@@ -33,6 +53,14 @@ var GUIDANCE = 'de.bmw.infotainment.navigation.guiding.Guidance';
 var GUIDANCE_FIELDS = ['nextIntersection', 'currentRoad', 'currentLaneGuiding',
                        'guidanceState', 'finalDestinationInfo',
                        'nextDestinationInfo', 'guidingProvider', 'isOnGuidableRoad'];
+/* The guidance event list: the same view the HUD reads. queryContent takes
+ * the view description per call, so no view is registered and no setter is
+ * used -- it stays a read. */
+var EVENT_LIST = 'de.bmw.infotainment.navigation.guiding.GuidanceEventList';
+var EL_MS = 1000;           /* one query a second while a route runs */
+var TURN_HOLD_MS = 4000;   /* how long a higher-ranked arrow is trusted */
+var EL_EMPTY_LIMIT = 3;     /* consecutive empty replies before the card clears */
+var NX_FRESH_MS = 2500;     /* nextIntersection's metres beat the display string */
 var OUT = '/dev/shm/waze-on-cluster-guidance';
 var RAW = '/var/opt/waze-on-cluster/guidance-raw.log';
 var STALE_MS = 12000;       /* no guidance notification for this long: hide */
@@ -45,7 +73,12 @@ var RAW_MAX = 300000;       /* keep the field-name log bounded */
  * cold-start notifications. Without a ceiling they become a 4:07 arrival and
  * a 1,193,046-minute ETA. No real route is longer than a week. */
 var MAX_REMAIN_S = 7 * 86400;
+/* A whole route can be far beyond 1000 km. Do NOT pin it to 999999 m to
+ * protect a card: the trip strip sizes its own digits from the value. */
 var MAX_DIST_M = 10000000;
+/* The distance to the NEXT junction is a different quantity. The turn card
+ * reserves three digit slots, so it keeps its own smaller ceiling. */
+var MAX_TURN_M = 999999;
 
 /* The card's turn codes. Kept in step with guidance_overlay.h. */
 var TURN_NONE = 0, TURN_STRAIGHT = 1, TURN_SLIGHT_RIGHT = 2, TURN_RIGHT = 3,
@@ -112,15 +145,18 @@ function norm(k) { return String(k).toLowerCase().replace(/[^a-z0-9]/g, ''); }
 function finite(n) { return typeof n === 'number' && isFinite(n); }
 
 function blank() {
-    return { turn: TURN_NONE, distance_m: -1, arrival_hh: -1, arrival_mm: -1,
-             eta_min: -1, road: '', last: 0, maneuver_at: 0 };
+    return { turn: TURN_NONE, distance_m: -1, remain_m: -1, arrival_hh: -1,
+             arrival_mm: -1, eta_min: -1, road: '', road_rank: 0, last: 0,
+             maneuver_at: 0, nx_at: 0, turn_rank: 0, turn_at: 0,
+             nav_active: 0 };
 }
 
 /* A scratch accumulator: field names tell us which numbers are which. */
 function scratch() {
     return { turn: 0, dist: undefined, unit: '', eta: undefined,
-             remain: undefined, road: '', dist_m: undefined,
-             maneuver_dist: false, arrival_hh: undefined, arrival_mm: undefined };
+             remain: undefined, road: '', road_rank: 0, dist_m: undefined,
+             remain_m: undefined, maneuver_dist: false,
+             arrival_hh: undefined, arrival_mm: undefined };
 }
 
 /* The unit's ProjectedModeGuiding "waypoints" field is a DestinationInfo[]
@@ -145,14 +181,17 @@ function extractStructured(v, s) {
         }
         var fd = w.formattedDistance;
         if (fd) {
+            /* A DestinationInfo's distance is the whole route to the
+             * waypoint, never the next turn. It was going into dist_m, which
+             * put "8 km" on the turn card while the HUD said 615 m. It feeds
+             * the 剩余 card and nothing else. */
             if (finite(fd.rawDistance) && fd.rawDistance > 0 && fd.rawDistance < MAX_DIST_M) {
-                s.dist_m = fd.rawDistance;              /* already metres */
+                s.remain_m = fd.rawDistance;            /* already metres */
             } else {
                 var d = parseFloat(fd.distance);
-                if (finite(d)) {
+                if (finite(d) && d > 0) {
                     var u = String(fd.unit || '').toUpperCase();
-                    s.dist = d;
-                    s.unit = UNIT_M[u] !== undefined ? u : 'METER';
+                    s.remain_m = Math.round(d * (UNIT_M[u] !== undefined ? UNIT_M[u] : 1));
                 }
             }
         }
@@ -162,7 +201,9 @@ function extractStructured(v, s) {
          'destinationName'].forEach(function (k) {
             var r = w[k];
             if (typeof r === 'string' && r.length > 0 && r.length < 64) {
-                s.road = r.replace(/[^A-Za-z0-9 ._/-]/g, '');
+                /* cleanText, not an ASCII filter: the names are Chinese and
+                 * an [A-Za-z0-9] pass turned every one of them into "". */
+                s.road = cleanText(r);
             }
         });
     }
@@ -193,32 +234,54 @@ function mapTurn(s, v) {
      * log and can be specialised here without touching the native side. */
 }
 
+/* A road name as the car gives it. It is Chinese, so the old [A-Za-z0-9]
+ * filter turned every name into an empty string -- "贝森路" arrived and
+ * published as road=, which is why the card never had a name on it. Only
+ * control characters and runs of blanks are cleaned now. */
+function cleanText(t) {
+    if (typeof t !== 'string') return '';
+    return t.replace(/[\u0000-\u001f\u007f]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 48);
+}
+
 /* Description = { elements: DescriptionElement[] }, where each element is a
- * union of { text } / { icon } / { spacer }. The text is the road being
- * entered ("进入五福二街"); the icon carries the turn. */
+ * union of { text } / { icon } / { spacer }. */
 function extractDescription(desc, s) {
     var els = Array.isArray(desc) ? desc : (desc && desc.elements);
     if (!Array.isArray(els)) return;
+    var words = [];
     els.forEach(function (e) {
         if (!e || typeof e !== 'object') return;
-        if (typeof e.text === 'string' && e.text.length > 0 && e.text.length < 64)
-            s.road = e.text.replace(/[^A-Za-z0-9 ._/-]/g, '');
+        if (typeof e.text === 'string') {
+            var t = cleanText(e.text);
+            if (t) words.push(t);
+        }
         if (e.icon !== undefined) mapTurn(s, e.icon);
         if (e.direction !== undefined) mapTurn(s, e.direction);
         if (e.turn !== undefined) mapTurn(s, e.turn);
     });
+    if (words.length) {
+        s.road = words.join(' ');
+        s.road_rank = 2;               /* what the HUD itself prints */
+    }
 }
 
-/* Guidance.nextIntersection is the HUD's own reading. Its distance is the
- * distance to the NEXT TURN, which takes precedence over the total remaining
- * distance from waypoints while a maneuver is being announced. */
+/* Guidance.nextIntersection is the junction the bar announces: its distance
+ * is the distance to the NEXT TURN, which takes precedence over the total
+ * remaining distance from waypoints while a maneuver is being announced.
+ *
+ * Its Description is NOT a road name: the unit sends {"elements":[{"text":
+ * "路口"}]}, the word for junction. Taking it as the road put "路口" on the
+ * card, so only the icons are read here and currentRoad supplies the name. */
 function extractIntersection(v, s) {
     var x = Array.isArray(v) ? v[0] : v;
     if (!x || typeof x !== 'object') return;
     var d = x.distance;
     if (d && finite(d.rawDistance) && d.rawDistance > 0) {
-        s.dist_m = d.rawDistance;
-        s.maneuver_dist = true;      /* distance to the NEXT TURN, not total */
+        s.dist_m = d.rawDistance;        /* metres, and it IS metres here */
+        s.maneuver_dist = true;          /* distance to the NEXT TURN, not total */
     } else if (d && d.distance) {
         var n = parseFloat(d.distance);
         if (finite(n)) {
@@ -226,10 +289,39 @@ function extractIntersection(v, s) {
             s.unit = String(d.unit || 'METER').toUpperCase();
         }
     }
-    extractDescription(x.intersection, s);
+    s.turn_rank = 1;                     /* the junction, not the maneuver */
+    if (Array.isArray(x.serviceIcons)) x.serviceIcons.forEach(function (ic) { mapTurn(s, ic); });
     if (x.direction !== undefined) mapTurn(s, x.direction);
-    if (Array.isArray(x.serviceIcons))
-        x.serviceIcons.forEach(function (ic) { mapTurn(s, ic); });
+}
+
+/* One event from GuidanceEventList. The union is keyed by kind, so the key
+ * of the decoded object IS the kind, and the panel is one level in. */
+function extractEvent(e, s) {
+    if (!e || typeof e !== 'object') return;
+    var kind = Object.keys(e)[0];
+    var p = kind ? e[kind] : null;
+    if (!p || typeof p !== 'object') return;
+    s.turn_rank = 2;                       /* the HUD's own reading */
+    if (kind === 'destinationManeuver') { s.turn = TURN_ARRIVE; s.from_event = true; return; }
+    if (kind === 'roundabout') { s.turn = TURN_ROUNDABOUT; s.from_event = true; return; }
+    if (kind === 'laneChange') { s.from_event = true; return; }   /* no arrow of its own */
+    /* intersection.direction / branch.branchType / alongMainRoad.mainRoadDirection
+     * all arrive as enum names, which mapTurn knows. */
+    ['direction', 'branchType', 'mainRoadDirection', 'detail' ].forEach(function (k) {
+        if (p[k] !== undefined) mapTurn(s, p[k]);
+    });
+    if (p.detailedGeometry !== undefined) mapTurn(s, p.detailedGeometry);
+    var fd = p.formattedDistance;
+    if (fd) {
+        var v = parseFloat(fd.distance);
+        if (finite(v)) {
+            s.dist = v;
+            s.unit = String(fd.unit || 'METER').toUpperCase();
+            s.maneuver_dist = true;
+        }
+    }
+    if (p.description) extractDescription(p.description, s);
+    s.from_event = true;
 }
 
 function walk(v, key, s, depth) {
@@ -249,7 +341,10 @@ function walk(v, key, s, depth) {
         /* A string in a turn-ish field is the enum; anything else is ignored. */
         if (RE_TURN.test(k) && TURNS[up] !== undefined) s.turn = TURNS[up];
         if (RE_UNIT.test(k) && UNIT_M[up] !== undefined) s.unit = up;
-        if (RE_ROAD.test(k) && v.length > 0 && v.length < 64) s.road = v.replace(/[^A-Za-z0-9 ._/-]/g, '');
+        if (RE_ROAD.test(k) && v.length > 0 && v.length < 64) {
+            s.road = cleanText(v);
+            s.road_rank = 2;
+        }
         /* "300 m" / "1.2 km": the field name was generic but the value says it. */
         var dm = /^\s*([0-9]+(?:\.[0-9]+)?)\s*(m|km|mi|ft|yd)\s*$/i.exec(v);
         if (dm && RE_DIST.test(k)) {
@@ -280,7 +375,7 @@ function toMetres(s) {
     if (mul === undefined) mul = 1;
     var m = Math.round(s.dist * mul);
     if (m < 0) m = -1;
-    if (m > 999999) m = 999999;
+    if (m > MAX_TURN_M) m = MAX_TURN_M;
     return m;
 }
 
@@ -295,26 +390,77 @@ function clockFromEpoch(sec) {
  * every field; stale fields are kept until the guidance itself goes quiet. */
 function merge(live, s, now) {
     var found = false;
+    /* waypoints keep publishing travelTime and estimatedArrivalTime after the
+     * route is cancelled (measured: guidingProvider NONE, guidanceState
+     * INACTIVE, isOnGuidableRoad false, yet travelTime 19500 and a full
+     * arrival clock). Only the event list is allowed to say a route is live;
+     * without this gate those notifications put a stale clock and a stale
+     * arrow straight back onto the glass. */
+    if (!live.nav_active) {
+        s.turn = 0; s.dist = undefined; s.dist_m = undefined;
+        s.remain = undefined; s.remain_m = undefined;
+        s.arrival_hh = undefined; s.arrival_mm = undefined;
+        s.eta = undefined; s.eta_min = undefined;
+        s.road = ''; s.road_rank = 0; s.maneuver_dist = false;
+    }
     /* A structured rawDistance (metres) is exact; the generic distance+unit
      * path is only a fallback for other firmware shapes. */
     var m = finite(s.dist_m) ? Math.round(s.dist_m) : toMetres(s);
+    /* The arrow has two possible authors and they do not always agree. The
+     * event list is the HUD's own source: it says RIGHT because the maneuver
+     * is a right turn. Guidance.nextIntersection describes the junction, and
+     * its direction can mean "carry on through this junction", so taking it
+     * would draw a straight arrow under a right turn. A turn with a higher
+     * rank holds until it goes stale; equal ranks refresh each other. */
     if (s.turn > 0) {
-        live.turn = s.turn;
+        var rank = s.turn_rank || 1;
+        if (rank >= live.turn_rank || !live.turn_rank ||
+            now - live.turn_at > TURN_HOLD_MS) {
+            live.turn = s.turn;
+            live.turn_rank = rank;
+            live.turn_at = now;
+        }
         live.maneuver_at = now;
         found = true;
     }
-    /* waypoints arrives once a second with the TOTAL remaining distance. It
-     * must not overwrite the "38 m to the turn" reading from nextIntersection,
-     * which is on-change and therefore rarer. */
-    if (s.maneuver_dist && m > 0) {
-        live.distance_m = Math.min(m, 999999);
+    /* Two sources carry the distance to the turn: nextIntersection's
+     * rawDistance, which is metres and is rewritten on every change, and the
+     * event list's formattedDistance, which is the string the HUD prints
+     * ("117" METER, "1" KM) because its rawDistance is a dummy 1. The metres
+     * win while they are fresh; the string keeps the card alive between
+     * nextIntersection notifications, which come on change only. */
+    if (finite(s.dist_m) && s.dist_m > 0) {
+        live.distance_m = Math.min(Math.round(s.dist_m), MAX_TURN_M);
+        live.nx_at = now;
         live.maneuver_at = now;
         found = true;
-    } else if (m > 0 && now - live.maneuver_at > TURN_TTL_MS) {
-        live.distance_m = Math.min(m, 999999);
+    } else if (s.maneuver_dist && m > 0) {
+        if (now - live.nx_at >= NX_FRESH_MS || !(live.distance_m > 0))
+            live.distance_m = Math.min(m, MAX_TURN_M);
+        live.maneuver_at = now;
         found = true;
     }
-    if (s.road) { live.road = s.road; found = true; }
+    /* The route distance to the destination: waypoints' rawDistance. Nothing
+     * on the turn card reads it, which is the point -- it is eight kilometres
+     * of road, not the distance to the next junction. */
+    if (finite(s.remain_m) && s.remain_m > 0) {
+        /* The real route length, not a card-friendly 1000 km ceiling. A
+         * 2345 km route must reach the strip as 2345000 and print 2345. */
+        live.remain_m = Math.min(Math.round(s.remain_m), MAX_DIST_M);
+        found = true;
+    }
+    /* A rank-1 name is the road under the car, not the one after the turn.
+     * Keep it only while the card is actually showing a maneuver; otherwise
+     * the district would sit under an arrow that is not there. */
+    if (s.road && s.road_rank <= 1 &&
+        !(live.turn > TURN_NONE || live.distance_m > 0 ||
+          s.turn > TURN_NONE || s.maneuver_dist))
+        s.road = '';
+    if (s.road && s.road_rank >= live.road_rank) {
+        live.road = s.road;
+        live.road_rank = s.road_rank;
+        found = true;
+    }
 
     /* estimatedArrivalTime.time is already the driver's LOCAL clock. Using
      * it verbatim avoids the 8 h error from deriving an epoch on a UTC-only
@@ -367,10 +513,12 @@ function publish(live, active) {
     var lines = [
         'turn=' + v.turn,
         'distance_m=' + v.distance_m,
+        'remain_m=' + v.remain_m,
         'arrival_hh=' + v.arrival_hh,
         'arrival_mm=' + v.arrival_mm,
         'eta_min=' + v.eta_min,
         'road=' + v.road,
+        'nav_active=' + v.nav_active,
         'updated=' + Math.floor(Date.now() / 1000)
     ];
     var tmp = OUT + '.tmp';
@@ -402,11 +550,12 @@ function main() {
     var all = JSON.parse(fs.readFileSync(IFACES, 'utf8'));
     var pmg = pmgSchema(all, PMG);
     var guidance = pmgSchema(all, GUIDANCE);
+    var events = pmgSchema(all, EVENT_LIST);
     var pmgFields = Object.keys(pmg.fields || {});
     var guidanceFields = GUIDANCE_FIELDS.filter(function (f) {
         return !!(guidance.fields || {})[f];
     });
-    var live = blank(), lastPublished = 0, publishedActive = false;
+    var live = blank(), lastPublished = 0, publishedActive = false, elFail = 0;
     log('PMG fields: ' + short(pmgFields));
     log('Guidance fields: ' + short(guidanceFields));
 
@@ -418,11 +567,102 @@ function main() {
             extractDescription(v, s);
         else extractStructured(v, s);   /* DestinationInfo from either service */
         walk(v, key, s, 0);            /* generic discovery for other shapes */
+        /* currentRoad is the road under the car, and off guidance the unit
+         * fills it with the district ("成都市 青羊区"). It stays a candidate,
+         * but at rank 1, so the name the event list publishes after a turn
+         * always wins. */
+        if (key === 'currentroad' || key === 'currentlaneguiding')
+            if (s.road) s.road_rank = 1;
+        /* walk() finds the same rawDistance inside a DestinationInfo and would
+         * hand it to the turn card as the distance to the next junction. Once
+         * the field is known to be a route distance, the generic pass' guess
+         * at it is discarded. */
+        if (finite(s.remain_m)) { s.dist = undefined; s.dist_m = undefined; s.maneuver_dist = false; }
         var now = Date.now();
         /* Log every notification verbatim, including ones whose leaves the
          * extractor does not recognise yet. Real icon ids are only observable
          * on the unit; without this there is nothing to specialise against. */
         if (!quiet) rawLine(field, v);
+        if (merge(live, s, now)) {
+            publish(live, true);
+            publishedActive = true;
+            lastPublished = now;
+        }
+    }
+
+    /* ---- the guidance event list: the view the HUD itself reads --------
+     * This is where the ARROW comes from. Guidance.nextIntersection ships an
+     * empty serviceIcons[] on this unit, so the turn direction only ever
+     * arrives here, as intersection.direction ("RIGHT") or
+     * branch.branchType. One query a second, the same request the car's own
+     * app makes, and a query is a read: no setter, no view registration. */
+    function eventQuery() {
+        return { viewConfigs: [{
+            viewport: {
+                startPoint: { anchorPoint: { standardReferencePoint: 'CCP' }, offsets: [] },
+                maxElementCount: 6,
+                endPoints: [],
+                includedTypes: ['INCLUDE_ACTIVE_MANEUVERS', 'INCLUDE_LANE_GUIDINGS',
+                                'INCLUDE_ALONG_MAIN_ROAD', 'INCLUDE_DESTINATIONS']
+            },
+            options: [],
+            minimumUpdateIntervalMs: 1000,
+            segmentItemRasterLength: 100
+        }] };
+    }
+
+    var elEmpty = 0;
+    function ingestEventList(reply) {
+        var views = reply && reply.viewContent;
+        var v = Array.isArray(views) ? views[0] : null;
+        var evs = v && Array.isArray(v.eventsInView) ? v.eventsInView : [];
+        var dist = reply && reply.currentDistances;
+        var finalM = dist && dist.carDistanceToFinalDestination;
+        /* queryContent is the view the HUD itself reads, so it is the honest
+         * answer to "is there a route?". Measured on the unit with no
+         * navigation: GuidanceEventListError = "INVALID", eventsInView = [],
+         * carDistanceToFinalDestination = 0 -- while waypoints still carry a
+         * whole travelTime and arrival clock. With a route: OK, at least one
+         * event (alongMainRoad at minimum) and a positive final distance.
+         * guidanceState is always INACTIVE on this unit even mid-route, so it
+         * cannot be used for this. */
+        var route = evs.length > 0 || (finite(finalM) && finalM > 0);
+        if (!route) {
+            /* Three misses, so one dropped answer does not blink the cards.
+             * Clear everything, not just the arrow: the arrival clock is the
+             * other half of what a cancelled route used to leave behind. */
+            if (++elEmpty >= EL_EMPTY_LIMIT && (live.nav_active || publishedActive)) {
+                live = blank();
+                publishedActive = false;
+                lastPublished = Date.now();
+                publish(live, false);
+                log('no route; arrival clock and arrow hidden');
+            }
+            return;
+        }
+        elEmpty = 0;
+        if (!live.nav_active) {
+            live.nav_active = 1;
+            publish(live, true);
+            log('route active; guidance cards enabled');
+        }
+        /* eventsInView is ordered nearest first but includes the road the car
+         * is already on and lane guidances, neither of which is the maneuver.
+         * The arrow must come from the first real turn, never from
+         * alongMainRoad.mainRoadDirection -- that field says STRAIGHT_ON at
+         * every moment of the route, so taking it would pin a straight arrow
+         * on the card while the HUD shows a right turn. */
+        var pick = null;
+        for (var i = 0; i < evs.length; i++) {
+            var k = Object.keys(evs[i] || {})[0];
+            if (k === 'alongMainRoad' || k === 'laneChange') continue;
+            pick = evs[i];
+            break;
+        }
+        if (!pick) pick = evs[0];
+        var s = scratch();
+        extractEvent(pick, s);
+        var now = Date.now();
         if (merge(live, s, now)) {
             publish(live, true);
             publishedActive = true;
@@ -437,6 +677,7 @@ function main() {
         if (publishedActive && live.maneuver_at > 0 &&
                 now - live.maneuver_at > TURN_TTL_MS) {
             live.turn = 0;
+            live.distance_m = -1;
             live.maneuver_at = 0;
             publish(live, true);
             log('maneuver expired; arrow hidden');
@@ -477,12 +718,43 @@ function main() {
             });
     }
 
+    /* queryContent on the event list. Its provider is offered late, so the
+     * car's own SDK gate is used: subscribeToAvailability, then ask. Called
+     * from a setInterval, never inline in another proxy's chain -- the
+     * binding deadlocks when buildProxy/init interleave with the SDK's own
+     * SOME/IP traffic (kit/runtime/signals.js, nativeTick). */
+    function attachEventList(schema) {
+        var proxy = null, asking = false;
+        function ask() {
+            if (!proxy || asking) return;
+            asking = true;
+            Promise.resolve(proxy.callMethod('queryContent', eventQuery(), CALL_MS))
+                .then(function (r) { ingestEventList(r); },
+                      function (e) { elFail++; if (elFail % 30 === 1) log('event list: ' + e); })
+                .then(function () { asking = false; });
+        }
+        return Promise.resolve(someip.buildProxy(schema, 'Main_Instance'))
+            .then(function (p) { return p.init().then(function () { return p; }); })
+            .then(function (p) {
+                proxy = p;
+                log('event list proxy ready; queryContent every ' + EL_MS + ' ms (read-only)');
+                try {
+                    p.subscribeToAvailability(function (a) { if (a) { elFail = 0; ask(); } });
+                } catch (e) { log('event list availability gate: ' + e); }
+                if (p.isAvailable && p.isAvailable()) ask();
+                setInterval(ask, EL_MS);
+                return 'events';
+            });
+    }
+
     Promise.all([
         attach('PMG', pmg, pmgFields, ['waypoints']),
         attach('Guidance', guidance, guidanceFields,
                ['nextIntersection', 'currentRoad', 'finalDestinationInfo'])
     ]).then(function () {
-        log('listening for carplay guidance on PMG + Guidance (read-only)');
+        return attachEventList(events);
+    }).then(function () {
+        log('listening for carplay guidance on PMG + Guidance + the event list (read-only)');
     }).catch(function (e) {
         log('FATAL ' + String(e && e.stack || e));
         process.exit(1);

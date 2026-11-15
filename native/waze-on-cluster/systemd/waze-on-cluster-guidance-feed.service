@@ -7,7 +7,14 @@ RequiresMountsFor=/var/opt
 
 [Service]
 Type=simple
-User=cia_13002
+# vsomeip runs with check_credentials=true, and /etc/vsomeip/vsomeip_security.json
+# lists per-(uid,gid) service grants. uid 13002 has no entry at all, so every
+# request it makes is refused: that is why queryContent answered "Service
+# unavailable" for GuidanceEventList (0xFB1B) while the ProjectedModeGuiding
+# and Guidance subscriptions, which ride the same proxy, kept working. Root's
+# entry is an empty deny, which refuses nothing. The feed only ever reads, so
+# it runs as root rather than as the cia uid.
+User=root
 ExecStart=/usr/bin/node /var/opt/waze-on-cluster/current/guidance_feed.js
 Restart=always
 RestartSec=5

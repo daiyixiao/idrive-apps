@@ -20,6 +20,7 @@
 #include <stdint.h>
 
 #include <mutex>
+#include <string>
 #include <vector>
 
 namespace woc {
@@ -172,18 +173,49 @@ enum GuidanceTurn {
     kTurnUnknown = 15
 };
 
+/* Two cards from one PMG reading, as BMW's own cluster lays them out: the
+ * maneuver at the top, the trip (what is left and when we get there) at the
+ * top right. The speed is a third card, drawn by the speed pod.
+ *
+ *   kCardTurn  arrow + distance + the road to turn onto
+ *   kCardTrip  remaining distance, then the arrival clock
+ */
+enum GuidanceCardKind {
+    kCardTurn = 0,
+    kCardTrip = 1,
+};
+
 struct GuidanceData {
     int turn = kTurnNone;         /* 0: no maneuver reported for this reading */
-    int distance_m = -1;          /* -1: unknown, drawn as dashes */
+    int distance_m = -1;          /* to the NEXT TURN; -1: unknown */
+    int remain_m = -1;            /* whole route left; -1: unknown */
     int arrival_hh = -1, arrival_mm = -1;  /* clock of arrival, -1: unknown */
     int eta_min = -1;             /* minutes left, -1: unknown */
+    std::string road;             /* the street to turn onto, "" when unknown */
+    /* Set by the feed from GuidanceEventList itself: an empty / INVALID view
+     * means the route was cancelled or finished. waypoints keep arriving for
+     * a while afterwards (travelTime, estimatedArrivalTime) and used to leave
+     * a stale arrival clock and a stale arrow on the glass. 0 hides both
+     * cards, glass included -- map_feed's card_active drives the layer. */
+    int nav_active = 0;
     /* ProjectedModeGuiding publishes waypoints (arrival clock, travel time,
-     * remaining distance) once a second, but the maneuver itself only travels
-     * in method arguments we never intercept. A reading with no arrow is
-     * still a valid card: show the clock and distance and leave the arrow
-     * slot empty. Guessing "straight on" here would be a false instruction. */
-    bool active() const {
-        return turn > kTurnNone || arrival_hh >= 0 || distance_m >= 0 || eta_min >= 0;
+     * remaining distance) about every ten seconds, but the maneuver itself
+     * only travels in method arguments we never intercept.
+     *
+     * Each card therefore has its own test. The turn card needs a real
+     * maneuver distance: when none has been announced the route's total is
+     * NOT a stand-in, because "11.4 km to the next turn" is a false
+     * instruction and a blank pane is the honest answer. The trip card only
+     * needs what it prints. */
+    bool active(int kind = -1) const {
+        if (!nav_active)
+            return false;         /* no route: nothing to put on either card */
+        if (kind == kCardTurn)
+            return distance_m >= 0 || turn > kTurnNone;
+        if (kind == kCardTrip)
+            return remain_m >= 0 || arrival_hh >= 0 || eta_min >= 0;
+        return turn > kTurnNone || arrival_hh >= 0 || distance_m >= 0 || eta_min >= 0 ||
+               remain_m >= 0;
     }
 };
 
@@ -221,13 +253,6 @@ private:
 /* Same glass as SpeedOverlaySpec, with a turn arrow, the distance and the
  * arrival clock in place of the seven-segment speed. w must be a multiple
  * of four and h even, exactly as a video layer's frame requires. */
-/* One PMG reading now feeds two small, single-row glass cards: the turn
- * card at the top of the map and the arrival card at the bottom. Both are
- * drawn by guidance_overlay_content(); `kind` picks which row is drawn. */
-enum GuidanceCardKind {
-    kCardTurn = 0,     /* arrow + distance to the next maneuver */
-    kCardArrival = 1,  /* arrival clock + 到达 + minutes left */
-};
 
 struct GuidanceOverlaySpec {
     uint32_t w = 0, h = 0;
@@ -240,6 +265,11 @@ struct GuidanceOverlaySpec {
 };
 
 bool guidance_spec_valid(const GuidanceOverlaySpec &spec);
+
+/* Advance of a label run at a given cap height. The card sizes its columns
+ * from this, so the host test can lay the card out the way the code does
+ * instead of guessing at the face's metrics. */
+uint32_t guidance_text_width(const char *text, uint32_t cap);
 
 /* The card's foreground as a coverage/alpha mask, exposed for the host test:
  * arrow, digits and the clock all have to be solid and must not overlap. */
