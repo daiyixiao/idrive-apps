@@ -4,12 +4,13 @@
  * tool advertised to it (through ICSafeAreaProvider) or fell back to a stock
  * preset.
  *
- * iOS 17 and later honor the custom cluster size we advertise (1088x480 by
- * default, 1920x720 for --panel mid, the size of --res). Earlier iOS ignore
- * it and render at the stock cluster resolution (1920x900 for IC_HIGH,
- * 1920x720 for IC_MID), placing the UI for that preset's safe area rather
- * than the one we declare. On the regular second screen that leaves parts of
- * the picture hidden behind the cluster mask ("看不全").
+ * iOS 17 and later honor the custom cluster size we advertise (tex_size,
+ * 1632x720 by default: the ID7 fullscreen quad at 1:1, or the size of
+ * --res). Earlier iOS ignore it and render at the stock cluster resolution
+ * (1920x900 for IC_HIGH, 1920x720 for IC_MID), placing the UI for that
+ * preset's safe area rather than the one we declare. On the regular second
+ * screen that leaves parts of the picture hidden behind the cluster mask
+ * ("看不全").
  *
  * The mismatch is detected at run time from the stream's SPS picture size:
  * the phone's actual render size differs from what we advertised. The
@@ -87,7 +88,7 @@ public:
         return declared_h_;
     }
 
-    /* "honored 1088x480" or "old-iOS fallback 1920x900 != 1088x480", for the
+    /* "honored 1632x720" or "old-iOS fallback 1920x900 != 1632x720", for the
      * status line and the log. */
     std::string describe() const
     {
@@ -108,7 +109,7 @@ public:
 
 private:
     mutable std::mutex mu_;
-    uint32_t declared_w_ = 1088, declared_h_ = 480;
+    uint32_t declared_w_ = 1632, declared_h_ = 720;
     uint32_t sps_w_ = 0, sps_h_ = 0;
     bool known_ = false;
 };

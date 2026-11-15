@@ -80,8 +80,8 @@ struct VideoConfig {
     uint16_t udp_port = 0;          /* local UDP sink port (udp:// mode); 0 disables */
     std::string avb_stream;         /* media-bus stream to join (avb mode); empty disables */
     std::string drm_device;         /* MSDK VAAPI device, e.g. /dev/dri/renderD128 */
-    uint32_t tex_width = 1088;      /* decode target: the map area's size, which the patch */
-    uint32_t tex_height = 480;      /* advertises to the phone */
+    uint32_t tex_width = 1632;      /* decode target: the source frame, which the patch */
+    uint32_t tex_height = 720;      /* advertises to the phone (conf tex_size overrides) */
     SourceCrop src_crop;            /* the part of a picture of its size that is the map */
     /* Low bits of each Y, U and V level rounded away in the decoder's
      * packing (round_levels, yuv_atlas.h): at 2 a byte is at most 2 levels

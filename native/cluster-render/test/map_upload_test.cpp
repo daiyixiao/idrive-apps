@@ -78,7 +78,13 @@ static void test_geometry()
 
     ok("1088x480 is a valid texture", texture_size_error(1088, 480) == nullptr);
     ok("720x320 is a valid texture", texture_size_error(720, 320) == nullptr);
-    ok("larger than the map area is refused", texture_size_error(1090, 480) != nullptr);
+    ok("1632x720, the 1:1 fullscreen source, is a valid texture", texture_size_error(1632, 720) == nullptr);
+    ok("a same-aspect 1632x720 source leaves the stock map quad unchanged",
+       quad_is(map_quad(1920, 720, 1632, 720), 416, 120, 1088, 480));
+    ok("an oversized source in the 1088x480 map slot is clamped, not underflowed",
+       quad_is(map_quad(1088, 480, 1632, 720), 0, 0, 1088, 480));
+    ok("the 1920x720 ceiling is still refused",
+       texture_size_error(1924, 720) != nullptr && texture_size_error(1920, 722) != nullptr);
     ok("odd size is refused", texture_size_error(1087, 480) != nullptr);
     ok("width not a multiple of 4 is refused", texture_size_error(750, 330) != nullptr);
     ok("smaller than 64x32 is refused", texture_size_error(60, 30) != nullptr);

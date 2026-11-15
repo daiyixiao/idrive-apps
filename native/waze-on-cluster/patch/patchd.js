@@ -266,6 +266,27 @@ function readConf(file) {
     return conf;
 }
 
+/* The decode target the render is configured for is also the size the
+ * patch advertises to the phone (Edit 4). One key for both stops the
+ * advertised frame and the decoder drifting apart. A layout without the
+ * conf beside us (host tests, the patcher run on its own) falls back to
+ * the patcher's own 1088x480 default rather than guessing. Read in the
+ * render's order: the shipped conf, then local_conf whose keys replace
+ * the shipped ones (a tex_size set locally must not leave the phone and
+ * the decoder at two different sizes). */
+var TEX_CONF = process.env.WOC_TEX_CONF || path.join(HERE, 'waze-on-cluster.conf');
+function advertisedRes() {
+    var v = (readConf(LOCAL_CONF).tex_size || readConf(TEX_CONF).tex_size || '').trim();
+    var m = /^([0-9]+)x([0-9]+)$/.exec(v);
+    if (!m) { log('advertised size: no tex_size in ' + LOCAL_CONF + ' or ' + TEX_CONF + '; the patcher default applies'); return null; }
+    var w = Number(m[1]), h = Number(m[2]);
+    if (w < 16 || w > 1920 || h < 16 || h > 1080 || w % 2 || h % 2) {
+        log('advertised size: tex_size ' + v + ' is not an even H.264 size; the patcher default applies');
+        return null;
+    }
+    return v;
+}
+
 /* Rewrites a key = value file: each key of set replaced or added, each key
  * of drop removed, the other lines kept as they are. Atomic (saveFile). */
 function rewriteConf(file, set, drop) {
@@ -1531,6 +1552,16 @@ function apply(panel, mode, noRestart, unproven, done) {
     } else {
         log('apply IC_' + panel.toUpperCase() + ' + capture to ' + FIFO);
         args.splice(3, 0, '--capture', FIFO);
+    }
+    /* --res belongs to --panel high only. patchd is the path the app, the
+     * install hook and CarPlay's Patch button all use, so every apply
+     * advertises tex_size; woc-patch.sh takes --res explicitly. */
+    if (panel === 'high') {
+        var advertised = advertisedRes();
+        if (advertised) {
+            args.push('--res', advertised);
+            log('apply IC_HIGH advertises ' + advertised + ' (tex_size)');
+        }
     }
     runPatch(CP, args, 'apply', noRestart, done);
 }

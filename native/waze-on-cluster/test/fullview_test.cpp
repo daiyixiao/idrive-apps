@@ -178,15 +178,27 @@ int main()
          * selected later would draw two different pictures. */
         rect_is(p.rect, 144, 0, 1632, 720,
                 std::string(car) + " uses the ID7-wide 1632x720 quad");
+        /* The sharper 1632x720 source is the same 2.2667 aspect: the quad
+         * and all three cards are PANEL pixels and must not move. */
+        const auto p_1to1 = whole.plan(1920, 720, 1632, 720);
+        rect_is(p_1to1.rect, 144, 0, 1632, 720,
+                std::string(car) + " keeps the quad at the 1:1 source");
+        rect_is(p_1to1.speed_pod.rect, 370, 326, 240, 96,
+                std::string(car) + " keeps the speed pod at the 1:1 source");
+        rect_is(p_1to1.guidance_pod.rect, 1304, 326, 332, 96,
+                std::string(car) + " keeps the turn pod at the 1:1 source");
+        rect_is(p_1to1.trip_pod.rect, 720, 514, 480, 72,
+                std::string(car) + " keeps the trip bar at the 1:1 source");
         check(whole.profile().shape.top_rx == 374 && whole.profile().shape.top_ry == 354 &&
                   whole.profile().shape.bottom_rx == 408 && whole.profile().shape.bottom_ry == 168 &&
                   whole.profile().shape.arch == 400,
               std::string(car) + " carries the ID7 inner-arc parameters");
         check(whole.profile().shape_mask.empty(),
               std::string(car) + " sends no bitmap silhouette in arc mode");
-        /* The two guidance pods. The fullscreen quad is 1632x720 at (144,0),
-         * exactly 1.5x the 1088x480 frame, so a pod's inner rect must be the
-         * phone's own card scaled 1.5x and placed at quad + src*1.5. The
+        /* The two guidance pods. Their measured src rects come from a
+         * 1088x480 frame; at the 1632x720 source they would need x1.5.
+         * The fullscreen quad is 1632x720 at (144,0), so a pod's inner
+         * rect was the phone's own card scaled 1.5x at quad + src*1.5. The
          * pods ship off: like the upstream reference, the whole frame is the
          * display, and AMAP moves its cards between layouts, so a fixed
          * repaint rect paints stale pixels over the real card. Each profile

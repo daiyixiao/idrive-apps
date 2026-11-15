@@ -84,9 +84,11 @@ struct ClusterShape {
 const unsigned kMaxRoadBands = 3;
 
 /* A band at most this many source rows tall. The renderer copies four
- * atlases per video layer: with the two maps (1088x480 -> 783360 B each) and
- * three bands of 160 rows (1088x160 -> 261120 B each) that is 9.4 MB of the
- * 16 MB the CPU copies are budgeted, so five video layers always fit. A
+ * atlases per video layer: at the 1632x720 source two maps are 1762560 B
+ * each and three 160-row bands 391680 B each, so four atlases per layer
+ * come to about 18.8 MB -- above the 16 MB the CPU copies were budgeted
+ * for at 1088x480 (783360 B + 261120 B -> 9.4 MB). Watch this on the car:
+ * the band rows, not the map geometry, are what would have to shrink. A
  * taller band would make the arithmetic a run-time refusal instead. */
 const unsigned kMaxBandRows = 160;
 
@@ -168,7 +170,8 @@ struct GuidancePod {
  * route-guidance stream -- the stream Audi's RGI reads -- so those pixels are
  * the only guidance this platform can show.
  *
- * `src` is the rect in the DECODED FRAME (1088x480 by default) where the
+ * `src` is the rect in the DECODED FRAME (1632x720 by default; the shipped
+ * rects were measured at 1088x480 and both pods ship off) where the
  * phone put the card; `rect` is where the glass goes in PANEL pixels and is
  * also the overlay layer's frame. The two are independent, so moving a card
  * is a profile push, not a patch to the head unit's CarPlay binary. */

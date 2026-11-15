@@ -1761,8 +1761,9 @@ void info_alpha_shape(uint32_t w, uint32_t h, uint32_t feather, uint8_t opacity,
 
 bool info_spec_valid(const InfoOverlaySpec &spec)
 {
-    /* 1792 wide: the phone's full-width ETA bar is 1088 source px, shown at
-     * the fullscreen quad's 1.5x (1632 px), plus a possible glass rim. */
+    /* 1792 wide: a full-width ETA bar at the 1632x720 source is 1632 px in
+     * the 1:1 fullscreen quad, plus a possible glass rim. At the old
+     * 1088x480 source it was 1088 px shown at the quad's 1.5x (1632 px). */
     return spec.w >= 64 && spec.h >= 32 && !(spec.w & 3u) && !(spec.h & 1u) && spec.w <= 1792 &&
            spec.h <= 512 && spec.blur <= 64 && spec.feather <= std::min(spec.w, spec.h) / 2 &&
            spec.alpha > 0 && spec.smoke <= 100 && !(spec.inset & 1u) &&
