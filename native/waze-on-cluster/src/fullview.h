@@ -141,6 +141,7 @@ struct SpeedPod {
     uint32_t feather = 14;      /* rounded corner radius and edge ramp */
     uint32_t alpha = 214;       /* the glass's opacity, 1..255 */
     uint32_t digits = 3;        /* seven-segment digits, right aligned */
+    uint32_t font_pct = 60;    /* speed digit height as a % of the pod height */
     uint32_t fps = 5;           /* refresh cap */
     bool unit = true;           /* small km/h beside the digits */
     bool liquid = false;        /* liquid glass: capsule, lens rim, specular */

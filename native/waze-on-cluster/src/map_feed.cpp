@@ -764,6 +764,7 @@ void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uin
     spec.feather = pod.feather;
     spec.alpha = (uint8_t)pod.alpha;
     spec.digits = pod.digits;
+    spec.font_pct = pod.font_pct;
     spec.unit = pod.unit;
     spec.liquid = pod.liquid;
     spec.kmh = -1;
@@ -1410,6 +1411,7 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
         spec.feather = pod_.pod.feather;
         spec.alpha = (uint8_t)pod_.pod.alpha;
         spec.digits = pod_.pod.digits;
+        spec.font_pct = pod_.pod.font_pct;
         spec.unit = pod_.pod.unit;
         spec.liquid = pod_.pod.liquid;
         spec.kmh = SpeedStore::instance().get(now_ms);

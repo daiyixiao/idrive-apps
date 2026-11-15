@@ -521,7 +521,7 @@ void draw_digits(std::vector<uint8_t> *mask, const SpeedOverlaySpec &spec)
 {
     const uint32_t w = spec.w, h = spec.h;
     mask->assign((size_t)w * h, 0);
-    const uint32_t dh = (uint32_t)(h * 0.60);
+    const uint32_t dh = (uint32_t)(h * spec.font_pct / 100);
     const uint32_t dw = (uint32_t)(dh * 0.56);
     const uint32_t t = std::max<uint32_t>(4, dh / 9);
     if (dh < 8 * t || dw < 3 * t)

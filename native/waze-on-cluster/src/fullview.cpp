@@ -208,6 +208,7 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("speed_pod_feather", "14");
     cfg.define("speed_pod_alpha", "214");
     cfg.define("speed_pod_digits", "3");
+    cfg.define("speed_pod_font_pct", "60");
     cfg.define("speed_pod_fps", "5");
     cfg.define("speed_pod_unit", "1");
     cfg.define("speed_pod_liquid", "0");
@@ -425,6 +426,13 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             else
                 p.speed_pod.unit = (v == 1);
         }
+        long font_pct = 0;
+        if (!whole(cfg.str("speed_pod_font_pct"), 40, 90, &font_pct)) {
+            *err = "speed_pod_font_pct is out of range";
+            return false;
+        }
+        p.speed_pod.font_pct = (uint32_t)font_pct;
+
         long liquid = 0;
         if (!whole(cfg.str("speed_pod_liquid"), 0, 1, &liquid)) {
             *err = "speed_pod_liquid is out of range";
