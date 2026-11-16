@@ -58,6 +58,8 @@ struct VideoParams {
         which hid the phone's cards. */
     uint32_t fit = 0;                       /* 0: stretch the frame to the quad;
         1: centre crop (cover), keeping the frame's own aspect */
+    uint32_t shape_fade_black = 0;          /* the bottom falloff darkens the
+        picture instead of fading its alpha (shape_mask.h u_fade.w) */
 };
 
 class VideoLayer : public Layer {

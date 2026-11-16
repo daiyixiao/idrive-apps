@@ -71,6 +71,12 @@ struct SpeedOverlaySpec {
     uint32_t font_pct = 60;         /* digit height as a % of the card height */
     bool unit = true;               /* the small km/h beside the digits */
     bool liquid = false;            /* liquid glass: capsule, lens rim, specular */
+    /* 1: the content sits on a glass plate whose alpha is the squircle, so the
+     * map under it is blurred and dimmed. 0: the plate is dropped -- the
+     * picture is transparent everywhere but the content and a dark halo around
+     * it, so a map label underneath still reads. Needs an alpha buffer per
+     * content change: the mask is the reading, not the shape. */
+    bool plate = true;
     int kmh = -1;                   /* -1: unknown, drawn as two dashes */
 };
 
@@ -261,6 +267,11 @@ struct GuidanceOverlaySpec {
     uint32_t feather = 14;
     uint8_t alpha = 214;
     bool liquid = true;
+    /* false: no glass, the reading is set straight on the map with a halo.
+     * The arrival card parks on the map's own street-name band, and a plate
+     * there blurs the name away; plate-less it stays readable around the
+     * glyphs. Costs one r8 upload per reading change instead of one ever. */
+    bool plate = true;
     int kind = kCardTurn;
     GuidanceData data;
 };

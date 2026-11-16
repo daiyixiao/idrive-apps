@@ -164,14 +164,16 @@ int main()
         check(p.guidance_pod.enabled && p.trip_pod.enabled &&
                   p.guidance_pod.rect.x == 1304 && p.guidance_pod.rect.y == 326 &&
                   p.guidance_pod.rect.w == 332 && p.guidance_pod.rect.h == 96 &&
-                  p.trip_pod.rect.x == 720 && p.trip_pod.rect.y == 514 &&
+                  p.trip_pod.rect.x == 720 && p.trip_pod.rect.y == 628 &&
                   p.trip_pod.rect.w == 480 && p.trip_pod.rect.h == 72 &&
                   p.speed_pod.blur == 20 && p.guidance_pod.blur == 20 &&
                   p.trip_pod.blur == 20 &&
                   p.guidance_pod.alpha == 214 && p.trip_pod.alpha == 214 &&
-                  p.guidance_pod.fps == 5 && p.trip_pod.fps == 5 &&
-                  p.guidance_pod.liquid && p.trip_pod.liquid,
-              std::string(car) + " carries G08's whole three-card layout, not just the speed");
+                  p.guidance_pod.fps == 2 && p.trip_pod.fps == 2 &&
+                  p.guidance_pod.liquid && p.trip_pod.liquid &&
+                  p.guidance_pod.plate && !p.trip_pod.plate,
+              std::string(car) + " carries G08's whole three-card layout, not just the speed; "
+              "the trip card alone is plate-less so it cannot erase the map's street name");
         /* One geometry for the whole platform: the inner arc is not a G08
          * special case. Every iDrive 7 profile must carry the same quad and
          * the same arc parameters, or a store install (ID7.conf) and a car
@@ -187,8 +189,8 @@ int main()
                 std::string(car) + " keeps the speed pod at the 1:1 source");
         rect_is(p_1to1.guidance_pod.rect, 1304, 326, 332, 96,
                 std::string(car) + " keeps the turn pod at the 1:1 source");
-        rect_is(p_1to1.trip_pod.rect, 720, 514, 480, 72,
-                std::string(car) + " keeps the trip bar at the 1:1 source");
+        rect_is(p_1to1.trip_pod.rect, 720, 628, 480, 72,
+                std::string(car) + " keeps the trip bar on the map's bottom edge at the 1:1 source");
         check(whole.profile().shape.top_rx == 374 && whole.profile().shape.top_ry == 354 &&
                   whole.profile().shape.bottom_rx == 408 && whole.profile().shape.bottom_ry == 168 &&
                   whole.profile().shape.arch == 400,
@@ -517,10 +519,10 @@ int main()
               g08.profile().shape.top_ry == 354 && g08.profile().shape.bottom_rx == 408 &&
               g08.profile().shape.bottom_ry == 168 && g08.profile().shape.arch == 400,
           "G08 carries the inner-arc parameters: cy / ry_top / ry_bottom / feather");
-    check(g08.profile().shape.fade_top == 0 && g08.profile().shape.fade_bottom == 0 &&
-              g08.profile().shape.feather_top == 0,
-          "G08 keeps the shipped falloff bands and feather (the contour is untouchable); "
-          "the fade keys exist for profiles that want them");
+    check(g08.profile().shape.fade_top == 0 && g08.profile().shape.fade_bottom == 1 &&
+              g08.profile().shape.fade_black == 0 && g08.profile().shape.feather_top == 0,
+          "G08 keeps the map's own colours and contour to the panel's bottom edge: no bottom "
+          "fade (1 px, the last row) and no darkening band; the radii and top feather are untouched");
     check(g08.set_mode("panel-safe", &err), "G08 panel-safe parses");
     const FullViewPlan g08_safe = g08.plan(1920, 720, 1088, 480);
     rect_is(g08_safe.rect, 144, 0, 1632, 720, "G08 panel-safe is the whole panel quad");
@@ -559,19 +561,23 @@ int main()
           "G08 asks for the maneuver card, the trip card and the speed card");
     check(g08.profile().guidance_pod.rect.x == 1304 && g08.profile().guidance_pod.rect.y == 326 &&
               g08.profile().guidance_pod.rect.w == 332 && g08.profile().guidance_pod.rect.h == 96 &&
-              g08.profile().trip_pod.rect.x == 720 && g08.profile().trip_pod.rect.y == 514 &&
+              g08.profile().trip_pod.rect.x == 720 && g08.profile().trip_pod.rect.y == 628 &&
               g08.profile().trip_pod.rect.w == 480 && g08.profile().trip_pod.rect.h == 72,
-          "speed and turn share one row at the stock readout x centres; trip a 480x72 bottom strip");
+          "speed and turn share one row at the stock readout x centres; trip a 480x72 strip on the map's bottom edge");
 
     /* Every card is measured against the map's OWN alpha, not against a
      * hand-rounded rectangle. This is the check the 380,40 placement failed:
      * at x = 380 the contour is already at y = 243, so the card sat on the
      * black bezel and its dark glass read as a card that was never drawn.
      *
-     * cluster_arc() in shape_mask.h, with this profile's radii and the
-     * shipped bottom falloff 0.667H..0.889H, is reproduced here verbatim;
-     * a card is "on the map" when its darkest sampled point still has a
-     * quarter of the map under it. */
+     * cluster_arc() in shape_mask.h, with this profile's radii AND its
+     * fade_bottom (u_fade.y), is reproduced here verbatim: botStart is
+     * H - u_fade.y when set, else the shipped 0.667H; botEnd is H when set,
+     * else 0.889H. G08 sets neither a bottom fade nor a darkening band now:
+     * fade_bottom = 1 shortens the ramp to the last row, so the map keeps its
+     * contour AND its own light all the way down and the trip strip sits on
+     * plain map. A card is "on the map" when its darkest sampled point still
+     * has a quarter of the map under it. */
     auto smoothstep = [](double e0, double e1, double x) {
         double t = (x - e0) / (e1 - e0);
         t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
@@ -589,8 +595,23 @@ int main()
         double a = 1.0 - smoothstep(-feather, 0.0, d);
         const double H = 720.0;
         a *= smoothstep(0.044 * H, 0.194 * H, py);
-        a *= 1.0 - smoothstep(0.667 * H, 0.889 * H, py);
+        const double fb = (double)g08.profile().shape.fade_bottom;
+        const double botStart = fb > 0.5 ? H - fb : 0.667 * H;
+        const double botEnd = fb > 0.5 ? H : 0.889 * H;
+        /* shape_fade_black keeps the contour opaque through the band and takes
+         * the light out of the picture instead (u_fade.w), so alpha no longer
+         * follows the ramp there. */
+        if (!g08.profile().shape.fade_black)
+            a *= 1.0 - smoothstep(botStart, botEnd, py);
         return a < 0.0 ? 0.0 : (a > 1.0 ? 1.0 : a);
+    };
+    /* cluster_bottom_darken(): how black the picture is at this row. */
+    auto map_darken = [&](double py) {
+        const double H = 720.0;
+        const double fb = (double)g08.profile().shape.fade_bottom;
+        if (!g08.profile().shape.fade_black || fb < 0.5)
+            return 0.0;
+        return smoothstep(H - fb, H, py);
     };
     auto darkest = [&](const MapRect &r) {
         double m = 1.0;
@@ -602,8 +623,11 @@ int main()
         return m;
     };
     /* The bottom strip is measured against the map's own bottom edge: walk
-     * down a column and find the last row the map still lights. Because the
-     * strip is centred, both ends see the same falloff -- unlike the old
+     * down a column and find the last row the map still lights. With
+     * shape_fade_black the contour is opaque to y=720, so the floor is the
+     * panel's last row and the strip has map under all of its 72 px; the
+     * black it sits on is that map darkening, not a layer over it. Because
+     * the strip is centred, both ends see the same contour -- unlike the old
      * right-hand card, whose outer corner sat on the ellipse as well. */
     auto map_floor = [&](uint32_t x) {
         uint32_t y = 720;
@@ -619,16 +643,31 @@ int main()
     check(darkest(g08.profile().guidance_pod.rect) > 0.75 &&
               mean_alpha(g08.profile().guidance_pod.rect) > 0.95,
           "the right-hand turn card stays on the lit map, not on the bezel");
+    /* Speed stays on fully lit map. The trip strip's body is on map too; its
+     * two bottom corners reach into the arc's 168 px feather, and nothing
+     * paints over that: the strip is transparent outside its own glyphs, so
+     * whatever the contour does there still shows. */
     check(mean_alpha(g08.profile().speed_pod.rect) > 0.90 &&
-              mean_alpha(g08.profile().trip_pod.rect) > 0.5,
-          "the speed and trip cards are over the lit map, not over the bezel");
+              mean_alpha(g08.profile().trip_pod.rect) > 0.60 &&
+              map_alpha(960.0, 628.0 + 36.0) > 0.70,
+          "the speed card is on fully lit map and the strip's body on the map, "
+          "its bottom corners inside the arc's feather");
     {
         const MapRect &sp = g08.profile().speed_pod.rect;
         const MapRect &tp = g08.profile().trip_pod.rect;
         const int t_floor = (int)map_floor(tp.x + tp.w);
         const int t_bottom = (int)(tp.y + tp.h);
-        check(t_bottom == 586 && t_floor - t_bottom >= 28,
-              "the strip rests on the map's last visible bottom line, clear of the faint tail");
+        const double t_mid = map_darken(tp.y + tp.h / 2.0);
+        const double t_end = map_darken((double)t_bottom);
+        /* The strip ends at y=700 on map that is opaque to within one row of
+         * the panel's bottom edge, and nothing dims it any more: the readings
+         * sit on the map's own pixels, which is why the card is drawn without a
+         * plate -- a blurred pane there would erase the street name the map
+         * draws at that row. */
+        check(t_bottom == 700 && t_floor >= 719,
+              "the strip sits on map that is still opaque to the panel's bottom row");
+        check(t_mid == 0.0 && t_end == 0.0,
+              "no darkening band: the map keeps its own light under the strip");
         check(tp.x + tp.w / 2 == 960 && tp.h == 72,
               "the trip strip is horizontally centred on the map and only one line tall");
         check(std::fabs(map_alpha(tp.x, t_bottom) - map_alpha(tp.x + tp.w, t_bottom)) < 0.02,
@@ -666,7 +705,7 @@ int main()
               g08_safe.guidance_pod.kind == 0 && g08_safe.trip_pod.kind == 1,
           "the plan keeps the two cards' kinds apart");
     check(g08_safe.guidance_pod.liquid && g08_safe.guidance_pod.alpha == 214 &&
-              g08_safe.guidance_pod.fps == 5 && g08_safe.trip_pod.liquid,
+              g08_safe.guidance_pod.fps == 2 && g08_safe.trip_pod.liquid,
           "the G08 plan carries both cards' glass settings to their own layers");;
     const std::string win_path = source_root() + "build/host/fullview-speed-window.conf";
     FullViewEngine win;

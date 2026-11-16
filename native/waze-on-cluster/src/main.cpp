@@ -675,7 +675,7 @@ void define_keys(Config *cfg)
     cfg->define("tex_size", "1632x720");
     cfg->define("src_crop", "");
     cfg->define("map_rect", "");
-    cfg->define("dirty_threshold", "8");
+    cfg->define("dirty_threshold", "12");
     cfg->define("dirty_settle_ms", "1000");
     cfg->define("stall_ms", "6000");
     cfg->define("idle_ms", "60000");

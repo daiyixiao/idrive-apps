@@ -376,6 +376,10 @@ private:
         uint32_t mask_asset = 0;
         cr::LayerOptions lo;
         std::vector<uint8_t> atlas, alpha;
+        /* What the r8 mask asset currently holds. A glass never changes shape,
+         * so this only differs from `alpha` when the card is plate-less: there
+         * the mask is the reading itself and follows every content change. */
+        std::vector<uint8_t> alpha_up;
         size_t want = 0;
         int64_t last_ms = 0;
         bool has_frame = false;

@@ -196,6 +196,7 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("shape_arch", "0");
     cfg.define("shape_fade_top", "0");
     cfg.define("shape_fade_bottom", "0");
+    cfg.define("shape_fade_black", "0");
     cfg.define("shape_feather_top", "0");
     cfg.define("shape_mask", "");
     cfg.define("shape_mask_size", "");
@@ -217,15 +218,21 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("guidance_pod_blur", "12");
     cfg.define("guidance_pod_feather", "14");
     cfg.define("guidance_pod_alpha", "214");
-    cfg.define("guidance_pod_fps", "5");
+    /* The turn and arrival cards are event driven: their content changes
+     * seconds apart, so repeating them every 200 ms only spends the shared
+     * upload budget the map needs. The speed digits, which do change per
+     * frame, stay at 5. */
+    cfg.define("guidance_pod_fps", "2");
     cfg.define("guidance_pod_liquid", "1");
+    cfg.define("guidance_pod_plate", "1");
     cfg.define("trip_pod", "0");
     cfg.define("trip_pod_rect", "");
     cfg.define("trip_pod_blur", "12");
     cfg.define("trip_pod_feather", "14");
     cfg.define("trip_pod_alpha", "214");
-    cfg.define("trip_pod_fps", "5");
+    cfg.define("trip_pod_fps", "2");
     cfg.define("trip_pod_liquid", "1");
+    cfg.define("trip_pod_plate", "1");
     for (unsigned i = 0; i < kMaxInfoPods; i++) {
         cfg.define(pod_key(i).c_str(), "0");
         cfg.define(pod_key(i, "_rect").c_str(), "");
@@ -328,6 +335,14 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         return false;
     }
     p.shape.fade_bottom = (uint32_t)v;
+    /* With the map kept opaque to the panel's bottom edge, the band cannot
+     * stay transparent: it would reveal the stock scene under a card that
+     * sits on it. flag: darken the picture there instead of fading it. */
+    if (!whole(cfg.str("shape_fade_black"), 0, 1, &v)) {
+        *err = "shape_fade_black must be 0 or 1";
+        return false;
+    }
+    p.shape.fade_black = (uint32_t)v;
     if (!whole(cfg.str("shape_feather_top"), 0, 1000, &v)) {
         *err = "shape_feather_top must be a whole number from 0 to 1000";
         return false;
@@ -491,6 +506,12 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             return false;
         }
         card.liquid = (liquid == 1);
+        long plate = 1;
+        if (!whole(cfg.str((key + "_plate").c_str()), 0, 1, &plate)) {
+            *err = key + "_plate is out of range";
+            return false;
+        }
+        card.plate = (plate == 1);
     }
     /* The phone's maneuver card and arrival time: two glass pods, each with
      * its own rect on the panel and its own source rect in the decoded frame.

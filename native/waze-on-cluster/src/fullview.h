@@ -66,6 +66,13 @@ struct ClusterShape {
      * its maneuver cards at the very top of the frame -- keeps them visible
      * while the bezel edge stays soft. */
     uint32_t fade_top = 0, fade_bottom = 0;
+    /* shape_fade_black: the bottom band darkens the picture instead of
+     * fading its alpha out (shape_mask.h u_fade.w). The map then reaches the
+     * panel's bottom edge with its contour intact and goes to black on its
+     * own outline, which is what a card sitting down there needs: no overlay
+     * can match a 168 px feather exactly, and a narrower one leaves a dark
+     * band past the visible edge. */
+    uint32_t fade_black = 0;
     /* The upper half's own ellipse feather (shape_mask.h u_fade.z). The
      * shipped 168 px feather dissolves the arc's top edge over ~140 px and
      * hid the phone's cards; a small value keeps the edge and shows them.
@@ -159,6 +166,11 @@ struct GuidancePod {
     uint32_t alpha = 214;
     uint32_t fps = 5;
     bool liquid = true;
+    /* 1: a glass plate behind the reading; 0: the reading alone, with a dark
+     * halo, straight on the map. A plate that sits over the map's own street
+     * name hides it -- the blur removes every letter under the pane -- so a
+     * card parked on the map's label band is drawn plate-less instead. */
+    bool plate = true;
     int kind = 0;               /* 0: top turn card, 1: bottom arrival card */
 };
 

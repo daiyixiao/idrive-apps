@@ -495,6 +495,7 @@ void MapFeed::make_layer()
                 vo.shape_arch = fv.shape.arch;
                 vo.shape_fade_top = fv.shape.fade_top;
                 vo.shape_fade_bottom = fv.shape.fade_bottom;
+                vo.shape_fade_black = fv.shape.fade_black != 0;
                 vo.shape_feather_top = fv.shape.feather_top;
             }
         }
@@ -866,6 +867,7 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
         spec.feather = pod.feather;
         spec.alpha = (uint8_t)pod.alpha;
         spec.liquid = pod.liquid;
+        spec.plate = pod.plate;
         spec.kind = pod.kind;
         if (!guidance_spec_valid(spec)) {
             log_warn("render: %s card %ux%u is not a usable video frame; left out", name, spec.w, spec.h);
@@ -912,8 +914,10 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
             ao.h = pod.rect.h;
             ao.bilinear = true;
             ps.mask_asset = client_.asset(ao);
-            if (ps.mask_asset && client_.pixels(ps.mask_asset, {}, ps.alpha.data(), ps.alpha.size()))
+            if (ps.mask_asset && client_.pixels(ps.mask_asset, {}, ps.alpha.data(), ps.alpha.size())) {
+                ps.alpha_up = ps.alpha;
                 client_.bind(ps.layer, "u_mask", ps.mask_asset);
+            }
             else {
                 if (ps.mask_asset)
                     client_.drop(ps.mask_asset);
@@ -1460,6 +1464,7 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
             spec.feather = gs.pod.feather;
             spec.alpha = (uint8_t)gs.pod.alpha;
             spec.liquid = gs.pod.liquid;
+            spec.plate = gs.pod.plate;
             spec.kind = gs.pod.kind;
             spec.data = GuidanceStore::instance().get(now_ms);
             gs.card_active = spec.data.active(gs.pod.kind);
@@ -1467,7 +1472,18 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
             if (!gs.card_active) {
                 show_guidance_slot(c, false);
             } else if (guidance_overlay_draw(atlas->data(), cfg_.video.w, cfg_.video.h, gs.window,
-                                             spec, &gs.atlas, nullptr)) {
+                                             spec, &gs.atlas,
+                                             spec.plate ? nullptr : &gs.alpha)) {
+                /* Plate-less cards carry their reading in the mask, so the
+                 * mask has to follow the content. One r8 upload per reading
+                 * change (about every ten seconds), not per frame. */
+                if (!spec.plate && gs.mask_asset && gs.alpha != gs.alpha_up) {
+                    if (client_.pixels(gs.mask_asset, {}, gs.alpha.data(), gs.alpha.size()))
+                        gs.alpha_up = gs.alpha;
+                    else if (!gs.refused)
+                        log_warn("render: the %s card's mask was refused; its halo stays at the last reading",
+                                 c ? "trip" : "turn");
+                }
                 if (gs.atlas.size() != gs.want) {
                     if (!gs.refused) {
                         gs.refused = true;

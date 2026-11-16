@@ -86,6 +86,12 @@ struct VideoOptions {
         visible. */
     unsigned shape_feather_top = 0;          /* the inner arc's upper half's
         own ellipse feather, quad px (u_fade.z; 0: the shipped feather). */
+    bool shape_fade_black = false;           /* the inner arc's bottom band
+        darkens the picture towards black instead of fading its alpha out
+        (u_fade.w). The map keeps its contour at the bottom of the panel, so
+        whatever the shade used to cover -- the stock scene under the last
+        rows -- is the picture itself, and the black follows the silhouette
+        instead of cutting across it. */
     unsigned fit = 0;                       /* how the frame covers the quad:
         0 stretch (default); 1 centre crop (cover) -- keep the frame's own
         aspect, scale to fill, cut the overflow equally at both ends */

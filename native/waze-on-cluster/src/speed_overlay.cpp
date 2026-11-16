@@ -887,12 +887,17 @@ static bool speed_overlay_draw_masked(const uint8_t *src, uint32_t src_w, uint32
         return false;
     const uint32_t w = spec.w, h = spec.h;
     const uint32_t cw = w / 2, ch = h / 2;
+    /* Plate-less: the frame carries nothing but the content and its halo, so
+     * the content mask IS the layer's alpha and has to be handed back. */
+    const bool plain = !spec.plate;
+    if (plain && !alpha)
+        return false;
     const bool have_frame = src && src_w && src_h && !(src_w & 1u) && !(src_h & 1u) && win.w >= 2 &&
                             win.h >= 2 && win.x + win.w <= src_w && win.y + win.h <= src_h;
 
     std::vector<uint8_t> yp((size_t)w * h, 24);
     std::vector<uint8_t> up((size_t)cw * ch, 128), vp((size_t)cw * ch, 128);
-    if (have_frame) {
+    if (have_frame && !plain) {
         const double sx = (double)win.w / w, sy = (double)win.h / h;
         const double lens = spec.liquid ? (double)win.x + (double)win.w / 2.0 : 0.0;
         const double lensy = spec.liquid ? (double)win.y + (double)win.h / 2.0 : 0.0;
@@ -943,6 +948,31 @@ static bool speed_overlay_draw_masked(const uint8_t *src, uint32_t src_w, uint32
 
     /* glass: a cool white that lets the blurred map through, brighter at the
      * top, with a lit rim. Chroma is pulled towards neutral, not removed. */
+    if (plain) {
+        /* No pane at all. The picture is black where the halo goes and white
+         * on the strokes; everywhere else the layer is transparent, so the map
+         * -- including its own street name -- is left exactly as it was. The
+         * alpha follows the reading, which is why this mode hands one back. */
+        std::fill(yp.begin(), yp.end(), 0);
+        /* The mask is the content: solid on the strokes, a little over a third
+         * around them. A fifth-order halo would read as a drawn box; 2 px at
+         * 40 % is a shadow tight enough to leave the map's letters visible. */
+        const uint32_t halo_r = std::max<uint32_t>(1u, h / 36);
+        std::vector<uint8_t> halo((size_t)w * h, 0);
+        blur_pass(fg.data(), halo.data(), w, h, halo_r);
+        alpha->assign((size_t)w * h, 0);
+        for (size_t i = 0; i < yp.size(); i++) {
+            if (fg[i]) {
+                yp[i] = 250;
+                (*alpha)[i] = 255;
+            } else if (halo[i]) {
+                (*alpha)[i] = (uint8_t)(halo[i] * 102 / 255);
+            }
+        }
+        atlas->assign((size_t)w * h + (size_t)w * ch, 128);
+        std::memcpy(atlas->data(), yp.data(), yp.size());
+        return true;
+    }
     if (spec.liquid) {
         /* Apple Liquid Glass (iOS 26). Five layers, in the order the eye
          * reads them: transmission of the live blurred map, thickness that
@@ -1490,7 +1520,6 @@ static void trip_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
     /* Escaped, not literal: this file has to compile on the unit's gcc (UTF-8)
      * and on MSVC reading code page 936 for the host tests. */
     put_run(mask, w, h, x1, lab_base, ucap, cn_s, "\xe5\x89\xa9\xe4\xbd\x99");  /* sheng yu */
-    put_run(mask, w, h, x2, lab_base, ucap, cn_s, "\xe5\x88\xb0\xe8\xbe\xbe");  /* dao da */
     vseg(mask, w, h, (double)rule_x, (double)(h / 2 - h / 4), 1.0, (double)(h / 2));
 
     const uint32_t nx = x1 + lab_w + lab_gap;
@@ -1507,7 +1536,11 @@ static void trip_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
         hseg(mask, w, h, (double)nx, (double)(y_num + dh / 2 - t / 2), (double)(dw * 2), (double)t);
     }
 
-    const uint32_t cx = x2 + lab_w + lab_gap;
+    /* The clock leads its group and 到达 follows it: "18:42 到达" is one phrase
+     * read left to right, and the clock is what the eye hunts for, so it takes
+     * the left edge. The group is the same width either way -- the label moved
+     * from the front to the back of the same slot. */
+    const uint32_t cx = x2;
     if (spec.data.arrival_hh >= 0 && spec.data.arrival_mm >= 0) {
         const std::vector<uint8_t> *g = cached_glyphs(dw, dh, t);
         int hh = spec.data.arrival_hh % 24, mm = spec.data.arrival_mm % 60;
@@ -1526,6 +1559,8 @@ static void trip_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
     } else {
         hseg(mask, w, h, (double)cx, (double)(y_num + dh / 2 - t / 2), (double)(dw * 2), (double)t);
     }
+    put_run(mask, w, h, x2 + clock_w + lab_gap, lab_base, ucap, cn_s,
+            "\xe5\x88\xb0\xe8\xbe\xbe");                                        /* dao da */
 }
 
 uint32_t guidance_text_width(const char *text, uint32_t cap)
@@ -1598,6 +1633,7 @@ bool guidance_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h,
     shape.feather = spec.feather;
     shape.alpha = spec.alpha;
     shape.liquid = spec.liquid;
+    shape.plate = spec.plate;
     shape.unit = false;
     shape.kmh = -1;
     return speed_overlay_draw_masked(src, src_w, src_h, win, shape,

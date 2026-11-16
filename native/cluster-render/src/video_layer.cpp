@@ -205,7 +205,8 @@ void VideoLayer::set_corners()
                         (float)p_.corner_ry};
     const float s[4] = {(float)p_.shape_trx, (float)p_.shape_try, (float)p_.shape_brx, (float)p_.shape_bry};
     const float a = (float)p_.shape_arch;
-    const float f[4] = {(float)p_.shape_fade_top, (float)p_.shape_fade_bottom, (float)p_.shape_feather_top, 0.0f};
+    const float f[4] = {(float)p_.shape_fade_top, (float)p_.shape_fade_bottom, (float)p_.shape_feather_top,
+                        p_.shape_fade_black ? 1.0f : 0.0f};
     g_->uniform(atlas_quad_, "u_corners", c, 4);
     g_->uniform(atlas_quad_, "u_shape", s, 4);
     g_->uniform(atlas_quad_, "u_arch", &a, 1);

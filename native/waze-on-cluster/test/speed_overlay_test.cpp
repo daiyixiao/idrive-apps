@@ -414,21 +414,76 @@ int main()
     };
     strip_layout(3, "km");      /* strip inherits gp's 128 km route */
     const uint32_t snx = sx1 + slab_w + sgap * 2;
-    const uint32_t scx = sx2 + slab_w + sgap * 2;
+    /* The clock leads its group and 到达 follows it: "18:42 到达". */
+    const uint32_t scx = sx2;
+    const uint32_t sclab = sx2 + sclock_w + sgap * 2;
     check(region(tfg, sw, sx1, sy_ink, sx1 + slab_w, sy_ink + scn_h) > 20,
           "the remaining caption is on the single line");
-    check(region(tfg, sw, sx2, sy_ink, sx2 + slab_w, sy_ink + scn_h) > 20,
-          "the arrival caption is on the SAME single line");
+    check(region(tfg, sw, sclab, sy_ink, sclab + slab_w, sy_ink + scn_h) > 20,
+          "the arrival caption follows the clock on the SAME single line");
     check(region(tfg, sw, snx, sy_num, snx + snum_w, sy_num + sdh) > 40,
           "the remaining distance shares that line");
     check(region(tfg, sw, scx, sy_num, scx + sclock_w, sy_num + sdh) > 40,
           "the arrival clock shares that line too");
-    check(scx + sclock_w + spad <= sw,
-          "the clock ends inside the strip's right padding");
+    check(sclab + slab_w + spad <= sw,
+          "the caption ends inside the strip's right padding");
+    /* 到达 must sit after the clock, not before it: the clock's own group
+     * starts at the rule and the label's ink begins past the last digit. */
+    check(region(tfg, sw, scx, sy_num, scx + sclock_w, sy_num + sdh) > 0 &&
+              region(tfg, sw, sx2 + sclock_w, sy_ink, sclab, sy_ink + scn_h) == 0,
+          "nothing sits between the clock and its caption");
     check(region(tfg, sw, srule - 1, sh / 4, srule + 2, sh / 4 + sh / 2) > 10,
           "one thin rule divides the two readings");
     check(region(tfg, sw, 0, sy_line + sline_h + 2, sw, sh) == 0,
           "nothing is stacked under the one line");
+
+    /* Plate-less. The trip card parks on the strip of map where Waze draws the
+     * street the car is on, and a glass there blurs the name away -- the one
+     * thing the driver reads at a glance. Without the plate the layer is
+     * transparent but for the reading and a narrow halo, so the map's own
+     * letters keep reading around the glyphs. */
+    {
+        GuidanceOverlaySpec plain = strip;
+        plain.plate = false;
+        std::vector<uint8_t> patlas, palpha;
+        check(guidance_overlay_draw(nullptr, 0, 0, SpeedSourceWindow(), plain, &patlas, &palpha),
+              "a plate-less card renders without a source frame: it needs no map under it");
+        check(palpha.size() == (size_t)sw * sh, "the plate-less mask is the card's own frame");
+        size_t ink = 0, halo = 0, clear = 0;
+        uint32_t peak_halo = 0;
+        size_t first_ink = palpha.size();
+        for (size_t i = 0; i < palpha.size(); i++) {
+            if (palpha[i] == 255) {
+                ink++;
+                if (first_ink == palpha.size())
+                    first_ink = i;
+            } else if (palpha[i]) {
+                halo++;
+                if (palpha[i] > peak_halo) peak_halo = palpha[i];
+            } else {
+                clear++;
+            }
+        }
+        check(ink > 200 && halo > 200 && clear > palpha.size() / 2,
+              "solid on the strokes, a thin halo around them, transparent everywhere else");
+        check(peak_halo <= 110,
+              "the halo stays a shadow, never a pane: it is never more than ~40 % black");
+        check(palpha[0] == 0 && palpha[(size_t)(sh - 1) * sw + (sw - 1)] == 0,
+              "the corners the plate used to fill are left to the map");
+        check(first_ink < palpha.size() && patlas[first_ink] >= 245,
+              "the strokes are still near-white type");
+        check(patlas[0] == 0 && patlas[(size_t)(sw - 1) + (size_t)(sh / 2) * sw] == 0,
+              "the picture is black only where the halo goes, never a tinted pane");
+        /* The same frame WITH the plate is opaque across the whole squircle:
+         * that is the pane this mode drops. */
+        std::vector<uint8_t> gatlas, galpha;
+        const size_t mid = (size_t)(sh / 2) * sw + sw / 2;
+        check(guidance_overlay_draw(nullptr, 0, 0, SpeedSourceWindow(), strip, &gatlas, &galpha) &&
+                  galpha[mid] >= 200 && galpha[0] == 0,
+              "the glass card is opaque across the middle of its pane and empty in its corner");
+        check(patlas.size() == gatlas.size(),
+              "both modes send the same NV12 frame size to the layer");
+    }
 
     /* A real long route is NOT pinned to 1000 km any more: the feed now
      * publishes the true metres, and the strip prints its own digits. */
@@ -447,7 +502,7 @@ int main()
           "the real 1811 km route prints 1811, not a pinned 1000");
     strip_layout(4, "km");
     const uint32_t bnx = sx1 + slab_w + sgap * 2;
-    const uint32_t bcx = sx2 + slab_w + sgap * 2;
+    const uint32_t bcx = sx2;
     check(region(big_fg, sw, bnx, sy_num, bnx + snum_w, sy_num + sdh) > 40,
           "four digits fit on the one line");
     check(region(big_fg, sw, bcx, sy_num, bcx + sclock_w, sy_num + sdh) > 40,

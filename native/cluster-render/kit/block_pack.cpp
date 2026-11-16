@@ -52,6 +52,9 @@ void main() {
     float div = q.x < 1.0 ? 1.0 : q.x < 2.0 ? 4.0 : q.x < 3.0 ? 16.0 : 64.0;
     float sel = mod(floor(row / div), 4.0);
     vec3 c = sel < 0.5 ? c0 : sel < 1.5 ? c1 : sel < 2.5 ? (2.0 * c0 + c1) / 3.0 : (c0 + 2.0 * c1) / 3.0;
+    /* Both quads must fade identically, or the picture would step when the
+       renderer switches between them (see shape_mask.h). */
+    c *= 1.0 - cluster_bottom_darken();
     gl_FragColor = vec4(c, u_opacity * cluster_mask());
 })";
 

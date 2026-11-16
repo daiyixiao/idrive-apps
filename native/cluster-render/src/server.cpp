@@ -521,7 +521,8 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
             {"shape_fade_top", 0, 480, (double)vp.shape_fade_top},
             {"shape_fade_bottom", 0, 480, (double)vp.shape_fade_bottom},
             {"shape_feather_top", 0, 1000, (double)vp.shape_feather_top},
-            {"fit", 0, 1, 0.0}};
+            {"fit", 0, 1, 0.0},
+            {"shape_fade_black", 0, 1, (double)vp.shape_fade_black}};
         for (auto &e : k)
             if (!num(j, e.key, e.lo, e.hi, &e.cur, &err)) {
                 error(c, "layer", ref, err);
@@ -546,6 +547,7 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
         vp.shape_fade_bottom = (uint32_t)k[16].cur;
         vp.shape_feather_top = (uint32_t)k[17].cur;
         vp.fit = (uint32_t)k[18].cur;
+        vp.shape_fade_black = (uint32_t)k[19].cur;
         id = comp_->add_video(c.id, target, lp, vp, now_ms, &err);
     } else if (kind == "image") {
         double iw = lp.rect.w, ih = lp.rect.h, fps = 30;

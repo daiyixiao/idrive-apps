@@ -123,6 +123,9 @@ void main() {
     float u = texture2D(u_image, vec2(c.x / u_size.x, (u_size.y + c.y) / th)).r - 128.0 / 255.0;
     float v = texture2D(u_image, vec2((u_size.x * 0.5 + c.x) / u_size.x, (u_size.y + c.y) / th)).r - 128.0 / 255.0;
     vec3 rgb = vec3(y + 1.402 * v, y - 0.344136 * u - 0.714136 * v, y + 1.772 * u);
+    /* The bottom band's fade to black (shape_mask.h): the picture keeps its
+       alpha there, so the darkening has to come from the colour. */
+    rgb *= 1.0 - cluster_bottom_darken();
     gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), u_opacity * cluster_mask());
 })";
 

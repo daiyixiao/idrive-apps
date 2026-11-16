@@ -105,14 +105,32 @@
 "       soft while letting the phone's own cards at the top of the frame\n" \
 "       through; u_fade.y is the bottom ramp's height -- 0 keeps the shipped\n" \
 "       0.667H..0.889H band, otherwise it runs from H - u_fade.y to H;\n" \
-"       u_fade.z is the upper half's own ellipse feather (see above). */\n" \
+"       u_fade.z is the upper half's own ellipse feather (see above);\n" \
+"       u_fade.w > 0.5 turns that bottom band into a fade to black rather\n" \
+"       than a fade to transparent (cluster_bottom_darken). */\n" \
 "    float topEnd = u_fade.x > 0.5 ? u_fade.x : 0.194 * H;\n" \
 "    float topA = u_fade.x > 0.5 ? smoothstep(0.0, topEnd, p.y)\n" \
 "                                : smoothstep(0.044 * H, topEnd, p.y);\n" \
 "    float botStart = u_fade.y > 0.5 ? H - u_fade.y : 0.667 * H;\n" \
 "    float botEnd = u_fade.y > 0.5 ? H : 0.889 * H;\n" \
-"    a *= topA * (1.0 - smoothstep(botStart, botEnd, p.y));\n" \
+"    float bot = 1.0 - smoothstep(botStart, botEnd, p.y);\n" \
+"    /* u_fade.w: darken the bottom band instead of fading it out. The\n" \
+"       picture then keeps the silhouette all the way down and only its\n" \
+"       colour goes to black (cluster_bottom_darken), so the black ends\n" \
+"       exactly on the contour -- an overlay that tried to cover the fade\n" \
+"       had to be either narrower than the map's 168 px feather (a dark\n" \
+"       band past the visible edge) or wider (a grey one inside it). */\n" \
+"    if (u_fade.w < 0.5) a *= bot;\n" \
+"    a *= topA;\n" \
 "    return clamp(a, 0.0, 1.0);\n" \
+"}\n" \
+"/* How far the bottom band is pushed towards black, 0..1. Only the arc mode\n" \
+"   with u_fade.w set has one; every other layer returns 0 and keeps its\n" \
+"   picture untouched. */\n" \
+"float cluster_bottom_darken() {\n" \
+"    if (u_arch < 399.5 || u_fade.w < 0.5 || u_fade.y < 0.5) return 0.0;\n" \
+"    float H = 2.0 * max(u_corners.y, 1.0);\n" \
+"    return smoothstep(H - u_fade.y, H, v_uv.y * H);\n" \
 "}\n" \
 "float cluster_mask() {\n" \
 "    if (u_arch > 399.5) return cluster_arc();\n" \
