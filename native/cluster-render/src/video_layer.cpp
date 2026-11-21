@@ -3,6 +3,7 @@
 #include "video_layer.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <cstdio>
 
@@ -19,7 +20,11 @@ VideoLayer::VideoLayer(uint32_t id, int target, uint64_t seq, crk::UploadPacer &
     : Layer(id, target, seq, pacer), p_(p), atlas_effect_(atlas_effect), block_effect_(block_effect),
       atlas_bytes_((size_t)p.w * crk::atlas_height(p.h)), atlas_h_(crk::atlas_height(p.h)),
       planner_(p.w, crk::atlas_height(p.h), 1, crk::kTileSize, crk::kTileSize, p.dirty_threshold, p.dirty_settle_ms),
-      motion_(p.w, crk::atlas_height(p.h), 1, crk::kTileSize, crk::kTileSize, p.dirty_threshold, 0)
+      /* The blocks' dirty plan, in the packed buffer's own texels: a block
+       * whose packed bytes did not change shows exactly what it showed, so
+       * no threshold -- the packing's quantisation is the filter. Tiles of
+       * 16x8 texels are 32x32 picture pixels, macroblock-aligned. */
+      block_planner_(crk::block_texels_w(p.w), crk::block_texels_h(p.h), 4, 16, 8, 0, 0)
 {
     if (p_.h % 4)
         p_.pan_blocks = false;
@@ -92,6 +97,9 @@ bool VideoLayer::attach(Graph *g, int64_t now_ms, std::string *err)
     buffer_stale_ = true;
     opaque_ = false;
     blocks_shown_ = parked_ = false;
+    /* The block buffer is new and empty: whatever block_src_ remembers, the
+     * next packing writes whole. */
+    block_stale_ = true;
     first_ = true;
     refine_due_ms_ = -1;
     drawn_ = false;
@@ -219,6 +227,49 @@ void VideoLayer::set_corners()
     }
 }
 
+/* The overspeed rim's phase. A raised sine, not a sawtooth: the glow breathes
+ * between 55 % and 100 % of the strength the client asked for, never fully
+ * off -- a rim that blinks out reads as a broken layer, not as a warning, and
+ * Amap's own animation never goes dark either. The old floor of 35 % left the
+ * dim half of every cycle under a fifth of full strength, which on a bright
+ * map is below what anyone notices; 55 % keeps the pulse visible without
+ * turning it into a steady ring. The phase comes from the renderer's clock so
+ * the same frame offered twice still breathes. */
+void VideoLayer::set_alert(int64_t now_ms)
+{
+    float s = 0.0f;
+    if (p_.alert_strength && p_.alert_band && p_.alert_hz_x10) {
+        const double hz = (double)p_.alert_hz_x10 / 10.0;
+        /* Drop whole cycles before the sine: now_ms is a boot-relative
+         * millisecond count, and a double that large loses the phase to
+         * rounding within a day. */
+        const int64_t period_ms = (int64_t)std::lround(1000.0 / hz);
+        const double t = period_ms > 0 ? (double)(now_ms % period_ms) / 1000.0 : 0.0;
+        const double pulse = 0.5 - 0.5 * std::cos(2.0 * M_PI * hz * t);
+        s = (float)((double)p_.alert_strength / 255.0 * (0.55 + 0.45 * pulse));
+    }
+    const float a[4] = {s, (float)p_.alert_band, (float)p_.alert_bottom, 0.0f};
+    g_->uniform(atlas_quad_, "u_alert", a, 4);
+    if (block_quad_)
+        g_->uniform(block_quad_, "u_alert", a, 4);
+}
+
+/* Live rim update from the speed feed: no new layer, no geometry change.
+ * set_alert() reads p_ on every stage (the map stages ~30x/s), so the next
+ * flush carries the new strength/rate; no explicit redraw is needed. */
+bool VideoLayer::set_alert_params(uint32_t strength, uint32_t band, uint32_t hz_x10,
+                                  uint32_t bottom)
+{
+    if (p_.alert_strength == strength && p_.alert_band == band && p_.alert_hz_x10 == hz_x10 &&
+        p_.alert_bottom == bottom)
+        return true;
+    p_.alert_strength = strength;
+    p_.alert_band = band;
+    p_.alert_hz_x10 = hz_x10;
+    p_.alert_bottom = bottom;
+    return true;
+}
+
 void VideoLayer::set_crop()
 {
     /* Centre crop ("cover"): the frame keeps its own aspect, scaled up until
@@ -305,21 +356,13 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
     const int64_t settle_ms = planner_.settle_due_ms();
     if (fresh && repeated_ && (blocks_shown_ || (opaque_ && !buffer_stale_ && (settle_ms < 0 || now_ms < settle_ms)))) {
         repeated_ = false;
-        ((blocks_shown_ ? motion_.quiet() : planner_.quiet()) ? quiet_ : same_)++;
+        (planner_.quiet() ? quiet_ : same_)++;
         if (!blocks_shown_)
             shown_ms_ = front_ms_;
         front_pending_ = false;
         return Stage::Idle;
     }
     repeated_ = false;
-    if (blocks_shown_ && fresh) {
-        const UploadPlan m = motion_.plan(block_src_.data(), front_.data(), now_ms);
-        if (m.rects.empty()) {
-            (m.quiet_tiles ? quiet_ : same_)++;
-            front_pending_ = false;
-            return Stage::Idle;
-        }
-    }
     const bool refine = blocks_shown_;
     const UploadPlan p = planner_.plan(shown_.data(), front_.data(), now_ms);
     if (p.rects.empty() && opaque_ && !refine && !buffer_stale_) {
@@ -360,36 +403,75 @@ Stage VideoLayer::stage_exact(int64_t now_ms, bool fresh)
         set_opacity();
     }
     parked_ = false;
+    set_alert(now_ms);   /* this flush's phase */
     show_blocks(refine ? false : blocks_shown_);
     return Stage::Wrote;
 }
 
-/* The whole of front_ packed into the bank not shown, which then shows: a
- * failed write or flush leaves the shown bank and quad as they were. */
-Stage VideoLayer::stage_blocks(int64_t, bool fresh)
+/* front_ packed in 4x4 colour blocks (block_pack.h) and written into the
+ * block buffer. A whole packing fills the bank not shown, which the flush
+ * then shows; a refusal leaves the shown bank and quad as they were. While
+ * the blocks are what shows and the packing of the newest frame differs
+ * from what that bank holds in only part of its blocks, only those blocks
+ * are written, in place, like the atlas's tiles: the packing's own
+ * quantisation absorbs the decoder's noise, so a block whose packed bytes
+ * did not change cannot change what the cluster shows either, and the
+ * bytes a whole packing would have resent are budget the moving frames can
+ * spend. */
+Stage VideoLayer::stage_blocks(int64_t now_ms, bool fresh)
 {
     crk::pack_blocks(front_.data(), p_.w, p_.h, packed_.data(), kPackThreads);
+    staged_ = Staged();
     staged_.kind = Kind::Blocks;
     staged_.fresh = fresh;
     staged_.offered_ms = front_ms_;
-    staged_.next_bank = 1 - block_bank_;
     staged_.was_shown = blocks_shown_;
     staged_.was_parked = parked_;
-    staged_.raw = packed_.size();
-    bool written = g_->write(block_buf_[staged_.next_bank], 0, 0, crk::block_texels_w(p_.w),
-                             crk::block_texels_h(p_.h), packed_.data());
-    staged_.accepted = written ? packed_.size() : 0;
-    if (!written)
+    const uint32_t bw = crk::block_texels_w(p_.w), bh = crk::block_texels_h(p_.h);
+    bool whole = block_stale_ || block_src_.size() != packed_.size();
+    if (!whole) {
+        const UploadPlan bp = block_planner_.plan(block_src_.data(), packed_.data(), now_ms);
+        if (bp.rects.empty()) {
+            /* No packed byte differs: the packing's quantisation absorbed
+             * the frame's change, so nothing there is to write. */
+            (bp.quiet_tiles ? quiet_ : same_)++;
+            front_pending_ = false;
+            return Stage::Idle;
+        }
+        whole = bp.whole;
+        if (!whole)
+            staged_.rects = bp.rects;
+    }
+    if (whole) {
+        staged_.rects.assign(1, PixelRect{0, 0, bw, bh});
+        staged_.next_bank = 1 - block_bank_;   /* the whole packing fills the bank not shown */
+    } else {
+        staged_.next_bank = block_bank_;       /* an incremental write goes in place */
+    }
+    staged_.whole = whole;
+    staged_.raw = 0;
+    for (const PixelRect &r : staged_.rects)
+        staged_.raw += (size_t)r.w * r.h * 4;
+    bool written = true;
+    staged_.accepted = crk::write_rects(
+        packed_.data(), bw, 4, staged_.rects, &rect_scratch_,
+        [this](const uint8_t *px, const PixelRect &r) {
+            return g_->write(block_buf_[staged_.next_bank], r.x, r.y, r.w, r.h, px);
+        }, &written);
+    if (!written) {
         refused_++;
-    if (written)
-        written = g_->texture(block_quad_, "u_image", block_buf_[staged_.next_bank]);
-    if (!written)
         return Stage::Failed;
+    }
+    if (whole && !g_->texture(block_quad_, "u_image", block_buf_[staged_.next_bank])) {
+        refused_++;
+        return Stage::Failed;
+    }
     if (!opaque_) {
         opaque_ = true;
         set_opacity();
     }
     parked_ = false;   /* the stale atlas is hidden in this flush */
+    set_alert(now_ms);
     show_blocks(true);
     return Stage::Wrote;
 }
@@ -408,6 +490,10 @@ void VideoLayer::committed(bool ok, int64_t now_ms)
         pacer_.spend(s.accepted);
         if (s.kind == Kind::Blocks) {
             g_->texture(block_quad_, "u_image", block_buf_[block_bank_]);
+            /* Part of the write may be in the bank, unflushed or half sent:
+             * the shown bank no longer holds what block_src_ remembers, so
+             * the next packing is whole. */
+            block_stale_ = true;
             parked_ = s.was_parked;
             show_blocks(s.was_shown);
         } else {
@@ -438,8 +524,14 @@ void VideoLayer::committed(bool ok, int64_t now_ms)
     pacer_.spend(s.raw);
     if (s.kind == Kind::Blocks) {
         block_bank_ = s.next_bank;
-        block_src_.assign(front_.begin(), front_.end());
-        motion_.reset();   /* the packed frame is front_: nothing of it is left quiet */
+        /* block_src_ becomes what the shown bank holds: the whole packing,
+         * or its rectangles. */
+        if (s.whole)
+            block_src_.assign(packed_.begin(), packed_.end());
+        else
+            crk::copy_rects(block_src_.data(), packed_.data(), crk::block_texels_w(p_.w), 4, s.rects);
+        block_planner_.reset();
+        block_stale_ = false;
         refine_due_ms_ = now_ms + kRefineMs;
         packed_writes_++;
         front_pending_ = false;   /* buffer_stale_ stays: the atlas still needs a whole write */

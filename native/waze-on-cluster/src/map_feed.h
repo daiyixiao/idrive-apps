@@ -195,6 +195,10 @@ public:
     int fd() const { return client_.fd(); }
     bool wants_write() const { return client_.wants_write(); }
     void poll(int64_t now_ms);
+    /* Recompute the overspeed rim from the live speed/limit and refresh it
+     * on the map layer in place, without rebuilding the layer. Cheap: sends
+     * nothing while the numbers are unchanged. Call once a second. */
+    void refresh_alert(int64_t now_ms);
     /* Until poll() has work: a scaled frame to take, or the next one due
      * (-1: none). */
     int64_t wake_in_ms(int64_t now_ms) const;
@@ -310,6 +314,11 @@ private:
     FeedConfig cfg_;
     cr::Client client_;
     uint32_t layer_ = 0;
+    /* The rim values last pushed to the renderer, to avoid a round trip on
+     * every tick while the reading is unchanged. alert_capable_ is fixed at
+     * layer creation (profile has a rim and no bitmap mask). */
+    uint32_t alert_sent_[4] = {0, 0, 0, 0};
+    bool alert_capable_ = false;
     cr::LayerOptions lo_;   /* the layer's options as last sent */
     uint32_t mask_layer_ = 0;   /* the silhouette overlay, 0: none */
     uint32_t mask_asset_ = 0;   /* its r8 mask */

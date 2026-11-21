@@ -473,6 +473,22 @@ bool Server::apply(Layer *l, const cr::Json &j, std::string *err)
         m->mesh = mp;
     }
     l->params = p;
+    /* The overspeed rim changes with speed/limit, far more often than the
+     * layer is (re)built. Let a client refresh its three numbers in place;
+     * a non-video layer simply ignores them. */
+    if (j.count("alert_strength") || j.count("alert_band") || j.count("alert_hz_x10") ||
+        j.count("alert_bottom")) {
+        double s = 0, b = 0, hz = 0, bt = 0;
+        if (!num(j, "alert_strength", 0, 255, &s, err) ||
+            !num(j, "alert_band", 0, 400, &b, err) ||
+            !num(j, "alert_hz_x10", 0, 60, &hz, err) ||
+            !num(j, "alert_bottom", 0, 480, &bt, err))
+            return false;
+        if (!l->set_alert_params((uint32_t)s, (uint32_t)b, (uint32_t)hz, (uint32_t)bt)) {
+            *err = "this layer has no overspeed rim";
+            return false;
+        }
+    }
     comp_->changed(l);
     return true;
 }
@@ -522,7 +538,11 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
             {"shape_fade_bottom", 0, 480, (double)vp.shape_fade_bottom},
             {"shape_feather_top", 0, 1000, (double)vp.shape_feather_top},
             {"fit", 0, 1, 0.0},
-            {"shape_fade_black", 0, 1, (double)vp.shape_fade_black}};
+            {"shape_fade_black", 0, 1, (double)vp.shape_fade_black},
+            {"alert_strength", 0, 255, (double)vp.alert_strength},
+            {"alert_band", 0, 400, (double)vp.alert_band},
+            {"alert_hz_x10", 0, 60, (double)vp.alert_hz_x10},
+            {"alert_bottom", 0, 480, (double)vp.alert_bottom}};
         for (auto &e : k)
             if (!num(j, e.key, e.lo, e.hi, &e.cur, &err)) {
                 error(c, "layer", ref, err);
@@ -548,6 +568,10 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
         vp.shape_feather_top = (uint32_t)k[17].cur;
         vp.fit = (uint32_t)k[18].cur;
         vp.shape_fade_black = (uint32_t)k[19].cur;
+        vp.alert_strength = (uint32_t)k[20].cur;
+        vp.alert_band = (uint32_t)k[21].cur;
+        vp.alert_hz_x10 = (uint32_t)k[22].cur;
+        vp.alert_bottom = (uint32_t)k[23].cur;
         id = comp_->add_video(c.id, target, lp, vp, now_ms, &err);
     } else if (kind == "image") {
         double iw = lp.rect.w, ih = lp.rect.h, fps = 30;

@@ -21,7 +21,7 @@ const char *const DEFAULTS[][2] = {
     {"hud_scene_id", "0x01000400"},
     {"sail_scene_id", "0x010004f0"},
     {"showcase_step", "5"},
-    {"fps", "30"},
+    {"fps", "24"},
     {"page_ms", "8000"},
     {"video_size", "320x160"},
     {"dcsm_client_handle", ""},

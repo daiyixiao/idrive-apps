@@ -442,6 +442,59 @@ static void packed_motion()
     ok("counted: one packed write, one return to exact", s.find("1 packed, 1 back to exact") != std::string::npos);
 }
 
+/* While the packed quad is what shows, a frame that changes only part of the
+ * picture updates only the blocks whose packed bytes differ: the write is
+ * that part of the packed buffer, its bytes what it costs, and a frame whose
+ * packing did not change writes nothing at all. */
+static void partial_packed_motion()
+{
+    Rig r(1000 * 1024);   /* 1000 KB/s: a whole atlas (783,360 B) is 0.77 s of budget */
+    std::string err;
+    VideoParams vp;
+    const uint32_t id = r.comp->add_video(1, r.map, params(Klass::Content, R(0, 0, W, H)), vp, r.now, &err);
+    VideoLayer *vl = static_cast<VideoLayer *>(r.comp->layer(1, id));
+    const std::vector<uint8_t> a = frame(2);
+    vl->offer(a.data(), r.now);
+    r.step(10);
+    FakeGraph *g = r.g("map");
+    const std::vector<uint8_t> b = frame(30);
+    vl->offer(b.data(), r.now);
+    for (int i = 0; i < 150 && g->flushes < 2; i++)
+        r.step(10);
+    VideoView v = video_view(g);
+    ok("a whole frame past the budget goes packed", g->flushes == 2 && g->shown.quads[v.block_quad].visible);
+    /* The top 216 of the 480 picture rows change (Y only: the UV planes stay
+     * as they are). Against the atlas that is more than a whole packing
+     * costs, so the packed path it is; against the packing it is the first
+     * 56 of the 120 texel rows (216 / 4 block rows = 54, a tile's eighth
+     * more), 544 x 56 texels. */
+    std::vector<uint8_t> c = b;
+    for (uint32_t y = 0; y < 216; y++)
+        for (uint32_t x = 0; x < W; x++)
+            c[(size_t)y * W + x] += 40;
+    const uint64_t f0 = g->flushes, b0 = g->flushed_bytes;
+    vl->offer(c.data(), r.now);
+    for (int i = 0; i < 150 && g->flushes < f0 + 1; i++)
+        r.step(10);
+    v = video_view(g);
+    std::vector<uint8_t> expect(crk::block_bytes(W, H));
+    crk::pack_blocks(rounded(c).data(), W, H, expect.data(), 1);
+    const int bank = g->shown.quads[v.block_quad].textures["u_image"];
+    ok("a partly changed frame updates the bank to its packing, the packed quad still showing",
+       g->flushes == f0 + 1 && g->shown.buffers[bank].px == expect && g->shown.quads[v.block_quad].visible &&
+           !g->shown.quads[v.atlas_quad].visible);
+    ok("and costs only the changed part's bytes, not the whole packing's",
+       g->flushed_bytes - b0 == (size_t)crk::block_texels_w(W) * 56 * 4);
+    const uint64_t f1 = g->flushes;
+    vl->offer(c.data(), r.now);
+    r.step(20);
+    ok("a frame whose packing did not change writes nothing", g->flushes == f1);
+    r.run(2000);
+    v = video_view(g);
+    ok("with nothing newer, the exact atlas still comes back", g->shown.quads[v.atlas_quad].visible &&
+           !g->shown.quads[v.block_quad].visible && v.atlas->px == rounded(c));
+}
+
 static void failure_hold()
 {
     Rig r;
@@ -1752,6 +1805,7 @@ int main()
     share_hud();
     video_basics();
     packed_motion();
+    partial_packed_motion();
     failure_hold();
     panel_and_hud_together();
     image_failure_hides();

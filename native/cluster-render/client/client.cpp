@@ -395,6 +395,10 @@ std::string Client::layer_json(uint32_t ref, const Layer &l) const
         kv.push_back({"shape_feather_top", num(l.vo.shape_feather_top)});
         kv.push_back({"fit", num(l.vo.fit)});
         kv.push_back({"shape_fade_black", num(l.vo.shape_fade_black ? 1u : 0u)});
+        kv.push_back({"alert_strength", num(l.vo.alert_strength)});
+        kv.push_back({"alert_band", num(l.vo.alert_band)});
+        kv.push_back({"alert_hz_x10", num(l.vo.alert_hz_x10)});
+        kv.push_back({"alert_bottom", num(l.vo.alert_bottom)});
     } else if (l.kind == "image") {
         kv.push_back({"iw", num(l.io.w)});
         kv.push_back({"ih", num(l.io.h)});
@@ -554,6 +558,20 @@ void Client::set(uint32_t ref, const LayerOptions &lo)
     std::vector<std::pair<std::string, std::string>> kv = fields("set", ref, it->second.lo);
     if (it->second.kind != "mesh")
         turn_fields(&kv, it->second.lo);
+    queue(json_object(kv));
+    send_now();
+}
+
+void Client::alert(uint32_t ref, uint32_t strength, uint32_t band, uint32_t hz_x10,
+                   uint32_t bottom)
+{
+    auto it = layers_.find(ref);
+    if (it == layers_.end() || it->second.kind != "video")
+        return;
+    std::vector<std::pair<std::string, std::string>> kv = {
+        {"op", json_quote("set")}, {"ref", num(ref)},
+        {"alert_strength", num(strength)}, {"alert_band", num(band)},
+        {"alert_hz_x10", num(hz_x10)}, {"alert_bottom", num(bottom)}};
     queue(json_object(kv));
     send_now();
 }

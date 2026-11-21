@@ -390,11 +390,11 @@ int main()
     uint32_t sleft_w = 0, scontent = 0, sinset = 0, sx1 = 0, sx2 = 0;
     uint32_t srule = 0, sy_line = 0, sy_num = 0, sy_ink = 0, sline_h = 0;
     auto strip_layout = [&](uint32_t digits, const char *unit) {
-        sdh = (uint32_t)(sh * 0.46);
+        sdh = (uint32_t)(sh * 0.54);
         auto measure = [&]() {
             sdw = (uint32_t)(sdh * 0.56);
             sgap = std::max<uint32_t>(3u, sdw / 6);
-            sucap = std::max<uint32_t>(9u, std::min<uint32_t>(sh * 7 / 50, sdh * 2 / 5));
+            sucap = std::max<uint32_t>(10u, std::min<uint32_t>(sh * 9 / 50, sdh * 2 / 5));
             snum_w = digits * sdw + digits * sgap + guidance_text_width(unit, sucap);
             sclock_w = 4 * sdw + 5 * sgap + std::max<uint32_t>(2u, sdw / 4);
             const uint32_t lg = sgap * 2;
@@ -603,6 +603,29 @@ int main()
     GuidanceStore::instance().set_test(kTurnLeft);
     check(GuidanceStore::instance().get(0).turn == kTurnLeft, "the bench can force a turn");
     GuidanceStore::instance().set_test(-1);
+
+    /* ---- the overspeed rim's own curve ---------------------------------
+     * What matters is the shape of it: silent at or under the limit, a small
+     * mix just over it, a bigger one further over, and a faster breathing
+     * that stops accelerating before it becomes a strobe. */
+    {
+        SpeedAlert a;
+        check(!speed_alert(59, 60, 1, &a) && a.strength == 0,
+              "at the limit there is nothing to ring");
+        check(!speed_alert(-1, 60, 1, &a), "no reading, no rim");
+        check(!speed_alert(80, 0, 1, &a), "no limit, no rim");
+        check(speed_alert(61, 60, 1, &a) && a.strength > 0 && a.hz_x10 > 0,
+              "1 km/h over starts the rim");
+        const uint32_t at1 = a.strength, hz1 = a.hz_x10;
+        check(speed_alert(75, 60, 1, &a), "15 over rings too");
+        check(a.strength > at1 && a.hz_x10 > hz1, "the further over, the stronger and the faster");
+        const uint32_t strong20 = a.strength;
+        check(speed_alert(150, 60, 1, &a), "90 over rings too");
+        check(a.strength == strong20, "the mix stops growing at 20 km/h over: no solid red frame");
+        check(a.hz_x10 <= 32, "the rate is capped at 3.2 Hz");
+        check(!speed_alert(64, 60, 6, &a), "the grace period holds it back");
+        check(speed_alert(66, 60, 6, &a), "and releases it just past the grace");
+    }
 
     printf("speed_overlay_test: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

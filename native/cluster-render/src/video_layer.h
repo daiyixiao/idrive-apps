@@ -10,9 +10,19 @@
  *   the buffer holds (the noise filter and settle time, dirty_tiles.h), the
  *   whole atlas when most do, in place with setData;
  * - fast motion whose exact write the byte budget cannot cover at once goes
- *   as 4x4 colour blocks into one of two persistent RGBA8 buffers drawn by a
+ *   as 4x4 colour blocks into a second persistent RGBA8 buffer drawn by a
  *   second quad (block_pack.h), and the exact atlas comes back with the next
- *   update the budget covers, or kRefineMs after the last packed one;
+ *   update the budget covers, or kRefineMs after the last packed one. While
+ *   the blocks are what shows, a packed write carries only the blocks whose
+ *   packed bytes differ from what the shown bank holds, in place like the
+ *   atlas's tiles: the packing's own quantisation absorbs the decoder's
+ *   noise, so a block whose packed bytes did not change cannot change what
+ *   the cluster shows, and the bytes a whole packing would have resent are
+ *   budget the moving frames can spend. A whole packing (the first after the
+ *   scene is made, one after a failed write, or one the blocks' own dirty
+ *   plan says is most of them) fills the bank not shown, which the flush
+ *   then shows; a failed write leaves the shown bank suspect, and the next
+ *   one is whole;
  * - updates go on the frame clock's grid (frame_clock.h) and within the
  *   service's one byte budget (upload_pacer.h), shared by every layer;
  * - only the newest frame waits: a frame not yet written is replaced by each
@@ -60,6 +70,16 @@ struct VideoParams {
         1: centre crop (cover), keeping the frame's own aspect */
     uint32_t shape_fade_black = 0;          /* the bottom falloff darkens the
         picture instead of fading its alpha (shape_mask.h u_fade.w) */
+    /* The overspeed rim (shape_mask.h cluster_alert): a breathing red glow
+     * along the inner arc's contour. Only the panel map's arc layer carries
+     * one; every other layer sends zeros and keeps its pixels untouched. */
+    uint32_t alert_strength = 0;            /* 0..255: peak mix towards red */
+    uint32_t alert_band = 0;                /* ring width inside the contour,
+        quad px; 0: no rim */
+    uint32_t alert_hz_x10 = 0;              /* breaths a second, x10 (12 = 1.2 Hz) */
+    uint32_t alert_bottom = 0;              /* quad px at the bottom the rim
+        fades out over, so it never runs into the speed pod and the trip
+        dial; 0: the rim follows the picture all the way down */
 };
 
 class VideoLayer : public Layer {
@@ -94,6 +114,8 @@ public:
     void detach(bool drop) override;
     void arrange(bool drawn, int32_t order) override;
     void place() override;
+    bool set_alert_params(uint32_t strength, uint32_t band, uint32_t hz_x10,
+                          uint32_t bottom) override;
     Stage stage(int64_t now_ms) override;
     void committed(bool ok, int64_t now_ms) override;
     size_t staged_bytes() const override { return staged_.raw; }
@@ -131,6 +153,10 @@ private:
     void show_blocks(bool on);
     void set_opacity();
     void set_corners();
+    /* u_alert for this instant. The client sends how strong and how fast, the
+     * renderer owns the phase, so the glow keeps its rhythm across a repeated
+     * frame and needs no bytes on the wire. */
+    void set_alert(int64_t now_ms);
     void set_crop();
     void drop_objects();
 
@@ -139,7 +165,7 @@ private:
     size_t atlas_bytes_;
     uint32_t atlas_h_;
     crk::UploadPlanner planner_;   /* each update against shown_, and its quiet tiles */
-    crk::UploadPlanner motion_;    /* new frames against the packed one */
+    crk::UploadPlanner block_planner_;  /* packed bytes against block_src_ (block_pack.h) */
     crk::FrameClock clock_;
 
     /* The newest frame, not yet written while front_pending_; shown_ is what
@@ -160,7 +186,12 @@ private:
      * target holds its flushes until the next whole write. first_: the
      * scene's first write is still to go. */
     bool blocks_shown_ = false, buffer_stale_ = false, opaque_ = false, parked_ = false, first_ = false;
+    /* block_src_ is the packed bytes the shown bank holds; a whole packing
+     * fills it, an incremental one updates its rectangles. block_stale_:
+     * the bank may not hold block_src_ (the scene was made again, or a
+     * write failed), so the next packing is whole. */
     std::vector<uint8_t> block_src_, packed_;
+    bool block_stale_ = true;
     int64_t refine_due_ms_ = -1;
     Staged staged_;
 

@@ -95,6 +95,15 @@ struct VideoOptions {
     unsigned fit = 0;                       /* how the frame covers the quad:
         0 stretch (default); 1 centre crop (cover) -- keep the frame's own
         aspect, scale to fill, cut the overflow equally at both ends */
+    /* The overspeed rim (shape_mask.h cluster_alert): a breathing red glow
+     * along the inner arc's contour. Only the arc mode has one. 0 strength
+     * keeps every pixel of the picture untouched, which is what every layer
+     * but the panel map sends. */
+    unsigned alert_strength = 0;   /* 0..255: peak mix towards red */
+    unsigned alert_band = 0;       /* ring width inside the contour, quad px */
+    unsigned alert_hz_x10 = 0;     /* breaths a second, x10 (12 = 1.2 Hz) */
+    unsigned alert_bottom = 0;     /* quad px at the bottom the rim fades
+        out over (0: follows the picture to the last row) */
 };
 
 /* RGBA, straight alpha, w x h (0: the layer's w and h, which must then be
@@ -213,6 +222,11 @@ public:
     void edit(uint32_t ref, const std::string &lines);
     /* Everything of lo but its target. */
     void set(uint32_t ref, const LayerOptions &lo);
+    /* Refresh a video layer's overspeed rim in place (no rebuild): peak
+     * strength 0..255, band 0..400 quad px, breaths/s x10. Non-video refs
+     * are ignored by the renderer. */
+    void alert(uint32_t ref, uint32_t strength, uint32_t band, uint32_t hz_x10,
+               uint32_t bottom = 0);
     /* A mesh layer's camera and projection (orthographic or not as made). */
     void camera(uint32_t ref, const MeshOptions &mo);
     void uniform(uint32_t ref, const std::string &name, const std::vector<float> &v);

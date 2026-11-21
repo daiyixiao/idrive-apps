@@ -198,6 +198,11 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("shape_fade_bottom", "0");
     cfg.define("shape_fade_black", "0");
     cfg.define("shape_feather_top", "0");
+    cfg.define("alert", "1");
+    cfg.define("alert_limit_kmh", "0");
+    cfg.define("alert_grace", "1");
+    cfg.define("alert_band", "120");
+    cfg.define("alert_bottom", "0");
     cfg.define("shape_mask", "");
     cfg.define("shape_mask_size", "");
     cfg.define("speed_window", "");
@@ -348,6 +353,39 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         return false;
     }
     p.shape.feather_top = (uint32_t)v;
+    /* The overspeed rim. Defaults come from the profile parser's own values,
+     * so a profile written before this existed keeps the effect on and waits
+     * for a limit rather than turning it off. */
+    if (!whole(cfg.str("alert"), 0, 1, &v)) {
+        *err = "alert must be 0 or 1";
+        return false;
+    }
+    p.shape.alert = (uint32_t)v;
+    if (!whole(cfg.str("alert_limit_kmh"), 0, 250, &v)) {
+        *err = "alert_limit_kmh must be a whole number from 0 to 250";
+        return false;
+    }
+    p.shape.alert_limit = (uint32_t)v;
+    if (!whole(cfg.str("alert_grace"), 0, 30, &v)) {
+        *err = "alert_grace must be a whole number from 0 to 30";
+        return false;
+    }
+    p.shape.alert_grace = (uint32_t)v;
+    if (!whole(cfg.str("alert_band"), 0, 300, &v)) {
+        *err = "alert_band must be a whole number from 0 to 300";
+        return false;
+    }
+    p.shape.alert_band = (uint32_t)v;
+    /* The band at the bottom of the map the rim must not enter, quad px:
+     * the speed pod and the trip dial live there, and the arc's own outline
+     * is already past the panel's last row, so an unclipped rim spread along
+     * the bottom edge instead of ringing the picture. 0 keeps the rim
+     * following the contour all the way down. */
+    if (!whole(cfg.str("alert_bottom"), 0, 480, &v)) {
+        *err = "alert_bottom must be a whole number from 0 to 480";
+        return false;
+    }
+    p.shape.alert_bottom = (uint32_t)v;
     /* The stock silhouette as an alpha mask: an overlay layer paints the
      * bezel black outside it. Relative paths are resolved beside the profile,
      * where fullview-profile.sh puts the vehicles/ tree. */

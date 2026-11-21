@@ -67,6 +67,11 @@
 "uniform vec4 u_fade;\n" \
 "uniform sampler2D u_mask;\n" \
 "uniform float u_mask_on;\n" \
+"/* The overspeed rim (cluster_alert): x is the breathing strength already\n" \
+"   multiplied by its pulse, 0..1; y the ring's width inside the contour,\n" \
+"   quad px. x = 0 leaves every pixel alone, so every other layer and every\n" \
+"   non-arc profile is unaffected. */\n" \
+"uniform vec4 u_alert;\n" \
 "/* ID7 ordinary inner arc (ParkReel id7-ordinary-arc-v1). Selected by\n" \
 "   u_arch == 400; no profile uses an arch that large. In that mode the\n" \
 "   shape radii carry the arc instead of corner ellipses, in quad-local px:\n" \
@@ -79,7 +84,7 @@
 "   wide smoothstep feather, plus a top and bottom falloff. It replaces the\n" \
 "   r8 silhouette, which cut the two dials out of the picture and left a hard\n" \
 "   seam against the bezel. */\n" \
-"float cluster_arc() {\n" \
+"vec3 cluster_arc_field() {\n" \
 "    vec2 hs = max(u_corners.xy, vec2(1.0));\n" \
 "    vec2 p = v_uv * (2.0 * hs);\n" \
 "    float cy = clamp(u_shape.x, 1.0, 2.0 * hs.y);\n" \
@@ -94,10 +99,31 @@
 "    float ry = p.y < cy ? ryt : ryb;\n" \
 "    vec2 radii = vec2(max(hs.x, 1.0), ry);\n" \
 "    vec2 n = vec2((p.x - hs.x) / radii.x, (p.y - cy) / radii.y);\n" \
-"    float r = length(n);\n" \
-"    float slope = length(n / radii) / max(r, 0.0001);\n" \
+"    float r;\n" \
+"    float slope;\n" \
+"    /* Above the centre line: the plain ellipse the arc was tuned as. Below\n" \
+"       it: a superellipse of the same radii, |x/a|^1.6 + |y/b|^1.6 = 1. The\n" \
+"       ellipse pulled in far too fast down there -- 816 px wide on the\n" \
+"       centre line, 436 px at the last row, with the tangent already leaving\n" \
+"       horizontally -- so the sides bulged out over the instrument frame and\n" \
+"       then dived in. The exponent below 2 has the opposite effect to a\n" \
+"       rectangle: the walls leave the centre line heading more steeply\n" \
+"       downwards and reach the bottom row 330 px out instead of 436, which\n" \
+"       keeps the silhouette inside the frame. On the centre line both forms\n" \
+"       coincide exactly (q = |x|, gradient 1/rx), so the halves meet without\n" \
+"       a seam. Raising the exponent towards 2 walks it back to the plain\n" \
+"       ellipse, which is the knob to turn if this ever reads too narrow. */\n" \
+"    if (p.y < cy) {\n" \
+"        r = length(n);\n" \
+"        slope = length(n / radii) / max(r, 0.0001);\n" \
+"    } else {\n" \
+"        vec2 an = abs(n);\n" \
+"        float s = pow(an.x, 1.6) + pow(an.y, 1.6);\n" \
+"        r = pow(s, 0.625);                     /* s^(1/1.6) */\n" \
+"        vec2 g = vec2(pow(an.x, 0.6) / radii.x, pow(an.y, 0.6) / radii.y);\n" \
+"        slope = length(g) / max(pow(s, 0.375), 0.0001);   /* s^(1-1/1.6) */\n" \
+"    }\n" \
 "    float d = (r - 1.0) / max(slope, 0.0001);\n" \
-"    float a = 1.0 - smoothstep(-feather_use, 0.0, d);\n" \
 "    float H = 2.0 * hs.y;\n" \
 "    /* The top and bottom falloffs are configurable (u_fade, quad px):\n" \
 "       u_fade.x is where the top ramp reaches full alpha -- 0 keeps the\n" \
@@ -120,9 +146,13 @@
 "       exactly on the contour -- an overlay that tried to cover the fade\n" \
 "       had to be either narrower than the map's 168 px feather (a dark\n" \
 "       band past the visible edge) or wider (a grey one inside it). */\n" \
-"    if (u_fade.w < 0.5) a *= bot;\n" \
-"    a *= topA;\n" \
-"    return clamp(a, 0.0, 1.0);\n" \
+"    /* x = signed distance to the contour (quad px, negative inside),\n" \
+"       y = the left/right feather in use, z = how visible the picture is\n" \
+"       there once the straight ramps are applied. */\n" \
+"    return vec3(d, feather_use, topA * (u_fade.w < 0.5 ? bot : 1.0));\n" \
+"}\n" \
+"float cluster_arc(vec3 f) {\n" \
+"    return clamp((1.0 - smoothstep(-f.y, 0.0, f.x)) * f.z, 0.0, 1.0);\n" \
 "}\n" \
 "/* How far the bottom band is pushed towards black, 0..1. Only the arc mode\n" \
 "   with u_fade.w set has one; every other layer returns 0 and keeps its\n" \
@@ -132,8 +162,52 @@
 "    float H = 2.0 * max(u_corners.y, 1.0);\n" \
 "    return smoothstep(H - u_fade.y, H, v_uv.y * H);\n" \
 "}\n" \
-"float cluster_mask() {\n" \
-"    if (u_arch > 399.5) return cluster_arc();\n" \
+"/* The overspeed rim: a red band riding the map's contour. It is built from\n" \
+"   the arc's own field (cluster_arc_field), not from the mask's alpha: the\n" \
+"   alpha also carries the straight top and bottom ramps, and a band derived\n" \
+"   from it peaks halfway up those ramps -- a horizontal red streak across\n" \
+"   the frame instead of a rim around it. The caller mixes it into the\n" \
+"   colour AND takes max() with it for the alpha, so the rim shows on the\n" \
+"   contour even where the picture has already faded out.\n" \
+"   Only arc mode has this outline; a bitmap silhouette, a plain rounded\n" \
+"   rectangle and every overlay layer (the pods are not arches) return 0. */\n" \
+"float cluster_alert(vec3 f) {\n" \
+"    if (u_arch < 399.5 || u_alert.x < 0.004) return 0.0;\n" \
+"    /* x = d, y = feather, z = ramps; shared with cluster_mask(). */\n" \
+"    /* Peak ON the contour, not halfway up the feather. Riding the alpha's\n" \
+"       4a(1-a) put the glow a half-feather inside the edge (84 px on the\n" \
+"       G08) and, worse, multiplied it by the picture's own alpha: along the\n" \
+"       top and bottom ramps that alpha is near zero, so the two ends of the\n" \
+"       ring vanished and only the left and right arcs were left -- the whole\n" \
+"       thing read as a wash inside the map, not as a rim around it. */\n" \
+"    float band = clamp(u_alert.y, 10.0, 300.0);\n" \
+"    float din = clamp(-f.x / band, 0.0, 1.0);  /* 0 on the contour, 1 a band in */\n" \
+"    float dout = clamp(f.x / (0.5 * band), 0.0, 1.0);  /* and half a band out */\n" \
+"    /* A plateau, not a peak. (1-din)(1-dout) squared was at full strength\n" \
+"       only on the contour itself and already down to a quarter of it 40 px\n" \
+"       in, so an 80 px band read as a thin wash at the very edge. Holding\n" \
+"       full strength through the inner 55 % and easing out after it keeps\n" \
+"       the same outline -- and the same rounded ends -- but makes the band\n" \
+"       solid, which is what the driver has to see at a glance. */\n" \
+"    float core = 1.0 - smoothstep(0.55, 1.0, din);\n" \
+"    float outer = 1.0 - smoothstep(0.0, 1.0, dout);\n" \
+"    float ring = core * outer;\n" \
+"    /* u_alert.z: the band at the bottom of the quad the rim must not enter\n" \
+"       (quad px, 0 = none). The speed pod and the trip dial sit down there,\n" \
+"       and the ellipse's own outline is already past the panel's last row,\n" \
+"       so an unclipped rim piled up along the bottom edge as a red slab\n" \
+"       across the instruments instead of an outline. Only the rim is faded:\n" \
+"       the picture keeps its own shape_fade_bottom, which was set to cover\n" \
+"       the stock speed readout and must not be traded away for this. */\n" \
+"    float H = 2.0 * max(u_corners.y, 1.0);\n" \
+"    float botA = u_alert.z > 0.5\n" \
+"        ? 1.0 - smoothstep(H - u_alert.z, H, v_uv.y * H) : 1.0;\n" \
+"    /* The straight ramps dim the rim, they must not cut it: sqrt keeps most\n" \
+"       of the glow through the top and bottom fades so the ring stays closed. */\n" \
+"    return clamp(ring * sqrt(clamp(f.z, 0.0, 1.0) * botA) * u_alert.x, 0.0, 1.0);\n" \
+"}\n" \
+"float cluster_mask(vec3 f) {\n" \
+"    if (u_arch > 399.5) return cluster_arc(f);\n" \
 "    /* A profile's r8 silhouette, bound on the video layer itself, becomes\n" \
 "       the picture's alpha: outside the outline the map is transparent and\n" \
 "       the stock KOMBI scene shows through. u_mask_on keeps every other\n" \

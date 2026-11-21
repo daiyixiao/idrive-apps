@@ -498,6 +498,31 @@ void MapFeed::make_layer()
                 vo.shape_fade_black = fv.shape.fade_black != 0;
                 vo.shape_feather_top = fv.shape.feather_top;
             }
+            /* The overspeed rim rings the contour the inner arc fades out on,
+             * so only that mode has one, and the numbers sent are a strength
+             * and a rate -- the renderer owns the breathing (video_layer.h
+             * set_alert). Nothing over the limit, no reading or no limit
+             * leaves all three at zero and the shader's cluster_alert() at
+             * once returns 0, so the picture goes out untouched. */
+            alert_capable_ = !masked && fv.shape.alert && fv.shape.arch > 399;
+            if (alert_capable_) {
+                int limit = SpeedStore::instance().limit();
+                if (limit <= 0)
+                    limit = (int)fv.shape.alert_limit;
+                SpeedAlert a;
+                if (speed_alert(SpeedStore::instance().get(cld::now_ms()), limit, fv.shape.alert_grace, &a)) {
+                    vo.alert_strength = a.strength;
+                    vo.alert_band = fv.shape.alert_band;
+                    vo.alert_hz_x10 = a.hz_x10;
+                    vo.alert_bottom = fv.shape.alert_bottom;
+                }
+            }
+            /* These values go out with client_.video() below; remember them
+             * so refresh_alert() does not resend the same numbers. */
+            alert_sent_[0] = vo.alert_strength;
+            alert_sent_[1] = vo.alert_band;
+            alert_sent_[2] = vo.alert_hz_x10;
+            alert_sent_[3] = vo.alert_bottom;
         }
     }
     scaling_ = false;
@@ -1289,6 +1314,34 @@ void MapFeed::set_guide_hold(bool hold)
             client_.set(ps.layer, ps.lo);
         }
     }
+}
+
+void MapFeed::refresh_alert(int64_t now_ms)
+{
+    if (!layer_ || !client_.connected() || !alert_capable_)
+        return;
+    const ClusterShape &sh = cfg_.fullview.profile().shape;
+    int limit = SpeedStore::instance().limit();
+    if (limit <= 0)
+        limit = (int)sh.alert_limit;
+    uint32_t s = 0, b = 0, hz = 0;
+    SpeedAlert a;
+    if (speed_alert(SpeedStore::instance().get(now_ms), limit, sh.alert_grace, &a)) {
+        s = a.strength;
+        b = sh.alert_band;
+        hz = a.hz_x10;
+    }
+    /* The rim's bottom band is a per-car constant, and client_.alert()
+     * defaults it to 0: sending it every time is what keeps refresh_alert()
+     * from wiping the shape the layer was built with. */
+    const uint32_t bt = sh.alert_bottom;
+    if (s == alert_sent_[0] && b == alert_sent_[1] && hz == alert_sent_[2] && bt == alert_sent_[3])
+        return;
+    client_.alert(layer_, s, b, hz, bt);
+    alert_sent_[0] = s;
+    alert_sent_[1] = b;
+    alert_sent_[2] = hz;
+    alert_sent_[3] = bt;
 }
 
 void MapFeed::poll(int64_t now_ms)

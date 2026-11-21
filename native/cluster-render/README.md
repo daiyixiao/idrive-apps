@@ -457,9 +457,13 @@ cluster is offered, and what differs is in "iDrive 8".
 ## Upload budget
 
 Every layer of every client writes within one budget (`src/governor.h`,
-`kit/upload_pacer.h`). Its ceiling, `upload_kb_per_s`, is 5500 KB/s: on the
+`kit/upload_pacer.h`). Its ceiling, `upload_kb_per_s`, is 5200 KB/s: on the
 car the cluster flashed black at 8000 KB/s, and once removed a shown map
-after a minute averaging 5774 KB/s. The cap follows what the link shows while writes go (64 KB
+after a minute averaging 5774 KB/s -- and a ceiling close under that line
+(5500 was tried) left the vsomeip endpoint queue (20 MiB) filling until the
+KOMBI dropped the scene, on and off, whenever the link's other participants
+took their share; 10% of headroom keeps the queue draining. The cap follows
+what the link shows while writes go (64 KB
 or more written within the last second, whether or not the flush went);
 evidence at other times is logged, not counted:
 
@@ -482,7 +486,7 @@ evidence at other times is logged, not counted:
   one not answered is arbitration, not evidence.
 - The cap steps back up 500 KB/s after each minute of healthy upload (at
   least 64 KB a second written, nothing in the window), to the ceiling
-  `upload_kb_per_s` (5500). Idle time neither counts nor resets that minute.
+  `upload_kb_per_s` (5200). Idle time neither counts nor resets that minute.
 - A step down within a minute of a step up doubles the minute (up to
   10 min); 10 min without a step down restores it.
 - A removal that steps the cap down, or comes at the floor, holds the cap
@@ -517,7 +521,7 @@ comes back when the budget allows, and only the newest frame waits.
 
 The cap and why it is what it is are in the status
 (`cluster-render status`, `/run/cluster-render/status.txt`: `upload: cap
-5000 KB/s (ceiling 5500, floor 2000): lowered from 5500 KB/s: in 30 s, 2 x
+4700 KB/s (ceiling 5200, floor 2000): lowered from 5200 KB/s: in 30 s, 2 x
 scene removed`). Every client also gets a `budget` event when it changes.
 Once a minute, each shown target logs what its layers wrote since its last
 such line, and whether it is rendered: `target map: in the last 60 s its
@@ -529,7 +533,7 @@ renderer 00000000-0000-0000-0000-000000000001 subscribed for 412 s`.
 
 | Kind | What the client sends | What the service does |
 |---|---|---|
-| video | 4:2:0 atlases (`w*h*3/2` bytes) | `src/video_layer.h`: one persistent R8 buffer and sampler; dirty 64x64 tiles over a noise filter, settled after `settle_ms`; packed 4x4 blocks in two persistent RGBA8 buffers for motion the budget cannot cover; exact return; the frame clock; newest-frame-only; checked `setData` and flush |
+| video | 4:2:0 atlases (`w*h*3/2` bytes) | `src/video_layer.h`: one persistent R8 buffer and sampler; dirty 64x64 tiles over a noise filter, settled after `settle_ms`; packed 4x4 blocks in two persistent RGBA8 buffers for motion the budget cannot cover, themselves written incrementally, only the blocks whose packed bytes differ from what the shown bank holds; exact return; the frame clock; newest-frame-only; checked `setData` and flush |
 | image | RGBA rectangles that changed | one persistent RGBA8 buffer, written in those rectangles at most `fps` a second |
 | effect | a GLSL ES 1.00 fragment shader, uniforms (arrays too), binds to assets | a quad drawn by it; uniforms in the next flush; `u_time` at `time_fps`, or from the renderer's own clock |
 | mesh | parts: shaders, geometry (`M`), transforms, uniforms, binds to assets | a render pass of its own over its rect at its place in the stack, with its own perspective or orthographic camera (`src/mesh_layer.h`); each part's geometry immutable resources, replaced at most once a second within the budget; depth cleared, never colour |
@@ -576,6 +580,27 @@ Quads and mesh layers share one draw order. In RAMSES 19 each mesh layer is
 a render pass with its own camera, so the quads between two mesh layers
 share a 2D pass, and the passes' render order follows the stack exactly
 (`plan_passes` in `src/graph.h`). Without mesh layers a scene is one pass.
+
+### The overspeed rim
+
+A video layer whose quad uses the inner-arc silhouette can be given a red rim
+along that contour that breathes: AMAP's overspeed warning, drawn by us. It is
+`shape_mask.h`'s `cluster_alert()`, called from both the exact-atlas and the
+packed-block fragment shaders, so it costs no layer, no texture and no
+uploaded byte -- the pixels were going out anyway. What the client sends is
+three numbers, never a phase:
+
+| kv | meaning |
+|---|---|
+| `alert_strength` | 0..255; the peak mix of red over the map. 0: no rim, and `cluster_alert()` returns 0 on the first compare |
+| `alert_band` | the ring's width, quad px. It is centred half the arc's feather inside the contour, i.e. on the edge the eye sees, and falls off both ways |
+| `alert_hz_x10` | breaths a second x10; the renderer integrates its own clock, so a repeated frame still breathes |
+
+The ring is only drawn where the mask is (`u_arch` 400 mode), so a bitmap
+silhouette, a rounded rectangle and every overlay layer are untouched. The
+strength and the rate curves, and where the limit comes from, are the client's
+business: `waze-on-cluster` sends a stronger, faster rim the further over the
+limit the car is.
 
 ## Lifecycle
 

@@ -194,6 +194,12 @@ public:
      * service's tick, 1000 / fps; 0: as they come); lines coming faster
      * wait for the next. */
     void set_file_tick_ms(int ms) { file_tick_ms_ = ms; }
+    /* While a target's picture comes from a stream (a video layer), a change
+     * of its other layers rides the stream's next frame instead of a flush
+     * of its own: one composite of the whole panel each, for a pod's digits.
+     * Held at most this long, so a still picture never starves them. 0: every
+     * change flushes on its own, as before. */
+    void set_pod_flush_ms(int ms) { pod_flush_ms_ = ms; }
     /* How long a fade in or out takes; 0: none. */
     void set_fade_ms(int ms) { fade_ms_ = ms; }
     static const int64_t kFadeStepMs = 50;
@@ -252,6 +258,9 @@ private:
         int64_t file_flush_ms = -1;   /* its edits' last flush */
         Arrangement arr;
         bool dirty = false;    /* changed outside a layer's stage(): flush */
+        /* A small layer's write held for the stream's next frame
+         * (pod_flush_ms): when the wait began, -1 for not waiting. */
+        int64_t deferred_ms = -1;
         uint64_t tag = 0;
         bool flush_failing = false;
         /* The fade (above): where it is, what the layers were last
@@ -289,6 +298,9 @@ private:
     void attach(Entry &e, Target &t);
     /* A drawn layer on the target holds its flushes (Layer::holds_flush). */
     bool holds(const Target &t) const;
+    /* A drawn layer of this target's picture is a stream of frames: the
+     * target is flushed by them anyway. */
+    bool streaming(int ti) const;
     void apply_binds(Entry &e);
     void drop_effects(Entry &e);
     /* Every asset the layer samples has pixels; and its buffer holds them. */
@@ -303,6 +315,7 @@ private:
     crk::UploadPacer share_;
     int64_t slow_flush_us_ = 150000;
     int64_t file_tick_ms_ = 0;
+    int pod_flush_ms_ = 0;
     int fade_ms_ = 0;
     /* Bytes written this second, flushed or not: the link counts as
      * carrying load (for the governor's evidence and healthy time) from

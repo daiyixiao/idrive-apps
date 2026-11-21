@@ -39,6 +39,11 @@ vec3 rgb565(float lo, float hi) {
     return vec3(r / 31.0, g / 63.0, b / 31.0);
 }
 void main() {
+    /* Share the contour-distance work between the silhouette and alert. */
+    vec3 arc = vec3(0.0);
+    if (u_arch > 399.5) arc = cluster_arc_field();
+    float alert = cluster_alert(arc);
+    float mask = cluster_mask(arc);
     vec2 uv = v_uv * u_crop.xy + u_crop.zw;
     vec2 p = clamp(floor(uv * u_size), vec2(0.0), u_size - 1.0);
     vec2 blk = floor(p / 4.0);
@@ -55,7 +60,12 @@ void main() {
     /* Both quads must fade identically, or the picture would step when the
        renderer switches between them (see shape_mask.h). */
     c *= 1.0 - cluster_bottom_darken();
-    gl_FragColor = vec4(c, u_opacity * cluster_mask());
+    /* Same red rim as the exact atlas: switching between the two quads
+       during fast motion must not make the glow blink. */
+    c = mix(c, vec3(1.0, 0.16, 0.11), alert);
+    /* Same alpha rule as the exact atlas: the rim is visible on its own,
+       otherwise the contour the glow rides is the one place it cannot show. */
+    gl_FragColor = vec4(c, u_opacity * max(mask, alert));
 })";
 
 namespace {

@@ -195,7 +195,12 @@ void blur_pass(const uint8_t *in, uint8_t *out, uint32_t w, uint32_t h, uint32_t
         return;
     }
     const int win = (int)(2 * r + 1);
-    std::vector<uint8_t> tmp((size_t)w * h);
+    /* blur_pass runs up to six times per card draw, several draws a second.
+     * The scratch row was a fresh heap allocation each time; keep one buffer
+     * and grow it only when a larger card needs it (all draws are on the
+     * single render thread, and the buffer is fully rewritten before use). */
+    static std::vector<uint8_t> tmp;
+    tmp.resize((size_t)w * h);
     for (uint32_t y = 0; y < h; y++) {
         const uint8_t *row = in + (size_t)y * w;
         /* the window is x-r .. x+r clamped at the edges: r+1 copies of the
@@ -783,7 +788,83 @@ int SpeedStore::test() const
     return test_;
 }
 
+void SpeedStore::set_limit(int kmh)
+{
+    std::lock_guard<std::mutex> lock(mu_);
+    limit_ = (kmh < 1 || kmh > 250) ? 0 : kmh;
+    manual_ = limit_ != 0;
+}
+
+void SpeedStore::set_feed_limit(int kmh)
+{
+    std::lock_guard<std::mutex> lock(mu_);
+    feed_limit_ = (kmh < 1 || kmh > 250) ? 0 : kmh;
+}
+
+int SpeedStore::limit() const
+{
+    std::lock_guard<std::mutex> lock(mu_);
+    /* A limit somebody set by hand outranks the feed's: the feed's is a
+     * guess about the road, a hand-set one is what the driver is driving
+     * to. 0 clears the hand-set value, not the feed's. */
+    return manual_ ? limit_ : feed_limit_;
+}
+
+bool speed_alert(int kmh, int limit_kmh, unsigned grace, SpeedAlert *out)
+{
+    if (out)
+        *out = SpeedAlert();
+    if (!out || kmh < 0 || limit_kmh <= 0)
+        return false;
+    const int over = kmh - limit_kmh;
+    if (over < (int)grace)
+        return false;
+    /* Strength: 0.59 of the way to red just over the limit, 0.88 by 20 km/h
+     * over, then flat. The previous 0.45..0.72 was tuned when the shader's
+     * band peaked on the contour and fell away at once; with the band now a
+     * plateau the same numbers read as a solid red frame, and the shipped
+     * pair read as a faint wash nobody noticed. 0.88 at 20 over is the
+     * ceiling: past that the rim looks painted on, not breathing. */
+    const int span = over < 20 ? over : 20;
+    out->strength = (uint32_t)(150 + (75 * span) / 20);
+    /* Rate: ~0.98 Hz at the limit, ~2.4 Hz at +20, capped at 3.2 Hz. Amap
+     * reads as a slow breathing at the edge and a faster one past it, never
+     * as a strobe. */
+    int over_cap = over < 40 ? over : 40;
+    double hz = 0.9 + 0.075 * over_cap;
+    if (hz > 3.2)
+        hz = 3.2;
+    out->hz_x10 = (uint32_t)std::lround(hz * 10.0);
+    return true;
+}
+
 bool speed_read_shared(int *kmh)
+{
+    int limit = 0;
+    return speed_read_shared(kmh, &limit);
+}
+
+bool limit_read_shared(int *kmh)
+{
+    if (!kmh)
+        return false;
+    FILE *f = fopen(kLimitSharedPath, "r");
+    if (!f)
+        return false;
+    int v = 0;
+    const bool ok = fscanf(f, "%d", &v) == 1;
+    fclose(f);
+    if (!ok)
+        return false;
+    *kmh = (v < 1 || v > 250) ? 0 : v;
+    return true;
+}
+
+/* The file is an integer a line. The first is the speed, the second -- when
+ * there is one -- the road's limit: a writer that knows only the speed (the
+ * shipped app, the standalone source) leaves it out and the rim falls back
+ * to its own setting. */
+bool speed_read_shared(int *kmh, int *limit)
 {
     if (!kmh)
         return false;
@@ -792,15 +873,21 @@ bool speed_read_shared(int *kmh)
         return false;
     /* Read the last written value first: when the reading is stale a parked
      * car's 0 is still a 0, so we keep it instead of flashing dashes. */
-    int v = -1;
+    int v = -1, lim = 0;
     FILE *f = fopen(kSpeedSharedPath, "r");
     if (f) {
         if (fscanf(f, "%d", &v) != 1)
             v = -1;
+        if (fscanf(f, "%d", &lim) != 1)
+            lim = 0;
         fclose(f);
     }
     if (v < 0 || v > 300)
         v = -1;
+    if (lim < 1 || lim > 250)
+        lim = 0;
+    if (limit)
+        *limit = lim;
     const int64_t age = (int64_t)(time(nullptr) - st.st_mtime);
     if (age < 0 || age > kSpeedStaleMs / 1000) {
         /* Stale. A confirmed zero (parked) is held as 0; a stale non-zero
@@ -878,6 +965,24 @@ SpeedSourceWindow speed_cover_window(int32_t quad_x, int32_t quad_y, uint32_t qu
     return r;
 }
 
+/* Scratch planes for one card draw. The three cards are drawn one at a time
+ * on the single render thread (map_feed rotates them with `rr`), so one set
+ * is enough for all of them. Each buffer is resized before use and every
+ * byte is written before it is read; the atlas is copied out before the next
+ * draw overwrites these. Before this, every card draw allocated nine vectors
+ * on the heap -- 240x96 luma plus chroma and four more planes -- which at
+ * 5+2+2 fps is a steady malloc/free churn on the head unit. Sizing to the
+ * largest card seen keeps the allocations to a handful at startup. */
+struct DrawScratch {
+    std::vector<uint8_t> yp, up, vp, a, b, ca, cb, halo, glow;
+};
+
+static DrawScratch &draw_scratch()
+{
+    static DrawScratch s;
+    return s;
+}
+
 static bool speed_overlay_draw_masked(const uint8_t *src, uint32_t src_w, uint32_t src_h,
                                      const SpeedSourceWindow &win, const SpeedOverlaySpec &spec,
                                      const std::vector<uint8_t> &fg,
@@ -895,8 +1000,11 @@ static bool speed_overlay_draw_masked(const uint8_t *src, uint32_t src_w, uint32
     const bool have_frame = src && src_w && src_h && !(src_w & 1u) && !(src_h & 1u) && win.w >= 2 &&
                             win.h >= 2 && win.x + win.w <= src_w && win.y + win.h <= src_h;
 
-    std::vector<uint8_t> yp((size_t)w * h, 24);
-    std::vector<uint8_t> up((size_t)cw * ch, 128), vp((size_t)cw * ch, 128);
+    DrawScratch &sc = draw_scratch();
+    std::vector<uint8_t> &yp = sc.yp, &up = sc.up, &vp = sc.vp;
+    yp.assign((size_t)w * h, 24);
+    up.assign((size_t)cw * ch, 128);
+    vp.assign((size_t)cw * ch, 128);
     if (have_frame && !plain) {
         const double sx = (double)win.w / w, sy = (double)win.h / h;
         const double lens = spec.liquid ? (double)win.x + (double)win.w / 2.0 : 0.0;
@@ -935,11 +1043,14 @@ static bool speed_overlay_draw_masked(const uint8_t *src, uint32_t src_w, uint32
                 vp[(size_t)y * cw + x] = sample_chroma(src, src_w, src_h, 1, fx, fy);
             }
         const uint32_t r = std::max<uint32_t>(1, spec.blur / 4);
-        std::vector<uint8_t> a((size_t)w * h), b((size_t)w * h);
+        std::vector<uint8_t> &a = sc.a, &b = sc.b, &ca = sc.ca, &cb = sc.cb;
+        a.resize((size_t)w * h);
+        b.resize((size_t)w * h);
         blur_pass(yp.data(), a.data(), w, h, r);
         blur_pass(a.data(), b.data(), w, h, r);
         yp.swap(b);
-        std::vector<uint8_t> ca((size_t)cw * ch), cb((size_t)cw * ch);
+        ca.resize((size_t)cw * ch);
+        cb.resize((size_t)cw * ch);
         blur_pass(up.data(), ca.data(), cw, ch, r);
         blur_pass(ca.data(), up.data(), cw, ch, r);
         blur_pass(vp.data(), cb.data(), cw, ch, r);
@@ -958,7 +1069,8 @@ static bool speed_overlay_draw_masked(const uint8_t *src, uint32_t src_w, uint32
          * around them. A fifth-order halo would read as a drawn box; 2 px at
          * 40 % is a shadow tight enough to leave the map's letters visible. */
         const uint32_t halo_r = std::max<uint32_t>(1u, h / 36);
-        std::vector<uint8_t> halo((size_t)w * h, 0);
+        std::vector<uint8_t> &halo = sc.halo;
+        halo.assign((size_t)w * h, 0);
         blur_pass(fg.data(), halo.data(), w, h, halo_r);
         alpha->assign((size_t)w * h, 0);
         for (size_t i = 0; i < yp.size(); i++) {
@@ -1020,7 +1132,8 @@ static bool speed_overlay_draw_masked(const uint8_t *src, uint32_t src_w, uint32
      * the halo cut the glass from 45 to 20 and read as a block behind the
      * digits. A fifth of that is enough to seat the type without drawing a
      * shape of its own. */
-    std::vector<uint8_t> glow((size_t)w * h);
+    std::vector<uint8_t> &glow = sc.glow;
+    glow.resize((size_t)w * h);
     blur_pass(fg.data(), glow.data(), w, h, 3);
     for (size_t i = 0; i < yp.size(); i++)
         yp[i] = sat((int)yp[i] - (int)glow[i] * 20 / 255);
@@ -1488,14 +1601,17 @@ static void trip_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
     uint32_t n = 1;
     for (int v = remain; v >= 10; v /= 10) n++;
 
-    uint32_t dh = (uint32_t)(h * 0.46);
+    /* One type step up from the shipped 0.46: the reading was hard to make
+     * out at a glance on the cluster. The width-fitting loop below still
+     * wins for a long route, so a bigger step can never overflow the card. */
+    uint32_t dh = (uint32_t)(h * 0.54);
     uint32_t dw = 0, gap = 0, t = 0, ucap = 0;
     uint32_t num_w = 0, clock_w = 0, left_w = 0, content_w = 0;
     auto layout = [&]() {
         dw = (uint32_t)(dh * 0.56);
         gap = std::max<uint32_t>(3u, dw / 6);
         t = std::max<uint32_t>(3u, dh / 9);
-        ucap = std::max<uint32_t>(9u, std::min<uint32_t>(h * 7 / 50, dh * 2 / 5));
+        ucap = std::max<uint32_t>(10u, std::min<uint32_t>(h * 9 / 50, dh * 2 / 5));
         num_w = n * dw + n * gap + text_width(unit, ucap);
         clock_w = 4 * dw + 5 * gap + std::max<uint32_t>(2u, dw / 4);
         const uint32_t lab_gap = gap * 2;
@@ -1707,6 +1823,7 @@ bool guidance_read_shared(GuidanceData *out)
         else if (!strcmp(key, "arrival_hh")) d.arrival_hh = atoi(val);
         else if (!strcmp(key, "arrival_mm")) d.arrival_mm = atoi(val);
         else if (!strcmp(key, "eta_min")) d.eta_min = atoi(val);
+        else if (!strcmp(key, "limit_kmh")) d.limit_kmh = atoi(val);
         else if (!strcmp(key, "road")) {
             /* A street name has spaces, so %s above stopped at the first one:
              * take the rest of the line and trim it. */
@@ -1725,6 +1842,8 @@ bool guidance_read_shared(GuidanceData *out)
     if (d.arrival_hh < 0 || d.arrival_hh > 23 || d.arrival_mm < 0 || d.arrival_mm > 59) {
         d.arrival_hh = d.arrival_mm = -1;
     }
+    if (d.limit_kmh < 1 || d.limit_kmh > 250)
+        d.limit_kmh = -1;
     const int64_t age = (int64_t)(time(nullptr) - st.st_mtime);
     if (age < 0 || age > kGuidanceStaleMs / 1000)
         d = GuidanceData();

@@ -112,6 +112,12 @@ uniform vec4 u_crop;
 varying vec2 v_uv;
 )" CRK_SHAPE_MASK_GLSL R"(
 void main() {
+    /* The silhouette and overspeed rim use the same signed-distance field.
+       Evaluate it once per fragment rather than once in each helper. */
+    vec3 arc = vec3(0.0);
+    if (u_arch > 399.5) arc = cluster_arc_field();
+    float alert = cluster_alert(arc);
+    float mask = cluster_mask(arc);
     /* u_crop = (scale.x, scale.y, bias.x, bias.y): the frame-space centre
        crop. The silhouette mask keeps sampling v_uv, so cropping the picture
        never moves the outline or its feathered edge. */
@@ -126,7 +132,15 @@ void main() {
     /* The bottom band's fade to black (shape_mask.h): the picture keeps its
        alpha there, so the darkening has to come from the colour. */
     rgb *= 1.0 - cluster_bottom_darken();
-    gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), u_opacity * cluster_mask());
+    /* The overspeed rim (shape_mask.h cluster_alert): a breathing red glow
+       along the map's own contour. Mixing, not adding, keeps a street under
+       it a street instead of clipping to pink. */
+    rgb = mix(rgb, vec3(1.0, 0.16, 0.11), alert);
+    /* The rim carries its own alpha: on the contour the picture is already
+       transparent, so multiplying the glow by cluster_mask() would erase it
+       exactly where it has to be seen. max() keeps the picture's silhouette
+       and lets the rim stand on the bezel as well. */
+    gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), u_opacity * max(mask, alert));
 })";
 
 namespace {

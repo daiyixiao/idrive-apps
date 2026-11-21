@@ -663,14 +663,18 @@ decoder skips the pictures of frames it is behind on ("Losses"). Real Waze
 sent up to about 16 frames a second on the car.
 
 **Upload budget.** The budget belongs to cluster-render and is shared by all
-its clients: a 5500 KB/s ceiling, stepping down by 500 KB/s to 2000 KB/s on
+its clients: a 5200 KB/s ceiling, stepping down by 500 KB/s to 2000 KB/s on
 sustained congestion and recovering slowly. Set it with `upload_kb_per_s` in
 `/var/opt/cluster-render/cluster-render.local.conf`. This tool's own
 `upload_kb_per_s` and `upload_burst_ms` keys are accepted and ignored with a
 warning naming that file. On the car 8000 KB/s made the cluster flash black;
 6000 KB/s stayed smooth with packed motion and no failed writes, but the
 cluster once removed a shown map after a minute averaging 5774 KB/s, so the
-ceiling sits below that. Real Waze
+ceiling sits below that -- with 10% of headroom, because a ceiling close
+under the failure line left the endpoint queue slowly filling until the
+scene was dropped, on and off. While the blocks are what shows, a packed
+write carries only the blocks whose packed bytes differ from what the shown
+bank holds, so partly moving frames cost only their moving part. Real Waze
 transitions peaked at about 3.2 MB/s. Every head-unit participant shares
 the link to the cluster, so an upload that outruns it can drop other contents
 too. Details: the cluster-render README.

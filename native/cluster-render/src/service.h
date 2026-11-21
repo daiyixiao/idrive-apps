@@ -34,6 +34,9 @@ struct ServiceConfig {
     GovernorConfig budget;   /* ceiling 5500, floor 2000, step 500 KB/s */
     int upload_burst_ms = 250;
     int slow_flush_ms = 150;
+    /* A small layer's change waits this long for the stream's next frame
+     * instead of a flush of its own (compositor.h); 0: flushes alone. */
+    int pod_flush_ms = 0;
     int fps = 30;                /* the loop's tick while a target is up */
     int fade_ms = 250;           /* a target's layers fade in when it is shown, and out before it is released */
     std::string socket_path = "/dev/shm/cluster-render/render.sock";

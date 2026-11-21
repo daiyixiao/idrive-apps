@@ -164,7 +164,7 @@ int main()
         check(p.guidance_pod.enabled && p.trip_pod.enabled &&
                   p.guidance_pod.rect.x == 1304 && p.guidance_pod.rect.y == 326 &&
                   p.guidance_pod.rect.w == 332 && p.guidance_pod.rect.h == 96 &&
-                  p.trip_pod.rect.x == 720 && p.trip_pod.rect.y == 628 &&
+                  p.trip_pod.rect.x == 720 && p.trip_pod.rect.y == 638 &&
                   p.trip_pod.rect.w == 480 && p.trip_pod.rect.h == 72 &&
                   p.speed_pod.blur == 20 && p.guidance_pod.blur == 20 &&
                   p.trip_pod.blur == 20 &&
@@ -189,7 +189,7 @@ int main()
                 std::string(car) + " keeps the speed pod at the 1:1 source");
         rect_is(p_1to1.guidance_pod.rect, 1304, 326, 332, 96,
                 std::string(car) + " keeps the turn pod at the 1:1 source");
-        rect_is(p_1to1.trip_pod.rect, 720, 628, 480, 72,
+        rect_is(p_1to1.trip_pod.rect, 720, 638, 480, 72,
                 std::string(car) + " keeps the trip bar on the map's bottom edge at the 1:1 source");
         check(whole.profile().shape.top_rx == 374 && whole.profile().shape.top_ry == 354 &&
                   whole.profile().shape.bottom_rx == 408 && whole.profile().shape.bottom_ry == 168 &&
@@ -519,10 +519,10 @@ int main()
               g08.profile().shape.top_ry == 354 && g08.profile().shape.bottom_rx == 408 &&
               g08.profile().shape.bottom_ry == 168 && g08.profile().shape.arch == 400,
           "G08 carries the inner-arc parameters: cy / ry_top / ry_bottom / feather");
-    check(g08.profile().shape.fade_top == 0 && g08.profile().shape.fade_bottom == 1 &&
+    check(g08.profile().shape.fade_top == 0 && g08.profile().shape.fade_bottom == 20 &&
               g08.profile().shape.fade_black == 0 && g08.profile().shape.feather_top == 0,
-          "G08 keeps the map's own colours and contour to the panel's bottom edge: no bottom "
-          "fade (1 px, the last row) and no darkening band; the radii and top feather are untouched");
+          "G08 keeps the map's own colours and contour down to y=700, then fades the last "
+          "20 px so KOMBI's bottom speed/gear reads through; no darkening band, radii intact");
     check(g08.set_mode("panel-safe", &err), "G08 panel-safe parses");
     const FullViewPlan g08_safe = g08.plan(1920, 720, 1088, 480);
     rect_is(g08_safe.rect, 144, 0, 1632, 720, "G08 panel-safe is the whole panel quad");
@@ -539,6 +539,14 @@ int main()
     check(g08.profile().shape_mask.empty() && g08.profile().shape_mask_w == 0 &&
               g08.profile().shape_mask_h == 0,
           "G08 sends no bitmap silhouette in arc mode");
+    /* The overspeed rim: on by default, a limit only when one arrives from
+     * the feed or the driver sets one, one km/h of grace, a band narrow
+     * enough to stay even around the ellipse's tight left and right ends,
+     * and its own bottom fade so the glow never reaches the speed pod. */
+    check(g08.profile().shape.alert == 1 && g08.profile().shape.alert_limit == 0 &&
+              g08.profile().shape.alert_grace == 1 && g08.profile().shape.alert_band == 80 &&
+              g08.profile().shape.alert_bottom == 170,
+          "G08 carries the overspeed rim's defaults (on, no limit, 1 km/h grace, 80 px band, 170 px bottom fade)");
     /* The speed is self-drawn now: the silhouette stays whole, and the pod's
      * rect is in panel pixels (it doubles as the overlay layer's frame). */
     check(!g08.profile().speed_window.set() && !g08_safe.speed_window.set(),
@@ -561,7 +569,7 @@ int main()
           "G08 asks for the maneuver card, the trip card and the speed card");
     check(g08.profile().guidance_pod.rect.x == 1304 && g08.profile().guidance_pod.rect.y == 326 &&
               g08.profile().guidance_pod.rect.w == 332 && g08.profile().guidance_pod.rect.h == 96 &&
-              g08.profile().trip_pod.rect.x == 720 && g08.profile().trip_pod.rect.y == 628 &&
+              g08.profile().trip_pod.rect.x == 720 && g08.profile().trip_pod.rect.y == 638 &&
               g08.profile().trip_pod.rect.w == 480 && g08.profile().trip_pod.rect.h == 72,
           "speed and turn share one row at the stock readout x centres; trip a 480x72 strip on the map's bottom edge");
 
@@ -573,11 +581,11 @@ int main()
      * cluster_arc() in shape_mask.h, with this profile's radii AND its
      * fade_bottom (u_fade.y), is reproduced here verbatim: botStart is
      * H - u_fade.y when set, else the shipped 0.667H; botEnd is H when set,
-     * else 0.889H. G08 sets neither a bottom fade nor a darkening band now:
-     * fade_bottom = 1 shortens the ramp to the last row, so the map keeps its
-     * contour AND its own light all the way down and the trip strip sits on
-     * plain map. A card is "on the map" when its darkest sampled point still
-     * has a quarter of the map under it. */
+     * else 0.889H. G08 fades the last 20 px (700..720) to transparent and
+     * sets no darkening band, so the map keeps its contour AND its own light
+     * down to y=700 -- exactly under the trip strip -- then yields the very
+     * bottom row to KOMBI. A card is "on the map" when its darkest sampled
+     * point still has a quarter of the map under it. */
     auto smoothstep = [](double e0, double e1, double x) {
         double t = (x - e0) / (e1 - e0);
         t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
@@ -623,11 +631,11 @@ int main()
         return m;
     };
     /* The bottom strip is measured against the map's own bottom edge: walk
-     * down a column and find the last row the map still lights. With
-     * shape_fade_black the contour is opaque to y=720, so the floor is the
-     * panel's last row and the strip has map under all of its 72 px; the
-     * black it sits on is that map darkening, not a layer over it. Because
-     * the strip is centred, both ends see the same contour -- unlike the old
+     * down a column and find the last row the map still lights. With a 20 px
+     * bottom fade the map yields y=700..720 to KOMBI's own speed/gear, so the
+     * floor sits inside that ramp, just below the strip's lower edge at 700;
+     * the strip itself is on opaque map along its whole 72 px. Because the
+     * strip is centred, both ends see the same contour -- unlike the old
      * right-hand card, whose outer corner sat on the ellipse as well. */
     auto map_floor = [&](uint32_t x) {
         uint32_t y = 720;
@@ -649,7 +657,7 @@ int main()
      * whatever the contour does there still shows. */
     check(mean_alpha(g08.profile().speed_pod.rect) > 0.90 &&
               mean_alpha(g08.profile().trip_pod.rect) > 0.60 &&
-              map_alpha(960.0, 628.0 + 36.0) > 0.70,
+              map_alpha(960.0, 638.0 + 36.0) > 0.70,
           "the speed card is on fully lit map and the strip's body on the map, "
           "its bottom corners inside the arc's feather");
     {
@@ -659,13 +667,16 @@ int main()
         const int t_bottom = (int)(tp.y + tp.h);
         const double t_mid = map_darken(tp.y + tp.h / 2.0);
         const double t_end = map_darken((double)t_bottom);
-        /* The strip ends at y=700 on map that is opaque to within one row of
-         * the panel's bottom edge, and nothing dims it any more: the readings
-         * sit on the map's own pixels, which is why the card is drawn without a
-         * plate -- a blurred pane there would erase the street name the map
-         * draws at that row. */
-        check(t_bottom == 700 && t_floor >= 719,
-              "the strip sits on map that is still opaque to the panel's bottom row");
+        /* The strip ends at y=710, ten px into the 20 px fade (700..720).
+         * Its last row still has map under it, and nothing dims it: the
+         * readings sit on the map's own pixels, which is why the card is
+         * drawn without a plate -- a blurred pane there would erase the
+         * street name the map draws at that row. The fade runs out by
+         * ~y=715, handing the very bottom to KOMBI's readout. */
+        check(t_bottom == 710 && t_floor >= 705 && t_floor <= 718,
+              "the strip ends at y=710 inside the 20 px fade, which starts at y=700");
+        check(map_alpha(960.0, 700.0) > 0.35 && map_alpha(960.0, 719.0) < 0.05,
+              "y=700 under the strip is still map; the bottom row has faded out to reveal KOMBI");
         check(t_mid == 0.0 && t_end == 0.0,
               "no darkening band: the map keeps its own light under the strip");
         check(tp.x + tp.w / 2 == 960 && tp.h == 72,

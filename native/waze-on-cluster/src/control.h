@@ -13,6 +13,14 @@
  *                  {"cmd":"speed","kmh":n}    the app's live Vehicle2 speed, whole km/h;
  *                                            -1 or 65535: unknown (the pod draws dashes)
  *                  {"cmd":"speed","test":n}   pin a speed on the bench, -1 to clear
+ *                  {"cmd":"limit","limit":n}  the road's speed limit for the
+ *                                            overspeed rim (1..250; 0: unknown).
+ *                                            A setting, not a reading: it stands
+ *                                            until changed, and outranks the
+ *                                            guidance feed's own limit. Whoever
+ *                                            cannot take the owner slot can
+ *                                            write /dev/shm/waze-on-cluster-limit
+ *                                            instead (speed_overlay.h).
  *   tool -> owner  {"ev":"status",...,"hide_bmw_guidance":0|1,"guide_disabled":0|1,
  *                   "cluster":0|1,"hud":0|1,"hud_state":"off"|"disabled"|"idle"|"starting"|"showing"|...,
  *                   "hud_width_pct":...,"hud_x":...,"hud_y":...,"hud_keep_shown":0|1}

@@ -144,11 +144,29 @@ function short(v) {
 function norm(k) { return String(k).toLowerCase().replace(/[^a-z0-9]/g, ''); }
 function finite(n) { return typeof n === 'number' && isFinite(n); }
 
+/* The road's speed limit, when the provider publishes one. The event list is
+ * the HUD's own carrier for it (speedLimitAssistInfo), but on this unit AMAP
+ * sends {nil:"NO_VALUE"} and its inner shape is therefore unknown -- so any
+ * numeric leaf that could be a limit is taken. -1 means "no limit known", and
+ * the native side then falls back to the profile's alert_limit_kmh. */
+function limitOf(ev) {
+    var s = ev && ev.intersection && ev.intersection.speedLimitAssistInfo;
+    if (!s || typeof s !== 'object' || s.nil) return -1;
+    var keys = Object.keys(s);
+    for (var i = 0; i < keys.length; i++) {
+        var v = s[keys[i]];
+        if (!finite(v) || v <= 0) continue;
+        if (v <= 250 && Math.abs(v - Math.round(v)) < 0.01) return Math.round(v);  /* km/h */
+        if (v <= 70) return Math.round(v * 3.6);                                 /* m/s */
+    }
+    return -1;
+}
+
 function blank() {
     return { turn: TURN_NONE, distance_m: -1, remain_m: -1, arrival_hh: -1,
              arrival_mm: -1, eta_min: -1, road: '', road_rank: 0, last: 0,
              maneuver_at: 0, nx_at: 0, turn_rank: 0, turn_at: 0,
-             nav_active: 0 };
+             nav_active: 0, limit_kmh: -1 };
 }
 
 /* A scratch accumulator: field names tell us which numbers are which. */
@@ -519,6 +537,7 @@ function publish(live, active) {
         'eta_min=' + v.eta_min,
         'road=' + v.road,
         'nav_active=' + v.nav_active,
+        'limit_kmh=' + v.limit_kmh,
         'updated=' + Math.floor(Date.now() / 1000)
     ];
     var tmp = OUT + '.tmp';
@@ -662,6 +681,9 @@ function main() {
         if (!pick) pick = evs[0];
         var s = scratch();
         extractEvent(pick, s);
+        /* The limit rides along with the maneuver, not instead of it: it is
+         * in the same event and costs nothing to read. */
+        live.limit_kmh = limitOf(pick);
         var now = Date.now();
         if (merge(live, s, now)) {
             publish(live, true);

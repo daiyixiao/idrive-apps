@@ -78,6 +78,24 @@ struct ClusterShape {
      * hid the phone's cards; a small value keeps the edge and shows them.
      * 0: the shipped feather. */
     uint32_t feather_top = 0;
+    /* The overspeed rim (shape_mask.h cluster_alert): once the car is
+     * `alert_grace` km/h over the road's limit, the map's contour gets a red
+     * glow that breathes faster the further over it goes. alert = 0 turns it
+     * off; alert_limit_kmh is the fallback limit for when nothing else knows
+     * one (0: none, and the rim simply stays off); alert_band is the ring's
+     * width inside the contour, quad px. Only the arc mode has the outline
+     * this rings. */
+    uint32_t alert = 1;
+    uint32_t alert_limit = 0;
+    uint32_t alert_grace = 1;
+    uint32_t alert_band = 120;
+    /* The band at the bottom of the quad (px) the rim fades out over: the
+     * speed pod and the trip dial sit down there, and the outline itself is
+     * past the panel's last row, so without this the glow piles up along the
+     * bottom edge as a red slab instead of ringing the picture. The map's
+     * own shape_fade_bottom is untouched -- it covers the stock speed
+     * readout and is not this effect's to spend. */
+    uint32_t alert_bottom = 0;
     bool set() const { return top_rx || top_ry || bottom_rx || bottom_ry; }
 };
 

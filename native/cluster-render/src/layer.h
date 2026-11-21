@@ -133,6 +133,10 @@ public:
     virtual void arrange(bool drawn, int32_t order) = 0;
     /* params.rect or params.opacity changed. */
     virtual void place() = 0;
+    /* Live-update the overspeed rim's strength/band/rate on a video layer
+     * without rebuilding it. Other layer kinds ignore it. True when the
+     * layer took the new values. */
+    virtual bool set_alert_params(uint32_t, uint32_t, uint32_t, uint32_t) { return false; }
     /* The layer draws its own opacity (video and image): params.opacity
      * times its target's fade. */
     virtual bool fades() const { return false; }

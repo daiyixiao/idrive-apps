@@ -31,12 +31,25 @@ const int64_t kSpeedStaleMs = 10000;
 
 /* The app's page closes the control socket when hidden, but the speed still
  * has to reach the pod. It also writes this world-readable file in /dev/shm
- * every couple of seconds; the tool polls it. A plain integer, no JSON. */
+ * every couple of seconds; the tool polls it. A plain integer, no JSON.
+ * An optional second integer on its own line is the road's limit. */
 const char *const kSpeedSharedPath = "/dev/shm/waze-on-cluster-speed";
+
+/* The road's limit for the overspeed rim, as one integer, world readable and
+ * writable: whoever knows it writes it here (the app, a script on the car, a
+ * future road-data feed). It is a setting, not a reading, so it does not go
+ * stale -- a sign stays a sign -- and 0 or a missing file means "unknown".
+ * This is the route that does not need the control socket's owner slot, which
+ * the HMI app holds. */
+const char *const kLimitSharedPath = "/dev/shm/waze-on-cluster-limit";
+
+/* False when the file is missing. True with 0 when it says so. */
+bool limit_read_shared(int *kmh);
 
 /* False when the file is not there at all. True with -1 when it is stale or
  * unreadable, so a stopped app shows dashes rather than an old number. */
 bool speed_read_shared(int *kmh);
+bool speed_read_shared(int *kmh, int *limit);
 
 class SpeedStore {
 public:
@@ -52,11 +65,25 @@ public:
     void set_test(int kmh);
     int test() const;
 
+    /* The road's limit, from whichever source knows it: pushed over the
+     * control socket (set_limit: what a driver or a bench pins), or read out
+     * of the guidance feed's shared file when a provider publishes one
+     * (set_feed_limit). 0: unknown, and the overspeed rim stays off.
+     * A limit does not age like a speed: the sign the feed read a minute ago
+     * is still the sign we are passing, so this only changes when a new one
+     * arrives. A hand-set value outranks the feed's until cleared with 0. */
+    void set_limit(int kmh);
+    void set_feed_limit(int kmh);
+    int limit() const;
+
 private:
     SpeedStore() = default;
     mutable std::mutex mu_;
     int kmh_ = -1;
     int test_ = -1;
+    int limit_ = 0;         /* hand-set, and it wins while it is set */
+    int feed_limit_ = 0;    /* the limit the guidance feed last reported */
+    bool manual_ = false;
     int64_t at_ms_ = 0;
 };
 
@@ -106,6 +133,30 @@ void speed_seven_segment(uint32_t dw, uint32_t dh, uint32_t thickness, std::vect
 
 /* True when the spec's dimensions can be sent as a video layer's frame. */
 bool speed_spec_valid(const SpeedOverlaySpec &spec);
+
+/* ---- Overspeed rim -------------------------------------------------------
+ * AMAP's own overspeed warning is a red glow breathing along the map's
+ * border. Here the border is the inner arc the map fades out on, and the
+ * glow is drawn by the map layer's own fragment shader (shape_mask.h
+ * cluster_alert), so it follows the silhouette exactly, costs no layer, no
+ * uplink and no extra bytes: the shader re-colours pixels already going out.
+ *
+ * What the client sends is how strong and how fast, never a phase. The
+ * renderer owns the breathing, so the rhythm survives a repeated frame and
+ * needs nothing on the wire per frame.
+ *
+ * The strength ramps so that just over the limit is a hint and well over it
+ * is unmistakable, and the rate rises with how far over: that is the whole
+ * "the more over, the faster it flashes" behaviour, with a cap so a
+ * motorway overspeed does not turn into a strobe. */
+struct SpeedAlert {
+    uint32_t strength = 0;   /* 0..255: peak mix of red over the map */
+    uint32_t hz_x10 = 0;     /* breaths a second, x10 (12 = 1.2 Hz) */
+};
+
+/* False when there is nothing to warn about: no reading, no limit, or still
+ * within `grace` km/h of it. `grace` is the profile's alert_grace. */
+bool speed_alert(int kmh, int limit_kmh, unsigned grace, SpeedAlert *out);
 
 /* ---- Guidance / ETA pods -------------------------------------------------
  * The phone draws its maneuver card and its arrival time into the alternate
@@ -205,9 +256,16 @@ struct GuidanceData {
      * a stale arrival clock and a stale arrow on the glass. 0 hides both
      * cards, glass included -- map_feed's card_active drives the layer. */
     int nav_active = 0;
-    /* ProjectedModeGuiding publishes waypoints (arrival clock, travel time,
-     * remaining distance) about every ten seconds, but the maneuver itself
-     * only travels in method arguments we never intercept.
+    /* The road's speed limit, when the provider publishes one: the event
+     * list's speedLimitAssistInfo is the HUD's own carrier for it. AMAP
+     * leaves it at NO_VALUE on this unit, so -1 (unknown) is the normal
+     * reading; a provider that fills it makes the overspeed rim work with no
+     * setting of its own. The value is copied into SpeedStore, so it
+     * outlives the reading the way the sign it came from does. */
+    int limit_kmh = -1;
+    /* ProjectedModeGuiding publishes waypoints (arrival clock, travel time)
+     * about every ten seconds, but the maneuver itself only travels in method
+     * arguments we never intercept.
      *
      * Each card therefore has its own test. The turn card needs a real
      * maneuver distance: when none has been announced the route's total is

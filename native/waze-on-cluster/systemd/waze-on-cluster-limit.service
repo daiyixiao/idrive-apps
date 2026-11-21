@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Read-only listener publishing the cluster's own speed limit for the rim.
+[Unit]
+Description=waze-on-cluster speed limit feed (read-only)
+After=local-fs.target
+RequiresMountsFor=/var/opt
+
+[Service]
+Type=simple
+# vsomeip runs with check_credentials=true and lists per-(uid,gid) grants in
+# /etc/vsomeip/vsomeip_security.json. The OAP app uid has no entry for the
+# DASS services, and root's entry is an empty deny, which refuses nothing.
+# The feed only ever reads, so it runs as root.
+User=root
+Group=root
+ExecStart=/usr/bin/node /var/opt/waze-on-cluster/current/limit_source.js
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

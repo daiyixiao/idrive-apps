@@ -136,6 +136,7 @@ public:
         auto hks = msg.find("hud_keep_shown");
         auto htest = msg.find("hud_test");
         auto kmh = msg.find("kmh"), stest = msg.find("test");
+        auto limit = msg.find("limit");
         if (cmd == "start" && it != msg.end()) {
             log_info("start %s", it->second.c_str());
             if (!feeds_->set_target(it->second))
@@ -202,6 +203,15 @@ public:
                 const long v = std::strtol(stest->second.c_str(), nullptr, 10);
                 SpeedStore::instance().set_test((v < 0 || v > 300) ? -1 : (int)v);
             }
+        } else if (cmd == "limit" && limit != msg.end()) {
+            /* The road's speed limit for the overspeed rim, when whoever is
+             * driving knows it and the navigation does not publish one:
+             * {"cmd":"limit","limit":"60"}, 0 to clear. It is a setting, not
+             * a reading, so it stands until it is changed; the feed's own
+             * value (guidance limit_kmh) is the fallback it overrides. */
+            const long v = std::strtol(limit->second.c_str(), nullptr, 10);
+            SpeedStore::instance().set_limit((v < 0 || v > 250) ? 0 : (int)v);
+            log_info("alert: speed limit %ld km/h", (long)SpeedStore::instance().limit());
         } else if (cmd == "fullview" &&
                    (msg.count("mode") || msg.count("scale_pct") || msg.count("offset_x") ||
                     msg.count("offset_y") || msg.count("keep_aspect") || msg.count("transparent"))) {
@@ -467,6 +477,7 @@ int serve(Config cfg)
     AltScreen::State alt_state = AltScreen::Unknown;
     int64_t alt_read_ms = 0;
     int64_t speed_read_ms = 0;
+    int64_t slow_read_ms = 0;   /* limit / guidance / rim: once a second */
     for (;;) {
         std::vector<pollfd> p = {{sig_fd, POLLIN, 0}, {control.listen_fd(), POLLIN, 0}, {control.owner_fd(), POLLIN, 0},
                                  {producer.ready_fd(), POLLIN, 0}};
@@ -488,15 +499,42 @@ int serve(Config cfg)
         const int64_t now = now_ms();
         /* The app's page can be hidden, with its control socket closed, while
          * the driver still watches the cluster. Its shared file is the other
-         * half of the speed feed; poll it once a second, no thread needed. */
-        if (now - speed_read_ms >= 1000) {
+         * half of the speed feed. Read it five times as often as the old one
+         * second: the speed digits felt a beat behind the car, and the rim
+         * needs a fresh reading to breathe at the right rate. No thread. */
+        if (now - speed_read_ms >= 200) {
             speed_read_ms = now;
             int kmh = -1;
             if (speed_read_shared(&kmh))
                 SpeedStore::instance().set(kmh, now);
+        }
+        /* Limit, route data and the rim update change slowly and cost more
+         * to parse; once a second is plenty. */
+        if (now - slow_read_ms >= 1000) {
+            slow_read_ms = now;
+            /* Whoever knows the road's limit writes it to /dev/shm (the app,
+             * a script, a road-data feed). It is a setting, so it stays put
+             * until it is rewritten or removed, and 0 means unknown again. */
+            int lim = 0;
+            if (limit_read_shared(&lim))
+                SpeedStore::instance().set_limit(lim);
             GuidanceData gd;
-            if (guidance_read_shared(&gd))
+            if (guidance_read_shared(&gd)) {
                 GuidanceStore::instance().set(gd, now);
+                /* A provider that publishes the road's limit makes the
+                 * overspeed rim work with nothing set by hand. The limit is
+                 * kept even when the reading goes stale (a sign does not
+                 * expire), and dropped when the route ends: a limit left over
+                 * from the last route would flash at motorway speed. */
+                if (gd.limit_kmh > 0)
+                    SpeedStore::instance().set_feed_limit(gd.limit_kmh);
+                else if (!gd.nav_active)
+                    SpeedStore::instance().set_feed_limit(0);
+            }
+            /* The rim's strength/rate were frozen at layer creation. Refresh
+             * them from the live speed/limit without rebuilding the layer. */
+            if (MapFeed *m = feed.cluster())
+                m->refresh_alert(now);
         }
         uint64_t id = 0;
         bool same = false;

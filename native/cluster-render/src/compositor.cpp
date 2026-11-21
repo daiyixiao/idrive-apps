@@ -735,9 +735,32 @@ void Compositor::fade(int ti, Target &t, int64_t now_ms)
     }
 }
 
-void Compositor::render(int64_t now_ms)
+namespace {
+/* A layer small next to its target: a pod's digits. Its change can ride the
+ * target's picture, which is flushed by its own stream tens of times a
+ * second; the target's picture itself (the map, most of the panel) cannot,
+ * and a frame of it is what flushes everything waiting. */
+bool rides_stream(const Layer &l, const TargetSpec &spec)
 {
-    now_ms_ = now_ms;
+    const uint64_t area = (uint64_t)l.params.rect.w * l.params.rect.h;
+    const uint64_t whole = (uint64_t)spec.width * spec.height;
+    return whole > 0 && area * 8 < whole;
+}
+}  // namespace
+
+bool Compositor::streaming(int ti) const
+{
+    const TargetSpec &spec = slots_->targets()[ti];
+    for (const auto &kv : layers_) {
+        const Layer &l = *kv.second.layer;
+        if (l.target() == ti && l.attached() && !rides_stream(l, spec))
+            return true;
+    }
+    return false;
+}
+
+void Compositor::render(int64_t now_ms)
+{    now_ms_ = now_ms;
     /* The HUD's share of the budget, while a target that writes from it is
      * asked for and has a layer: up to kSharePct of each refill, what it does
      * not spend going back at once. */
@@ -763,9 +786,10 @@ void Compositor::render(int64_t now_ms)
          * target: only its whole rewrite stages, and nothing flushes until
          * that goes, so the cluster keeps showing the last frame. */
         const bool hold = holds(t);
+        const TargetSpec &spec = slots_->targets()[ti];
         std::vector<Layer *> staged;
         std::vector<Asset *> staged_assets;
-        bool wrote = false, failed = false;
+        bool wrote = false, failed = false, streamed = false;
         /* Assets first: the layers sampling them are drawn from them. A
          * held target writes none: no flush would carry them. */
         for (auto &kv : assets_) {
@@ -791,15 +815,35 @@ void Compositor::render(int64_t now_ms)
             staged.push_back(it->second.layer.get());
             wrote = wrote || s == Stage::Wrote;
             failed = failed || s == Stage::Failed;
+            streamed = streamed || (s == Stage::Wrote && !rides_stream(*it->second.layer, spec));
         }
         if (!wrote && !failed && !t.dirty)
             continue;
+        /* A target whose picture is a stream (the map) is flushed by it tens
+         * of times a second. A pod's digits changing on their own are not
+         * worth a composite and a flush of the whole panel each: they ride
+         * the next frame. Only after pod_flush_ms without one do they go
+         * alone, so a still picture never starves them. The layers are told
+         * their write went: it is in the scene, and the flush that follows
+         * carries it. */
+        if (!failed && !streamed && pod_flush_ms_ > 0 && streaming((int)ti)) {
+            if (t.deferred_ms < 0 && (!staged.empty() || !staged_assets.empty()))
+                t.deferred_ms = now_ms;   /* the wait begins */
+            if (t.deferred_ms >= 0 && now_ms - t.deferred_ms < pod_flush_ms_) {
+                for (Asset *a : staged_assets)
+                    a->committed(true);
+                for (Layer *l : staged)
+                    l->committed(true, now_ms);
+                t.dirty = true;   /* the write owes a flush */
+                continue;
+            }
+        }
+        t.deferred_ms = -1;
         uint64_t bytes = 0;
         for (const Layer *l : staged)
             bytes += l->staged_bytes();
         for (const Asset *a : staged_assets)
             bytes += a->staged_bytes();
-        const TargetSpec &spec = slots_->targets()[ti];
         if (!spec.share)
             load(bytes, now_ms);
         bool ok = false;
