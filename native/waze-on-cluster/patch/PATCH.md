@@ -54,10 +54,11 @@ On a refused head unit:
 
 ## Builds
 
-`carplay_locate.js` finds the sites of Edits 1–4 in each build by its code and
+`carplay_locate.js` finds the edit sites in each build by its code and
 data, as each edit's "Found by" says, so the patch applies to any build in
-which every site is found exactly once and passes its checks. A build where a
-site is missing, found more than once or fails a check is not patchable; the
+which every site of Edits 1–4 is found exactly once and passes its checks,
+and Edit 5 where its sites are too. A build where a site of Edits 1–4 is
+missing, found more than once or fails a check is not patchable; the
 reason names what was not found, and `patchd` reports it as a conflict
 (`not patchable: <reason>`). File offsets and virtual addresses are converted
 through the ELF program headers, and function bounds come from the
@@ -290,15 +291,8 @@ The IC_MID builder (`0x20caa0`) is never written: `--panel mid` advertises
 stock 1920x720, and switching high → mid restores the IC_HIGH immediates, so
 the binary carries one panel's geometry at a time. `--res WxH` (even, up to
 1920x1080) picks another pixel size at the same physical size; `--res stock`
-keeps stock. On this build `patchd` passes `--res` straight from
-`waze-on-cluster.conf`'s `tex_size`: 1632x720, the ID7 fullscreen quad at
-1:1. `1632/720 = 1088/480 = 2.2667`, so `map_quad()` and the three cards
-keep their geometry; only the source pixels get sharper. The table's
-`patched (default)` column is the patcher's own 1088x480 default, used when
-no conf sits beside it (host tests, the shell path without `--res`).
-Changing `tex_size` means re-applying the patch. The size is negotiated at
-phone connection, so it applies from the next CarPlay session after CarPlay
-restarts.
+keeps stock. The size is negotiated at phone connection, so it applies from
+the next CarPlay session after CarPlay restarts.
 
 **Found by** the `ICSafeAreaProvider(const …KombiVariant::Values&)`
 constructor, the function that loads its name string. It calls exactly two
@@ -352,33 +346,67 @@ streams the map from its connection, with no route and no app open (tested
 on the car: after a phone reconnect the map showed within about 8 s). The
 URL `ShowUI` and the suggest-UI event use stays `maps:/car/instrumentcluster`.
 
-The cluster display's initial URL is the global string built at `0x7b533`
-from `""` (`0x294793`). The URL needs 32 bytes in the file, so it takes the
-end of a 55-byte log string read only by the log call at `0x88aa2`, on the
-path that says the head unit lacks the alternate-display feature, which
-Edit 1 keeps from running. That string keeps a shorter text, and the `lea`
-loads the URL after it:
+The cluster display's initial URL is a global `std::string` (`0x556e00`),
+which a static initializer builds from `""` (`0x294793`) at `0x7b533`. The
+URL needs 32 bytes in the file, so it takes the end of a 55-byte log string
+read only by the log call at `0x88aa2`, on the path that says the head unit
+lacks the alternate-display feature, which Edit 1 keeps from running. That
+string keeps a shorter text, and the `lea` loads the URL after it:
 
 | | offset | stock | patched |
 |---|---|---|---|
 | log string | `0x257838` (55 B) | `Head-Unit does not support Alternate Displays feature.\0` | `Head-Unit: no AltDisp.\0maps:/car/instrumentcluster/map\0` (URL at `0x25784f`) |
 | initial URL | `0x7b533` | `48 8d 35 59 92 21 00` → `lea rsi,[0x294793]` (`""`) | `48 8d 35 15 c3 1d 00` → `lea rsi,[0x25784f]` |
 
-**Pinned, not found.** The edit is known in carplay 22.28.3 only:
-`carplay_patch.js` holds its two ranges with their stock and patched bytes
-(`MAPURL_2228`, in that build's `PROVEN` entry, its stock bytes on the
-`stock` list). It is written only when the file has that build-id and both
-ranges read stock or both read patched; the first edit also needs the
-whole file to be the shipped one, and later ones our backup of it. On any
-other build (21.27.4 included), and on a 22.28.3 file whose bytes there are
-not ours, `status` shows `mapurl: NOT APPLIED (…)`, the edit is left alone
-and Edits 1–4 apply and revert as they do without it. One range patched and
-the other not (a write cut short) reads as unrecognised (`map URL: partly
-patched`), as a located site that reads as neither does: `apply` refuses it
-and `revert` writes the whole backup. Every mode and both
-panels apply it. An apply over a patch without it (an earlier release's)
-adds only these ranges; `verify` and `patchd` call such a patch complete,
-since the map still comes with a route.
+The cluster display builder (`0x2078b0`, below) and the builder of the
+other display CarPlay describes (`0x2074f0`) both hand their display the
+same global, so the edit gives both the URL; the car test ran with both.
+
+**Found by** the cluster display builder: the one function that constructs
+`ICSafeAreaProvider` and reads its geometry through the getters (Edit 4's
+"Found by"). Among the globals it loads by address (a rip-relative `lea`),
+exactly one is built by the sequence `lea rsi,[S] ; lea rdi,[G] ; call`.
+That global must be built that way exactly once, from a NUL byte (`""`) or
+from the URL inside the log string, and registered right after (`lea
+rsi,[G] ; call`, within 0x20 bytes). Its constructor and its registration call
+must also build and register another global from a printable C string:
+the pair is then the static initializer's `std::string` constructor and
+destructor registration. The site is that build's `lea rsi`.
+
+The log string, or its patched form, must be found once as its own string.
+One `lea` loads its start, and nothing else loads any byte inside it except,
+in the patched form, the initial URL's `lea` at the URL. No RELA addend
+points into it. The function holding that `lea` must decode instruction by
+instruction. In it, one call to the alternate-display gate (a function of
+at most 0x40 bytes doing `cmp esi|edi,1 ; setbe al`, that is `variant <=
+1`, IC_HIGH or IC_MID) is followed by its result, through register copies
+and calls that keep it, to `test ; je`. The `je` lands in a block that runs
+straight to the log `lea` without a branch. No other branch in the function
+and no rel32 branch anywhere lands in that block, and the code before it
+does not fall into it. Edit 1 turns variant 7 into IC_HIGH or IC_MID, so the
+gate says yes and the block, the string's only reader, never runs.
+
+A dynamic relocation over either site refuses the edit.
+
+**A build where it is not found.** Edit 5 is the one edit a build may lack.
+When a check fails, `status` and `probe` show `mapurl: NOT APPLIED (map
+URL: <reason>)`, and Edits 1–4 apply, verify and revert as they do without
+it. A build missing one of the other four is still refused.
+
+One site patched and the other not (a write cut short) reads as
+unrecognised (`map URL: partly patched`), as a located site that reads as
+neither does: `apply` refuses it and `revert` writes the whole backup. A
+region-wise `revert` also restores the backup's map URL sites wherever the
+target holds the edit's bytes there, even when another change keeps the
+locator from finding the edit in the target. Every
+mode and both panels apply it. An apply over a patch without it (an earlier
+release's) adds only these sites; `verify` and `patchd` call such a patch
+complete, since the map still comes with a route.
+
+On carplay 21.27.4 no binary was at hand, only its probe (#95). Its
+resolution builder, the anchor, is found, so the edit applies there when
+the rest of the structure matches 22.28.3's; its `probe` says whether it
+does. Neither site is on that build's `stock` list.
 
 ## Activation
 
@@ -570,7 +598,7 @@ same build as the target (size, build-id and every site). The stock geometry
 `revert` needs no locator to trust the backup: its SHA-256 and GNU build-id
 must be the recorded ones (each when recorded). The target is the backup's
 build when both have the same build-id and size, or, when either has no
-build-id, the same size and at most 200 bytes apart (twice Edits 1–4's
+build-id, the same size and at most 324 bytes apart (twice the edits'
 bytes). When the locator recognises the target and the backup as the same
 build, `revert` restores only the edits' regions, so another tool's change
 elsewhere stays, and confirms every edit reads original. Otherwise, over
@@ -597,6 +625,51 @@ user cannot run gets only those from `revert`, or from an `apply` that
 changes nothing. After each write to the target the patcher records it in
 `<target>.woc-patch.json` for boot recovery ("Boot recovery"), and a
 removal drops that record with the backup.
+
+## Rollback
+
+Every release up to 0.9.10 knows four edits, so the revert of a release
+that finds the map URL edit (Edit 5) in carplay never fully restores the
+file, nor does boot recovery up to 0.8.4. What each
+release does with a carplay this version patched (`rollback_test.js` runs
+each one from its release tag):
+
+| releases | boot recovery after failed starts | Remove patch, removal | activate, Patch button |
+|---|---|---|---|
+| 0.5.0–0.6.3 (A) | its revert: Edits 1–4 restored, Edit 5 left | the same | Edits 1–4 written, Edit 5 kept |
+| 0.7.0–0.7.6 (B) | as A | as A | as A |
+| 0.7.7–0.8.4 (C) | as A | as A | as A |
+| 0.8.5–0.9.10 (D) | the whole trusted backup: stock | as A | as A |
+| 0.9.11 (E) | stock | stock on carplay 22.28.3, where it knows Edit 5 | Edit 5 kept |
+| 0.9.12– (F) | stock | stock: it finds Edit 5 wherever its sites are | Edit 5 kept |
+
+A and B restore the edits' bytes of a file they recognise and refuse one
+they do not; C and later write the whole backup over a file they do not
+recognise. No content of the patched file makes every release write the
+whole backup, so older releases are kept from meeting Edit 5:
+
+- **Before a rollback, a downgrade or a removal, this version's
+  `deactivate` reverts the whole patch.** This tool requires mgu-deploy 0.7.17 or later, which runs
+  it before a rollback, a downgrade, an install from another source and a
+  removal. The release installed next then patches a stock carplay and
+  handles its own patch fully (`rollback_test.js`: every release's boot
+  recovery, Remove patch and removal end stock).
+- **This version restores every release's patch.** Its boot recovery
+  writes the whole trusted backup, and its revert restores Edits 1–4 and
+  Edit 5 wherever their bytes read as ours, whichever release wrote them
+  (an update, one skipping versions, the same version again, an update
+  cut short).
+
+**Left open.** No `deactivate` runs before an older release takes over
+when `mgu-deploy restore <snapshot>` (the command line) points the tool at
+another kept version, when mgu-deploy is rolled back below 0.7.17 on the
+command line, when an older version is installed after a firmware update
+before this one is set up again (mgu-deploy then records the replaced
+version as deactivated without running it), and on a car still on 0.9.11
+(it writes Edit 5 and requires only mgu-deploy 0.7.11). An older release
+there does what the table says: boot recovery restores stock in D, E and F
+and leaves Edit 5 in A–C, and any release from this one on restores what is
+left.
 
 ## Android Auto
 
@@ -1324,15 +1397,26 @@ repository carries no BMW binary.
   and a byte-exact revert on a build outside the proven list; a file with
   carplay 21.27.4's build-id but not its shipped bytes read as proven, its
   first edit refused, and that build's stock bytes as its probe reads them;
-  Edit 5 not applied where a build lacks it, and its 22.28.3 bytes checked
-  against the `lea` they repoint. With `CARPLAY_BIN`, the sites are the
-  offsets above.
+  Edit 5's sites found by structure, stock, patched and with one site
+  patched, applied and reverted byte-exact, partly patched refused and
+  restored whole, and each of its checks broken (the log string twice, read
+  twice or pointed into, the gate not `variant <= 1`, the log block fallen
+  or jumped into, the initial URL built twice, from another string, without
+  a destructor or not loaded by the display builder, a relocation over its
+  `lea`) refused with its reason while the other four edits apply; and
+  22.28.3's stock bytes of its sites checked against the `lea` they encode.
+  With `CARPLAY_BIN`, the sites are the offsets above.
 - `mutation_test.js` (`CARPLAY_BIN`): the reference build perturbed in
   memory the way another build could differ (other addresses, a duplicated
   name string or converter, a decoy switch, swapped checks or builders, a
   third builder, a getter reading another field, inlining, a split-off part,
   a second or merged sink string, a relocation over an edit); each is found
-  where it really is or refused, never found elsewhere.
+  where it really is or refused, never found elsewhere. Edit 5 likewise in
+  each of those, and in perturbations of its own sites: written whole or
+  only its `lea` (found), the log string duplicated or read twice, the gate
+  changed, the log block on the true branch or jumped into, the initial URL
+  built twice or from another string, the builder loading another global,
+  a data pointer into the string, a relocation over the `lea` (refused).
 - `patch_test.js`: the sites the probe reports, the SHA gate, `--unproven`,
   the coding gate (another `KI_KOMBI_VARIANT`, invalid header flags and no
   coding refused without `--unproven`, patched with it and recorded
@@ -1347,6 +1431,14 @@ repository carries no BMW binary.
   the locator does not recognise restored whole, another build over the backup
   refused unless `--force`, a build outside the proven list, a backup of
   another build refused.
+- `rollback_test.js`: every release from its tag (A only with
+  `CARPLAY_BIN`; B–E also on a synthetic build). After this version's
+  `deactivate`, each release patches and its boot recovery, Remove patch
+  and removal end stock. Each release's patch under this version: boot
+  recovery, Remove patch and removal end stock, and an update adds Edit 5.
+  Each release over this version's full patch with no `deactivate`
+  between: what the table under "Rollback" says. And release to release, both ways and to itself, for the
+  first and last release of each group and this version.
 - `undo_test.js` (`CARPLAY_BIN`): builds an older release patched where the
   locator now refuses a site (`carplay_mutations.js`): `status` restorable,
   `revert` writes the original whole without `--force`, also with no

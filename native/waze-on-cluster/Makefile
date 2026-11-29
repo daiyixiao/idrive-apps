@@ -2,14 +2,15 @@
 # Copyright (C) 2026 Robert Nisipeanu
 # waze-on-cluster. See README.md.
 #
-#   make test                 host build + NAL, RTP, the SPS fields and frame timing logged, the decoder
-#                             against a fake MSDK, receive queue and catch-up, backlog, stream health,
+#   make test                 host build + NAL, RTP, the SPS fields, the decoder
+#                             against a fake MSDK, receive queue and catch-up, stream health,
 #                             keyframe wait, the turn-box setting, the map's saved settings, the map feed
 #                             against the shared renderer, the kit's tests, patcher,
 #                             the aapd locator on every build in AAPD_BIN and
 #                             AAPD_BINS, patchd patch/install activation/DLT/restart/driver profiles, the CarPlay
 #                             Wi-Fi band, capture, boot-recovery, journal keeper, logs
-#                             page, the logs archive and its firewall rule, and unit tests
+#                             page, the logs archive and its firewall rule, unit tests, and
+#                             every release's patcher and boot recovery against this one's patch
 #   make test-x86             the C++ host tests built and run with the unit's toolchain
 #                             in Docker (x86-64: the SSE2 paths against their scalar twins)
 #   make test-firmware ROOTFS=<dir>
@@ -66,9 +67,10 @@ CPP_TESTS = $(BUILD)/host/nal_reader_test $(BUILD)/host/rtp_h264_test $(BUILD)/h
 		$(BUILD)/host/map_rect_test $(BUILD)/host/guide_setting_test $(BUILD)/host/decoder_test \
 		$(BUILD)/host/map_state_test $(BUILD)/host/atlas_scale_test $(BUILD)/host/sps_info_test \
 		$(BUILD)/host/frame_timing_test $(BUILD)/host/speed_overlay_test \
-		$(BUILD)/host/resolution_compat_test
-# The control socket is Linux's (accept4): built and run on Linux only (make test-x86).
-LINUX_TESTS = $(if $(filter Linux,$(shell uname -s)),$(BUILD)/host/refused_test)
+		$(BUILD)/host/resolution_compat_test $(BUILD)/host/picture_pace_test
+# The control socket (accept4) and the producer (pipe2) are Linux's: built and run on
+# Linux only (make test-x86).
+LINUX_TESTS = $(if $(filter Linux,$(shell uname -s)),$(BUILD)/host/refused_test $(BUILD)/host/video_producer_test)
 CPP_TESTS += $(LINUX_TESTS)
 
 all: test
@@ -90,6 +92,7 @@ test-node:
 	umask 077 && $(NODE) patch/test/file_mode_test.js
 	umask 077 && $(NODE) patch/test/mutation_test.js
 	umask 077 && $(NODE) patch/test/undo_test.js
+	umask 077 && $(NODE) patch/test/rollback_test.js
 	umask 077 && $(NODE) patch/test/patch_test.js
 	umask 077 && $(NODE) patch/test/patchd_patch_test.js
 	umask 077 && $(NODE) patch/test/patchd_activate_test.js
@@ -119,9 +122,9 @@ test-cpp: $(CPP_TESTS)
 	$(BUILD)/host/map_feed_test
 	$(BUILD)/host/keyframe_wait_test
 	$(BUILD)/host/freeze_watch_test
+	$(BUILD)/host/picture_pace_test
 	$(BUILD)/host/alt_screen_test
 	$(BUILD)/host/packet_queue_test
-	$(BUILD)/host/backlog_test
 	$(BUILD)/host/stream_health_test
 	$(BUILD)/host/source_crop_test
 	$(BUILD)/host/map_rect_test
@@ -133,7 +136,7 @@ test-cpp: $(CPP_TESTS)
 	$(BUILD)/host/frame_timing_test
 	$(BUILD)/host/speed_overlay_test
 	$(BUILD)/host/resolution_compat_test
-	$(if $(LINUX_TESTS),$(LINUX_TESTS),@echo 'refused_test: Linux only (make test-x86)')
+	$(if $(LINUX_TESTS),$(foreach t,$(LINUX_TESTS),$(t) &&) true,@echo 'refused_test, video_producer_test: Linux only (make test-x86)')
 	$(MAKE) -C $(CR) test-kit BUILD=$(abspath $(BUILD))/kit
 
 test-x86:
@@ -159,6 +162,14 @@ $(BUILD)/host/decoder_test: $(DEC_SRC) test/fake_msdk.h src/decoder_msdk.h src/s
 		$(KIT)/yuv_atlas.h
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -Isrc -I$(KIT) -I$(CR)/src -Iabi/include -o $@ $(DEC_SRC) -lpthread
+
+# The producer's picture pace against the fake MSDK, over its UDP source and FIFO.
+VP_SRC = test/video_producer_test.cpp test/fake_msdk.cpp src/video_producer.cpp src/decoder_msdk.cpp src/nal_reader.cpp \
+         src/rtp_h264.cpp src/framing_probe.cpp src/sps_info.cpp src/stream_health.cpp src/freeze_watch.cpp \
+         src/h264_source.cpp src/udp_source.cpp src/avb_source.cpp $(KIT)/yuv_atlas.cpp $(CR)/src/log.cpp
+$(BUILD)/host/video_producer_test: $(VP_SRC) $(wildcard src/*.h) test/fake_msdk.h $(KIT)/yuv_atlas.h $(KIT)/frame_clock.h
+	mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -Isrc -I$(KIT) -I$(CR)/src -Iabi/include -o $@ $(VP_SRC) -lpthread
 
 $(BUILD)/host/map_rect_test: test/map_rect_test.cpp src/map_rect.h
 	mkdir -p $(@D)
@@ -187,15 +198,14 @@ $(BUILD)/host/rtp_h264_test: test/rtp_h264_test.cpp src/rtp_h264.cpp src/rtp_h26
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/rtp_h264_test.cpp src/rtp_h264.cpp src/nal_reader.cpp
 
-$(BUILD)/host/udp_probe_test: test/udp_probe_test.cpp src/udp_source.cpp src/udp_source.h \
-		src/framing_probe.cpp src/framing_probe.h $(CR)/src/log.cpp
+$(BUILD)/host/udp_probe_test: test/udp_probe_test.cpp src/framing_probe.cpp src/framing_probe.h
 	mkdir -p $(@D)
-	$(CXX) $(CXXFLAGS) -Isrc -I$(CR)/src -o $@ test/udp_probe_test.cpp src/udp_source.cpp src/framing_probe.cpp $(CR)/src/log.cpp -lpthread
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/udp_probe_test.cpp src/framing_probe.cpp -lpthread
 
 # The map feed against the shared renderer's service on fake display
 # backends, over its socket, with the freeze watch driving it: every service
 # source but the units' backends, the starter and its main.
-CR_CORE = $(filter-out $(addprefix $(CR)/src/,main.cpp graph_ramses19.cpp dcsm2_link.cpp config.cpp log.cpp \
+CR_CORE = $(filter-out $(addprefix $(CR)/src/,main.cpp settings.cpp graph_ramses19.cpp dcsm2_link.cpp config.cpp log.cpp \
                          unit_idrive7.cpp unit_idrive8.cpp graph_ramses27.cpp launch.cpp generation.cpp refused.cpp head_unit.cpp), \
           $(wildcard $(CR)/src/*.cpp)) $(wildcard $(KIT)/*.cpp)
 # Each of its sources compiles once, with its header dependencies.
@@ -224,13 +234,13 @@ $(BUILD)/host/sps_info_test: test/sps_info_test.cpp src/sps_info.cpp src/sps_inf
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/sps_info_test.cpp src/sps_info.cpp
 
-$(BUILD)/host/frame_timing_test: test/frame_timing_test.cpp src/frame_timing.h $(KIT)/frame_clock.h
-	mkdir -p $(@D)
-	$(CXX) $(CXXFLAGS) -Isrc -I$(KIT) -o $@ test/frame_timing_test.cpp
-
 $(BUILD)/host/keyframe_wait_test: test/keyframe_wait_test.cpp src/keyframe_wait.h
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/keyframe_wait_test.cpp
+
+$(BUILD)/host/picture_pace_test: test/picture_pace_test.cpp src/picture_pace.h $(KIT)/frame_clock.h
+	mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -Isrc -I$(KIT) -o $@ test/picture_pace_test.cpp
 
 $(BUILD)/host/freeze_watch_test: test/freeze_watch_test.cpp src/freeze_watch.cpp src/freeze_watch.h
 	mkdir -p $(@D)
@@ -243,10 +253,6 @@ $(BUILD)/host/alt_screen_test: test/alt_screen_test.cpp src/alt_screen.cpp src/a
 $(BUILD)/host/packet_queue_test: test/packet_queue_test.cpp src/packet_queue.h
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/packet_queue_test.cpp -lpthread
-
-$(BUILD)/host/backlog_test: test/backlog_test.cpp src/backlog.h $(KIT)/frame_clock.h
-	mkdir -p $(@D)
-	$(CXX) $(CXXFLAGS) -Isrc -I$(KIT) -o $@ test/backlog_test.cpp
 
 $(BUILD)/host/stream_health_test: test/stream_health_test.cpp src/stream_health.cpp src/stream_health.h $(CR)/src/log.cpp
 	mkdir -p $(@D)

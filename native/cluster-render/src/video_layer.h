@@ -34,11 +34,36 @@
  * The target's scene carries every layer, so stage() writes and the
  * compositor flushes once for all of them; committed() then settles the
  * flush's outcome: what it wrote is shown, or after a refusal the next write
- * is whole. Frames come from a client (offer). */
+ * is whole. Frames come from a client (offer).
+ *
+ * Hidden tiles (occlusion.h). Each tick before stage() the compositor
+ * tells the layer what the next flush shows opaquely above it (occluded();
+ * a composite's tiles are given by hide()), and so which of its atlas tiles
+ * are wholly under opaque layers. Those are not written while they
+ * stay hidden; the buffer keeps what it held there. A hidden tile that has
+ * come to differ from the frame past the threshold is held: once it is no
+ * longer hidden (the layer above moved, went, turned translucent or
+ * faded, or this one moved), it must be written before any flush shows it.
+ * The layer is then uncovering(): its next stage() plans and writes, its
+ * frame clock notwithstanding, every visible tile that differs, held ones
+ * included, and until that write goes the compositor holds the change that
+ * uncovers them back (compositor.h); a forced write (force()) hides
+ * nothing. While the packed quad shows, the atlas is not drawn and nothing
+ * is uncovered; the write that brings the atlas back is planned
+ * with the tiles hidden then. A whole write (the first in a scene, or after
+ * a failed one) writes hidden tiles too. With no tile hidden the layer
+ * writes exactly as without any of this.
+ *
+ * A target with several videos draws them through one composite
+ * (video_composite.h): each client video is then a source, with no objects
+ * in the scene; it keeps its newest frame for the composite to take, and
+ * goes back to drawing itself, its newest frame written whole, once the
+ * display holds every video's buffers separately again (compositor.h). */
 #ifndef CRS_VIDEO_LAYER_H
 #define CRS_VIDEO_LAYER_H
 
 #include "layer.h"
+#include "occlusion.h"
 
 namespace crs {
 
@@ -129,12 +154,87 @@ public:
     }
     bool fades() const override { return true; }
 
+    const VideoParams &video() const { return p_; }
+
+    /* The atlas tiles (row by row, planner's) the next flush shows wholly
+     * under opaque layers, given each tick before stage(); null: none. */
+    void hide(const uint8_t *tiles);
+    /* Called each tick before stage() with the coverage of the layers drawn
+     * above it (occlusion.h): hides what that covers. */
+    void occluded(const Coverage &cov, const Shown &s) override;
+    /* Adds what it draws opaquely, as the next flush shows it. */
+    void occlude(Coverage *cov, const Shown &s) override;
+    /* Held tiles are no longer hidden: the next flush must carry them. */
+    bool uncovering() const override;
+    /* Its first frame written (a composite's source: the composite's). */
+    bool on_display() const override { return opaque_ || source_; }
+    /* The next stage() writes what uncovering() needs whatever the budget
+     * allows (charged as any write), for an uncover the compositor cannot
+     * hold back (compositor.h). Such a write hides nothing: with packed
+     * blocks it is the newest frame packed (the exact atlas comes back with
+     * a write the budget allows), without them every changed tile; and it
+     * does not go when no tile it uncovers differs from the newest frame
+     * past the threshold. The
+     * layer hides no tile again until a write the budget allowed (so from a
+     * positive allowance: the forced write's debt repaid) has gone. */
+    void force(bool on) { force_ = on; }
+    /* It hides tiles, or holds tiles a write left unwritten under cover. */
+    bool holds_tiles() const { return hiding_ || held_n_ > 0; }
+    /* The tiles hidden this tick; null: none. */
+    const uint8_t *hidden_mask() const { return hiding_ ? hidden_.data() : nullptr; }
+
+    /* A source of its target's composite (video_composite.h): detached, its
+     * newest frame in newest(). direct() makes it a layer of its own again,
+     * before it is attached: its newest frame then goes whole. */
+    void to_source();
+    void direct();
+    bool source() const { return source_; }
+    /* The newest frame, frame_bytes() long; null before the first. */
+    const uint8_t *newest() const { return have_ ? front_.data() : nullptr; }
+    /* A source's frame or repeat waits for the composite, and whether it is
+     * a frame (not a repeat). took(): the composite has taken it. */
+    bool waiting() const { return front_pending_; }
+    bool fresh() const { return front_pending_ && !repeated_; }
+    void took() { front_pending_ = repeated_ = false; }
+    /* A source's copy of what the composite last took from it, frame_bytes()
+     * long, which its next frame is compared with. */
+    uint8_t *taken();
+
 protected:
     void faded() override
     {
         if (g_)
             set_opacity();
     }
+
+    /* The quads drawing the buffers: one over params.rect for the atlas and
+     * one for the packed blocks. The composite draws one pair a source. */
+    virtual bool make_atlas_quads(Graph *g);
+    virtual bool make_block_quads(Graph *g);
+    virtual void drop_quads();
+    /* Shows the atlas quads, or with blocks the packed ones, where drawn. */
+    virtual void show_quads(bool blocks);
+    /* The packed quads sample buf. */
+    virtual bool bank_quads(int buf);
+    virtual void set_opacity();
+
+    /* The composite's frame, composed in place: the newest frame, whole
+     * (black before the first). canvas_changed(): it changed, and waits to
+     * be written as an offered frame would. */
+    uint8_t *canvas();
+    void canvas_changed(int64_t now_ms);
+    /* A write may go now: the frame clock is due (or a whole rewrite is, or
+     * held tiles are uncovered) and the budget allows one. */
+    bool due(int64_t now_ms);
+    /* Milliseconds until the frame clock is due; 0 or less: it is. */
+    int64_t clock_wait_ms(int64_t now_ms) const { return clock_.ms_until_due(now_ms); }
+
+    VideoParams p_;
+    int atlas_effect_, block_effect_;
+    int atlas_buf_ = 0;
+    int block_buf_[2] = {0, 0};
+    int block_bank_ = 0;
+    bool blocks_shown_ = false, opaque_ = false;
 
 private:
     enum class Kind { None, Exact, Blocks };
@@ -151,7 +251,6 @@ private:
     Stage stage_exact(int64_t now_ms, bool fresh);
     Stage stage_blocks(int64_t now_ms, bool fresh);
     void show_blocks(bool on);
-    void set_opacity();
     void set_corners();
     /* u_alert for this instant. The client sends how strong and how fast, the
      * renderer owns the phase, so the glow keeps its rhythm across a repeated
@@ -159,9 +258,12 @@ private:
     void set_alert(int64_t now_ms);
     void set_crop();
     void drop_objects();
+    /* Whether a held tile no longer hidden differs from the newest frame past
+     * the threshold; those that do not are held no more. */
+    bool held_differ();
+    /* After a plan with the tiles hidden_: what the buffer will hold. */
+    void planned_hidden(bool whole);
 
-    VideoParams p_;
-    int atlas_effect_, block_effect_;
     size_t atlas_bytes_;
     uint32_t atlas_h_;
     crk::UploadPlanner planner_;   /* each update against shown_, and its quiet tiles */
@@ -179,19 +281,28 @@ private:
     int64_t front_ms_ = -1, shown_ms_ = -1, last_frame_ms_ = -1;
     bool have_ = false;
 
-    int atlas_buf_ = 0, atlas_quad_ = 0;
-    int block_buf_[2] = {0, 0}, block_quad_ = 0;
-    int block_bank_ = 0;
+    int atlas_quad_ = 0, block_quad_ = 0;
     /* parked_: a failed exact write left the atlas unlike any frame; the
      * target holds its flushes until the next whole write. first_: the
-     * scene's first write is still to go. */
-    bool blocks_shown_ = false, buffer_stale_ = false, opaque_ = false, parked_ = false, first_ = false;
+     * scene's first write is still to go. source_: drawn by the composite. */
+    bool buffer_stale_ = false, parked_ = false, first_ = false, source_ = false;
     /* block_src_ is the packed bytes the shown bank holds; a whole packing
      * fills it, an incremental one updates its rectangles. block_stale_:
      * the bank may not hold block_src_ (the scene was made again, or a
      * write failed), so the next packing is whole. */
     std::vector<uint8_t> block_src_, packed_;
     bool block_stale_ = true;
+    /* hidden_: the tiles hidden this tick (hiding_: any is). held_: tiles a
+     * plan left unwritten under cover that differ from the frame past the
+     * threshold (held_n_ of them); held_plan_ the last plan's. */
+    std::vector<uint8_t> hidden_, held_, held_plan_;
+    /* shown_drawn_: drawn as the last occlusion took it. forced_write_: the
+     * write staged went past the budget; no_hide_: one did, and since then
+     * no write the budget allowed has gone. */
+    bool hiding_ = false, force_ = false, shown_drawn_ = false;
+    bool forced_write_ = false, no_hide_ = false;
+    uint32_t held_n_ = 0;
+    uint64_t hidden_tiles_ = 0, uncovers_ = 0, forced_ = 0;
     int64_t refine_due_ms_ = -1;
     Staged staged_;
 

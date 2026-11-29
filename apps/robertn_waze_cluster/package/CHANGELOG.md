@@ -31,6 +31,11 @@ G30, G38) now shares the real-car calibrated G08 panel geometry: the
 fit. The silhouette mask ships with the tool, so a fresh install gets the
 shape without a manual copy. Profiles other than G08 still need a real-car
 check before the fleet marks them verified.
+## 0.6.8
+
+A plainer description in the Store: on supported cars the map turns on by
+itself after you install the app and restart the head unit.
+
 ## 0.6.7
 
 Keep HUD map over BMW's pop-ups, a checkbox in HUD. Unticked, the default,
