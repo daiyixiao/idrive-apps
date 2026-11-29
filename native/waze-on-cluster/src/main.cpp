@@ -103,6 +103,17 @@ std::string status_line(const FeedStatus &s)
            ",\"hud\":" + (s.hud ? "1" : "0") + ",\"hud_state\":" + json_escape(s.hud_state) +
            ",\"hud_width_pct\":" + std::to_string(s.hud_width_pct) +
            ",\"hud_x\":" + std::to_string(s.hud_offset_x) + ",\"hud_y\":" + std::to_string(s.hud_offset_y) +
+           /* The app's Full view section reads these and nothing else: it
+            * greys the two mode buttons out unless fullview_mode is a string
+            * (waze_cluster_control.js canChangeFullview), and shows the
+            * car/compat line from fullview_car. Only the y offset used to be
+            * published here, so the whole section sat disabled on the unit. */
+           ",\"fullview_mode\":" + json_escape(s.fullview_mode) +
+           ",\"fullview_car\":" + json_escape(s.fullview_car) +
+           ",\"fullview_compatibility\":" + json_escape(s.fullview_compatibility) +
+           ",\"fullview_warning\":" + json_escape(s.fullview_warning) +
+           ",\"fullview_scale_pct\":" + std::to_string(s.fullview_scale_pct) +
+           ",\"fullview_offset_x\":" + std::to_string(s.fullview_offset_x) +
            ",\"fullview_offset_y\":" + std::to_string(s.fullview_offset_y) +
            ",\"hud_keep_shown\":" + (s.hud_keep_shown ? "1" : "0") +
            ",\"hud_test\":" + (s.hud_test ? "1" : "0") +

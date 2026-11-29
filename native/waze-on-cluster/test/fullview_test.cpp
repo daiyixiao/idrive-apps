@@ -171,9 +171,10 @@ int main()
                   p.guidance_pod.alpha == 214 && p.trip_pod.alpha == 214 &&
                   p.guidance_pod.fps == 2 && p.trip_pod.fps == 2 &&
                   p.guidance_pod.liquid && p.trip_pod.liquid &&
-                  p.guidance_pod.plate && !p.trip_pod.plate,
+                  p.guidance_pod.plate && p.trip_pod.plate,
               std::string(car) + " carries G08's whole three-card layout, not just the speed; "
-              "the trip card alone is plate-less so it cannot erase the map's street name");
+              "both cards carry a glass plate: the plate-less trip card came out as an "
+              "opaque black panel on the unit in 2.0.43");
         /* One geometry for the whole platform: the inner arc is not a G08
          * special case. Every iDrive 7 profile must carry the same quad and
          * the same arc parameters, or a store install (ID7.conf) and a car
@@ -613,6 +614,26 @@ int main()
               g08.profile().trip_pod.rect.w == 480 && g08.profile().trip_pod.rect.h == 72,
           "speed and turn share one row at the stock readout x centres; trip a 480x72 strip on the map's bottom edge");
 
+    /* Standard view is the small map, and the cards belong on it. The plan
+     * used to return before the cards were copied, so the unit showed a bare
+     * map: switching to Standard view lost the maneuver card and the arrival
+     * strip entirely. Each card places itself with its own _map_rect, in the
+     * slot's 1088x480 pixels -- a panel rect means nothing here. */
+    FullViewEngine g08_map;
+    check(g08_map.load_profile(source_root() + "vehicles/G08.conf", &err) &&
+              g08_map.set_mode("stock", &err),
+          "the G08 profile drives the small map: " + err);
+    const FullViewPlan g08_stock = g08_map.plan(1088, 480, 1088, 480);
+    check(g08_stock.enabled && g08_stock.target == "map" && !g08_stock.rect.set(),
+          "stock still leaves the map area to the renderer");
+    check(g08_stock.guidance_pod.enabled && g08_stock.trip_pod.enabled && g08_stock.speed_pod.enabled,
+          "stock carries the three cards onto the small map");
+    check(g08_stock.guidance_pod.map_rect.x == 384 && g08_stock.guidance_pod.map_rect.y == 4 &&
+              g08_stock.guidance_pod.map_rect.w == 320 && g08_stock.guidance_pod.map_rect.h == 96 &&
+              g08_stock.trip_pod.map_rect.x == 324 && g08_stock.trip_pod.map_rect.y == 414 &&
+              g08_stock.trip_pod.map_rect.w == 440 && g08_stock.trip_pod.map_rect.h == 56,
+          "the small map cards use their own rects (turn under the attention camera, trip on the bottom edge)");
+
     /* Every card is measured against the map's OWN alpha, not against a
      * hand-rounded rectangle. This is the check the 380,40 placement failed:
      * at x = 380 the contour is already at y = 243, so the card sat on the
@@ -709,10 +730,11 @@ int main()
         const double t_end = map_darken((double)t_bottom);
         /* The strip ends at y=710, ten px into the 20 px fade (700..720).
          * Its last row still has map under it, and nothing dims it: the
-         * readings sit on the map's own pixels, which is why the card is
-         * drawn without a plate -- a blurred pane there would erase the
-         * street name the map draws at that row. The fade runs out by
-         * ~y=715, handing the very bottom to KOMBI's readout. */
+         * readings used to sit on the map's own pixels with no plate, so the
+         * street name the map draws at that row stayed readable. 2.0.43 made
+         * that plate-less mode take effect and the card came out as an opaque
+         * black panel, so it carries the plate again; the fade still runs out
+         * by ~y=715, handing the very bottom to KOMBI's readout. */
         check(t_bottom == 710 && t_floor >= 705 && t_floor <= 718,
               "the strip ends at y=710 inside the 20 px fade, which starts at y=700");
         check(map_alpha(960.0, 700.0) > 0.35 && map_alpha(960.0, 719.0) < 0.05,

@@ -202,14 +202,30 @@ void Compositor::apply_binds(Entry &e)
     Target &t = targets_[e.layer->target()];
     if (!t.graph || !e.layer->attached())
         return;
+    /* A video layer's mask is not just a texture: its shader gates it behind
+     * u_mask_on, set by bind_sampler(). Replaying the bind with a plain
+     * texture() would put the mask back but leave u_mask_on at 0, so after a
+     * reconnect the cards would lose their rounded corners again. */
+    const bool video = !std::strcmp(e.layer->kind(), "video");
     for (const auto &kv : e.binds) {
         const int d = e.layer->drawable(kv.first.first);
         auto a = assets_.find(kv.second);
         const int buf = a == assets_.end() ? 0 : a->second.asset->buffer();
         if (!buf && a != assets_.end() && a->second.asset->compressed())
             continue;   /* bound once its texture is made */
-        if (!d || !buf || !t.graph->texture(d, kv.first.second.c_str(), buf))
-            log_warn("layer %u: %s not bound to asset %u", e.layer->id(), kv.first.second.c_str(), kv.second);
+        if (!d || !buf)
+            continue;
+        bool bound;
+        std::string err;
+        if (video) {
+            bound = static_cast<VideoLayer *>(e.layer.get())
+                        ->bind_sampler(t.graph.get(), kv.first.second.c_str(), buf, &err);
+        } else {
+            bound = t.graph->texture(d, kv.first.second.c_str(), buf);
+        }
+        if (!bound)
+            log_warn("layer %u: %s not bound to asset %u%s%s", e.layer->id(), kv.first.second.c_str(),
+                     kv.second, err.empty() ? "" : ": ", err.c_str());
     }
     t.dirty = true;
 }
@@ -485,8 +501,17 @@ bool Compositor::bind(uint64_t owner, uint32_t layer, uint32_t part, const std::
         *err = "no such part";
         return false;
     }
-    if (kind != "effect" && kind != "mesh") {
-        *err = "binds are for effect layers and mesh parts";
+    /* Video layers bind too: their fragment shader (shape_mask.h) takes an r8
+     * silhouette through u_mask, and the card overlays are built entirely on
+     * it -- the glass's rounded corners and their feathered edge are that
+     * mask. Refusing the bind leaves u_mask_on at 0, the picture goes out as
+     * an opaque hard-edged rectangle, and a plate-less card (one that draws
+     * no glass of its own) turns into a black panel. A video layer needs its
+     * own route because both of its quads -- the exact atlas and the packed
+     * fast-motion one -- have to sample the same mask, or the outline flickers
+     * whenever the renderer switches between them. */
+    if (kind != "effect" && kind != "mesh" && kind != "video") {
+        *err = "binds are for effect layers, video layers and mesh parts";
         return false;
     }
     if (a->second.asset->target() != e.layer->target()) {
@@ -502,10 +527,16 @@ bool Compositor::bind(uint64_t owner, uint32_t layer, uint32_t part, const std::
     const int d = e.layer->drawable(part);
     const int buf = a->second.asset->buffer();
     if (t.graph && d && buf) {
-        if (!t.graph->texture(d, sampler.c_str(), buf)) {
-            *err = "the shader has no sampler " + sampler;
-            return false;
+        bool bound;
+        if (kind == "video") {
+            bound = static_cast<VideoLayer *>(e.layer.get())->bind_sampler(t.graph.get(), sampler.c_str(), buf, err);
+        } else {
+            bound = t.graph->texture(d, sampler.c_str(), buf);
+            if (!bound)
+                *err = "the shader has no sampler " + sampler;
         }
+        if (!bound)
+            return false;
         t.dirty = true;
     }
     e.binds[key] = asset;

@@ -11,6 +11,7 @@
  * Build with build_card_shots.bat, then convert the PPM. */
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -112,6 +113,9 @@ int main(int argc, char **argv)
     /* "solo" draws only the three real cards; the extra long-route strip is
      * an inspection sample and would otherwise look like a fourth card. */
     const bool solo = argc > 2 && !strcmp(argv[2], "solo");
+    /* Third argument is the speed pod's font percentage, so the size the car
+     * will actually use can be rendered here instead of guessed at. */
+    const int speed_font_pct = argc > 3 ? std::atoi(argv[3]) : 84;
     std::vector<uint8_t> frame;
     make_frame(&frame);
 
@@ -215,10 +219,10 @@ int main(int argc, char **argv)
         spec.feather = 14;
         spec.alpha = 214;
         spec.digits = 3;
-        spec.font_pct = 70;
+        spec.font_pct = speed_font_pct;
         spec.unit = true;
         spec.liquid = true;
-        spec.kmh = 86;
+        spec.kmh = argc > 4 ? std::atoi(argv[4]) : 86;
         const woc::SpeedSourceWindow win = window_for(px, py, pw, ph);
         std::vector<uint8_t> atlas, alpha;
         if (!woc::speed_overlay_draw(frame.data(), kFrameW, kFrameH, win, spec, &atlas, &alpha)) {

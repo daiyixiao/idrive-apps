@@ -95,7 +95,7 @@ struct SpeedOverlaySpec {
     uint32_t feather = 14;          /* rounded corner and edge ramp, px */
     uint8_t alpha = 214;            /* the glass's opacity, 0..255 */
     uint32_t digits = 3;            /* right-aligned, no leading zeroes */
-    uint32_t font_pct = 70;         /* digit height as a % of the card height */
+    uint32_t font_pct = 84;         /* digit height as a % of the card height */
     bool unit = true;               /* the small km/h beside the digits */
     bool liquid = false;            /* liquid glass: capsule, lens rim, specular */
     /* 1: the content sits on a glass plate whose alpha is the squircle, so the

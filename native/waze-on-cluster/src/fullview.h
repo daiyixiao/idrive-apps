@@ -162,11 +162,15 @@ struct RoadBands {
 struct SpeedPod {
     bool enabled = false;
     MapRect rect;
+    /* The same pod on the small-map target (the stock central-map slot), in
+     * that target's own pixels. Empty: the pod stays off the small map --
+     * the panel rect would land in the wrong place there. */
+    MapRect map_rect;
     uint32_t blur = 12;         /* background blur of the map under the glass */
     uint32_t feather = 14;      /* rounded corner radius and edge ramp */
     uint32_t alpha = 214;       /* the glass's opacity, 1..255 */
     uint32_t digits = 3;        /* seven-segment digits, right aligned */
-    uint32_t font_pct = 60;    /* speed digit height as a % of the pod height */
+    uint32_t font_pct = 84;    /* speed digit height as a % of the pod height */
     uint32_t fps = 5;           /* refresh cap */
     bool unit = true;           /* small km/h beside the digits */
     bool liquid = false;        /* liquid glass: capsule, lens rim, specular */

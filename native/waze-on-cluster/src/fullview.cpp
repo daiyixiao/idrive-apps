@@ -277,11 +277,17 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("speed_window_feather", "28");
     cfg.define("speed_pod", "0");
     cfg.define("speed_pod_rect", "");
+    /* The pod's rect on the small-map target, in that target's own pixels.
+     * Empty: the pod stays off the small map. It cannot reuse speed_pod_rect
+     * there -- that one is measured on the panel, and 370,326 on a 1088x480
+     * slot is a different place entirely (it would sit under the left gauge,
+     * not on the map). */
+    cfg.define("speed_pod_map_rect", "");
     cfg.define("speed_pod_blur", "12");
     cfg.define("speed_pod_feather", "14");
     cfg.define("speed_pod_alpha", "214");
     cfg.define("speed_pod_digits", "3");
-    cfg.define("speed_pod_font_pct", "70");
+    cfg.define("speed_pod_font_pct", "84");
     cfg.define("speed_pod_fps", "5");
     cfg.define("speed_pod_unit", "1");
     cfg.define("speed_pod_liquid", "0");
@@ -559,6 +565,19 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         if (!r.set() || (r.w & 3u) || (r.h & 1u) || r.w < 64 || r.h < 32 || r.w > 1024 || r.h > 512) {
             *err = "speed_pod_rect needs W a multiple of 4, H even, 64x32..1024x512";
             return false;
+        }
+        if (!cfg.str("speed_pod_map_rect").empty()) {
+            const char *mwhy = parse_map_rect(cfg.str("speed_pod_map_rect"), &p.speed_pod.map_rect);
+            if (mwhy) {
+                *err = std::string("speed_pod_map_rect: ") + mwhy;
+                return false;
+            }
+            const MapRect &mr = p.speed_pod.map_rect;
+            if (!mr.set() || (mr.w & 3u) || (mr.h & 1u) || mr.w < 64 || mr.h < 32 ||
+                mr.w > 1024 || mr.h > 512) {
+                *err = "speed_pod_map_rect needs W a multiple of 4, H even, 64x32..1024x512";
+                return false;
+            }
         }
         const char *keys[] = {"speed_pod_blur", "speed_pod_feather", "speed_pod_alpha",
                               "speed_pod_digits", "speed_pod_fps", "speed_pod_unit"};
@@ -926,6 +945,16 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
     if (mode == FullViewMode::Stock) {
         p.target = "map";
         p.rect = MapRect();
+        /* The cards still belong on this target. Stock draws the map itself
+         * from MapFeed's own quad, but the cards are separate overlay layers
+         * on the same slot, and the small map is where they are wanted most:
+         * the gauges are in place and the map is the only thing between them.
+         * Each card places itself with its own _map_rect (see make_guidance_pod
+         * / make_speed_pod); a card without one stays off, because its panel
+         * rect would land at the wrong place in this 1088x480 space. */
+        p.speed_pod = profile_.speed_pod;
+        p.guidance_pod = profile_.guidance_pod;
+        p.trip_pod = profile_.trip_pod;
         return p;
     }
     if (mode == FullViewMode::Central) {

@@ -295,24 +295,43 @@ void draw_digits(std::vector<uint8_t> *mask, const SpeedOverlaySpec &spec)
     uint32_t slot_w = 0, gap = 0, ucap = 0, unit_w = 0, num_w = 0, total = 0;
     auto measure = [&]() {
         slot_w = text_width("0", cap);        /* Arial's digits are tabular */
-        /* The unit keeps a fixed fraction of the reading rather than a fixed
-         * number of pixels: 2/7 of the cap is about a third of the digits'
-         * height, which is a unit word and not a footnote, and it scales
-         * with the number instead of shrinking away as the number grows. */
-        ucap = std::max<uint32_t>(11u, cap * 2 / 7);
-        /* A hair between the reading and its unit: at cap/10 the two runs
-         * touched, and a 6 with an m growing out of its foot reads as a
-         * damaged digit rather than as a unit. */
-        gap = std::max<uint32_t>(3u, cap / 6);
         unit_w = spec.unit ? text_width("km/h", ucap) : 0;
         num_w = n * slot_w;
         total = num_w + (spec.unit ? gap + unit_w : 0);
     };
+    /* The unit keeps a fixed fraction of the reading rather than a fixed
+     * number of pixels: 2/7 of the cap is about a third of the digits'
+     * height, which is a unit word and not a footnote, and it scales
+     * with the number instead of shrinking away as the number grows.
+     * A hair between the reading and its unit: at cap/10 the two runs
+     * touched, and a 6 with an m growing out of its foot reads as a
+     * damaged digit rather than as a unit. */
+    ucap = std::max<uint32_t>(11u, cap * 2 / 7);
+    gap = std::max<uint32_t>(3u, cap / 6);
     measure();
-    /* Fit, never overflow: the pod is the size it is, and the pair has to
-     * live inside it. At 240 px this only binds for three-digit readings. */
+    /* Fit, never overflow -- but three digits are the case this 240 px pod
+     * cannot hold at the two-digit size, and the old loop answered by
+     * shrinking the whole pair together: 100 came out a fifth shorter than
+     * 99 and jammed against the glass, which reads as the card failing
+     * rather than as a longer number. The reading is what the driver reads,
+     * so the unit gives way first -- stepped down towards a minimum with the
+     * gap closing -- and only then is the number itself allowed to shrink. */
+    const uint32_t ucap_floor = std::max<uint32_t>(13u, cap / 6);
+    const uint32_t gap_floor = std::max<uint32_t>(4u, cap / 12);
+    while (total + 2 * pad > w && (ucap > ucap_floor || gap > gap_floor)) {
+        if (ucap > ucap_floor)
+            ucap--;
+        else
+            gap--;
+        measure();
+    }
     while (total + 2 * pad > w && cap > 12) {
         cap--;
+        const uint32_t lim = std::max<uint32_t>(13u, cap / 6);
+        if (ucap > lim)
+            ucap = lim;
+        if (gap > gap_floor)
+            gap = gap_floor;
         measure();
     }
 
