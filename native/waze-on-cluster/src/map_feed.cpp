@@ -665,8 +665,11 @@ void MapFeed::make_layer()
     if (layer_ && fv.enabled && fv.target == "panel" && fv.speed_pod.enabled)
         make_speed_pod(fv, q, tw, th);
     /* The PMG guidance card is a third, independent overlay: its own alpha
-     * puts it above the map's inner-arc falloff without changing the map. */
-    if (layer_ && fv.enabled && fv.target == "panel" && fv.guidance_pod.enabled)
+     * puts it above the map's inner-arc falloff without changing the map.
+     * The small-map target takes them too, each on its own map_rect -- the
+     * full-panel profile's rects are in a different pixel space. */
+    if (layer_ && fv.enabled && (fv.target == "panel" || fv.target == "map") &&
+        (fv.guidance_pod.enabled || fv.trip_pod.enabled))
         make_guidance_pod(fv, q, tw, th);
     /* The maneuver card and the arrival time are lifted from the same frame
      * the map is showing. They are independent overlay layers, so the inner
@@ -919,6 +922,7 @@ void MapFeed::show_pod(bool want)
 void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th)
 {
     const GuidancePod *pods[kGuidanceCards] = {&fv.guidance_pod, &fv.trip_pod};
+    const bool small_map = cfg_.target == "map";
     for (unsigned c = 0; c < kGuidanceCards; c++) {
         GuidancePodSlot &ps = guidance_[c];
         const GuidancePod &pod = *pods[c];
@@ -926,14 +930,23 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
         ps.pod = pod;
         if (ps.layer || !layer_ || !pod.enabled || cfg_.target == "hud")
             continue;
-        if (!pod.rect.fits(tw, th)) {
+        /* The small map is a 1088x480 space of its own: a panel rect would
+         * land outside it, so a card without a map_rect stays off. */
+        MapRect rect = pod.rect;
+        if (small_map) {
+            rect = pod.map_rect;
+            if (!rect.set())
+                continue;
+        }
+        ps.pod.rect = rect;
+        if (!rect.fits(tw, th)) {
             log_warn("render: %s card rect %u,%u %ux%u is outside %s (%ux%u); left out", name,
-                     pod.rect.x, pod.rect.y, pod.rect.w, pod.rect.h, cfg_.target.c_str(), tw, th);
+                     rect.x, rect.y, rect.w, rect.h, cfg_.target.c_str(), tw, th);
             continue;
         }
         GuidanceOverlaySpec spec;
-        spec.w = pod.rect.w;
-        spec.h = pod.rect.h;
+        spec.w = rect.w;
+        spec.h = rect.h;
         spec.blur = pod.blur;
         spec.feather = pod.feather;
         spec.alpha = (uint8_t)pod.alpha;
@@ -945,11 +958,11 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
             continue;
         }
         ps.window = speed_cover_window((int32_t)q.x, (int32_t)q.y, q.w, q.h, cfg_.video.w, cfg_.video.h,
-                                       (int32_t)pod.rect.x, (int32_t)pod.rect.y, pod.rect.w, pod.rect.h,
+                                       (int32_t)rect.x, (int32_t)rect.y, rect.w, rect.h,
                                        fv.fit == 1);
         cr::VideoOptions pvo;
-        pvo.w = pod.rect.w;
-        pvo.h = pod.rect.h;
+        pvo.w = rect.w;
+        pvo.h = rect.h;
         pvo.fps = pod.fps;
         pvo.level_bits = cfg_.video.level_bits;
         pvo.dirty_threshold = cfg_.video.dirty_threshold;
@@ -963,13 +976,13 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
         plo.contend = false;
         plo.guide_hold = cfg_.guide_hold;
         plo.yield = 1;
-        plo.x = (int)pod.rect.x;
-        plo.y = (int)pod.rect.y;
-        plo.w = pod.rect.w;
-        plo.h = pod.rect.h;
+        plo.x = (int)rect.x;
+        plo.y = (int)rect.y;
+        plo.w = rect.w;
+        plo.h = rect.h;
         plo.visible = false;
         ps.lo = plo;
-        ps.want = (size_t)pod.rect.w * (pod.rect.h + pod.rect.h / 2);
+        ps.want = (size_t)rect.w * (rect.h + rect.h / 2);
         ps.layer = client_.video(plo, pvo);
         if (!ps.layer)
             continue;
@@ -981,8 +994,8 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
             cr::AssetOptions ao;
             ao.target = cfg_.target;
             ao.r8 = true;
-            ao.w = pod.rect.w;
-            ao.h = pod.rect.h;
+            ao.w = rect.w;
+            ao.h = rect.h;
             ao.bilinear = true;
             ps.mask_asset = client_.asset(ao);
             if (ps.mask_asset && client_.pixels(ps.mask_asset, {}, ps.alpha.data(), ps.alpha.size())) {
@@ -994,11 +1007,11 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
                     client_.drop(ps.mask_asset);
                 ps.mask_asset = 0;
                 log_warn("render: %s card keeps a hard edge: its %ux%u glass mask was refused",
-                         name, pod.rect.w, pod.rect.h);
+                         name, rect.w, rect.h);
             }
         }
         log_info("render: PMG %s card %ux%u at %u,%u on %s, %u fps, map rows %u..%u cols %u..%u",
-                 name, pod.rect.w, pod.rect.h, pod.rect.x, pod.rect.y, cfg_.target.c_str(), pod.fps,
+                 name, rect.w, rect.h, rect.x, rect.y, cfg_.target.c_str(), pod.fps,
                  ps.window.y, ps.window.y + ps.window.h, ps.window.x, ps.window.x + ps.window.w);
     }
 }

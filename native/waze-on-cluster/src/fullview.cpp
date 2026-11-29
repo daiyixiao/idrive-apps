@@ -297,6 +297,9 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("guidance_pod_fps", "2");
     cfg.define("guidance_pod_liquid", "1");
     cfg.define("guidance_pod_plate", "1");
+    /* The card's rect on the small-map target (the stock central map
+     * slot), in that target's own pixels. Empty: the card stays off it. */
+    cfg.define("guidance_pod_map_rect", "");
     cfg.define("trip_pod", "0");
     cfg.define("trip_pod_rect", "");
     cfg.define("trip_pod_blur", "12");
@@ -305,6 +308,7 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("trip_pod_fps", "2");
     cfg.define("trip_pod_liquid", "1");
     cfg.define("trip_pod_plate", "1");
+    cfg.define("trip_pod_map_rect", "");
     for (unsigned i = 0; i < kMaxInfoPods; i++) {
         cfg.define(pod_key(i).c_str(), "0");
         cfg.define(pod_key(i, "_rect").c_str(), "");
@@ -644,6 +648,24 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             return false;
         }
         card.plate = (plate == 1);
+        /* The card's place on the small-map target, in that target's own
+         * pixels. Optional: without it the card stays off the small map, so a
+         * profile that only ever runs full-panel keeps one rect to think
+         * about. */
+        const std::string map_rect_key = key + "_map_rect";
+        if (!cfg.str(map_rect_key.c_str()).empty()) {
+            const char *mwhy = parse_map_rect(cfg.str(map_rect_key.c_str()), &card.map_rect);
+            if (mwhy) {
+                *err = map_rect_key + ": " + mwhy;
+                return false;
+            }
+            const MapRect &mr = card.map_rect;
+            if (!mr.set() || (mr.w & 3u) || (mr.h & 1u) || mr.w < 64 || mr.h < 32 ||
+                mr.w > 1024 || mr.h > 512) {
+                *err = map_rect_key + " needs W a multiple of 4, H even, 64x32..1024x512";
+                return false;
+            }
+        }
     }
     /* The phone's maneuver card and arrival time: two glass pods, each with
      * its own rect on the panel and its own source rect in the decoded frame.

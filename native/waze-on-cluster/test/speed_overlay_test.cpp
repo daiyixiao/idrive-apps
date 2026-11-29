@@ -283,19 +283,19 @@ int main()
                 if (m[(size_t)y * w + x]) n++;
         return n;
     };
-    /* Geometry of the 480x116 turn card: an arrow slot, the distance on a
-     * reserved three-digit block, then the unit. With no drawable road name
-     * the whole group is centred, so every x below is derived the way the
-     * renderer derives it rather than copied out. */
-    const uint32_t kdh = (uint32_t)(gp.h * 0.46);
-    const uint32_t kdw = (uint32_t)(kdh * 0.56);
-    const uint32_t kgap = std::max<uint32_t>(3u, kdw / 6);
+    /* Geometry of the 480x116 turn card: an arrow slot, the distance in Arial
+     * Bold on a reserved three-digit block, then the unit. With no drawable
+     * road name the whole group is centred, so every x below is derived the
+     * way the renderer derives it rather than copied out. */
+    const uint32_t kdh = (uint32_t)(gp.h * 42 / 100);
+    const uint32_t kgap = std::max<uint32_t>(3u, kdh / 10);
     const uint32_t kpad = std::max<uint32_t>(10u, gp.w / 36);
     /* The HUD arrow is a square 84x84 and now sets the arrow slot's width. */
     const uint32_t kicon_h = kdh;
     const uint32_t karrow = (uint32_t)(kicon_h * 84 / 84);
-    const uint32_t kucap = std::max<uint32_t>(13u, gp.h * 7 / 50);
-    const uint32_t kdigits = 3 * kdw + 2 * kgap;
+    const uint32_t kucap = std::max<uint32_t>(13u, kdh * 4 / 5);
+    /* Arial's digits are tabular, so three of them are simply three slots. */
+    const uint32_t kdigits = guidance_text_width("000", kdh);
     auto unit_of = [](int m) { return m >= 1000 ? "km" : "m"; };
     auto group_w = [&](int m) {
         return karrow + kgap * 2 + kdigits +
@@ -351,19 +351,18 @@ int main()
     check(region(fg_noarrow, 480, dn, 20, dn + kdigits, 96) > 400,
           "the distance is still drawn without a maneuver");
 
-    /* 8.3 km must read "8.3", not "83": a filled dot sits in the gap just
-     * before the last digit. All the geometry follows the single-row card. */
+    /* 8.3 km must read "8.3", not "83". Arial sets its own point, so the
+     * reading is one string and the point is the ink that lands in the slot
+     * between the two digits, low on the baseline. */
     std::vector<uint8_t> fg_km;
     GuidanceOverlaySpec gkm = gp; gkm.data.distance_m = 8300;
     guidance_overlay_content(gkm, &fg_km);
-    const uint32_t kbase = group_left(8300) + karrow + kgap * 2;
-    const uint32_t kt = std::max<uint32_t>(3u, kdh / 9);
-    const uint32_t kds = kt < kgap + 2u ? kt : kgap + 2u;
-    const uint32_t kdotx = kbase + (kdw + kgap) + (kdw + kgap) - kds - 1u;
-    const uint32_t kdoty = (gp.h - kdh) / 2 + kdh - kds;
-    check(region(fg_km, gp.w, kdotx, kdoty, kdotx + kds, kdoty + kds) ==
-              (size_t)kds * kds,
-          "a decimal point is drawn between the km digits");
+    const uint32_t ky0 = (gp.h - kdh) / 2;
+    const uint32_t kdot_x = group_left(8300) + karrow + kgap * 2 +
+                            guidance_text_width("8", kdh);
+    const uint32_t kdot_w = std::max<uint32_t>(2u, guidance_text_width(".", kdh));
+    check(region(fg_km, gp.w, kdot_x, ky0 + kdh - 12, kdot_x + kdot_w, ky0 + kdh) > 0,
+          "a decimal point is set between the km digits");
 
     /* The trip card is ONE single-line strip, 480x72 on the car. Remaining
      * distance and arrival clock share one baseline; the digit count follows
@@ -380,61 +379,66 @@ int main()
     check(differs(tfg, ts_fg), "the trip strip is not a copy of the turn card");
 
     /* Mirror the strip's own sizing pass. The car's rect is 480x72, so the
-     * layout is derived at that size rather than at the turn card's 480x116. */
+     * layout is derived at that size rather than at the turn card's 480x116.
+     * The readings are Arial Bold at 39 % of the height, the Han labels at
+     * their one native step, and the whole strip shares one baseline. */
     const uint32_t sw = 480, sh = 72;
+    const uint32_t scn_s = std::max<uint32_t>(1u, sh / 96);
+    const uint32_t sink_h = 27 * scn_s;
+    const uint32_t slab_w = (2 * 32 + 1 * 2) * scn_s;
     const uint32_t spad = std::max<uint32_t>(10u, sw / 48);
-    const uint32_t sgutter = std::max<uint32_t>(20u, sw / 24);
-    const uint32_t scn_h = 32;
-    const uint32_t slab_w = 2 * 32 + 2;
-    uint32_t sdh = 0, sdw = 0, sgap = 0, sucap = 0, snum_w = 0, sclock_w = 0;
-    uint32_t sleft_w = 0, scontent = 0, sinset = 0, sx1 = 0, sx2 = 0;
-    uint32_t srule = 0, sy_line = 0, sy_num = 0, sy_ink = 0, sline_h = 0;
-    auto strip_layout = [&](uint32_t digits, const char *unit) {
-        sdh = (uint32_t)(sh * 0.54);
+    const uint32_t sgutter = std::max<uint32_t>(18u, sw / 22);
+    const uint32_t slab_gap = std::max<uint32_t>(12u, sh / 5);
+    const uint32_t sugap = std::max<uint32_t>(7u, sh / 6);
+    const uint32_t sclock_gap = slab_gap + sugap;
+    uint32_t scap = 0, sucap = 0, snum_w = 0, sunit_w = 0, sclock_w = 0;
+    uint32_t sleft_w = 0, scontent = 0, sinset = 0, sx1 = 0, srule = 0, sx2 = 0;
+    const int sbase = (int)((sh + sink_h) / 2);
+    uint32_t sy_num = 0, sy_ink = 0;
+    auto strip_layout = [&](const char *num) {
+        scap = std::max<uint32_t>(18u, sh * 39 / 100);
         auto measure = [&]() {
-            sdw = (uint32_t)(sdh * 0.56);
-            sgap = std::max<uint32_t>(3u, sdw / 6);
-            sucap = std::max<uint32_t>(10u, std::min<uint32_t>(sh * 9 / 50, sdh * 2 / 5));
-            snum_w = digits * sdw + digits * sgap + guidance_text_width(unit, sucap);
-            sclock_w = 4 * sdw + 5 * sgap + std::max<uint32_t>(2u, sdw / 4);
-            const uint32_t lg = sgap * 2;
-            sleft_w = slab_w + lg + snum_w;
-            scontent = 2 * spad + sgutter + sleft_w + slab_w + lg + sclock_w;
+            sucap = std::max<uint32_t>(11u, scap * 4 / 5);
+            snum_w = guidance_text_width(num, scap);
+            sunit_w = guidance_text_width("km", sucap);
+            sclock_w = guidance_text_width("18:42", scap);
+            sleft_w = slab_w + slab_gap + snum_w + sugap + sunit_w;
+            scontent = sleft_w + sgutter + 3 + sgutter + sclock_w + sclock_gap + slab_w;
         };
         measure();
-        while (scontent > sw - 2 * spad && sdh > 14) { sdh--; measure(); }
-        sline_h = std::max(sdh, scn_h);
-        sy_line = sline_h < sh ? (sh - sline_h) / 2 : 0;
-        sy_num = sy_line + (sline_h - sdh) / 2;
-        sy_ink = sy_line + (sline_h - scn_h) / 2;
+        while (scontent + 2 * spad > sw && scap > 16) { scap--; measure(); }
         sinset = scontent < sw ? (sw - scontent) / 2 : 0;
-        sx1 = sinset + spad;
-        srule = sx1 + sleft_w + sgutter / 2;
-        sx2 = sx1 + sleft_w + sgutter;
+        sx1 = sinset;
+        srule = sx1 + sleft_w + sgutter;
+        sx2 = srule + 3 + sgutter;
+        sy_num = (uint32_t)sbase - scap;
+        sy_ink = (uint32_t)sbase - sink_h;
     };
-    strip_layout(3, "km");      /* strip inherits gp's 128 km route */
-    const uint32_t snx = sx1 + slab_w + sgap * 2;
+    strip_layout("128");            /* strip inherits gp's 128 km route */
+    const uint32_t snx = sx1 + slab_w + slab_gap;
     /* The clock leads its group and 到达 follows it: "18:42 到达". */
     const uint32_t scx = sx2;
-    const uint32_t sclab = sx2 + sclock_w + sgap * 2;
-    check(region(tfg, sw, sx1, sy_ink, sx1 + slab_w, sy_ink + scn_h) > 20,
+    const uint32_t sclab = sx2 + sclock_w + sclock_gap;
+    check(region(tfg, sw, sx1, sy_ink, sx1 + slab_w, sy_ink + sink_h) > 20,
           "the remaining caption is on the single line");
-    check(region(tfg, sw, sclab, sy_ink, sclab + slab_w, sy_ink + scn_h) > 20,
+    check(region(tfg, sw, sclab, sy_ink, sclab + slab_w, sy_ink + sink_h) > 20,
           "the arrival caption follows the clock on the SAME single line");
-    check(region(tfg, sw, snx, sy_num, snx + snum_w, sy_num + sdh) > 40,
+    check(region(tfg, sw, snx, sy_num, snx + snum_w + sugap + sunit_w, sy_num + scap) > 40,
           "the remaining distance shares that line");
-    check(region(tfg, sw, scx, sy_num, scx + sclock_w, sy_num + sdh) > 40,
+    check(region(tfg, sw, scx, sy_num, scx + sclock_w, sy_num + scap) > 40,
           "the arrival clock shares that line too");
     check(sclab + slab_w + spad <= sw,
           "the caption ends inside the strip's right padding");
     /* 到达 must sit after the clock, not before it: the clock's own group
-     * starts at the rule and the label's ink begins past the last digit. */
-    check(region(tfg, sw, scx, sy_num, scx + sclock_w, sy_num + sdh) > 0 &&
-              region(tfg, sw, sx2 + sclock_w, sy_ink, sclab, sy_ink + scn_h) == 0,
+     * starts at the rule and the label's ink begins past the last digit.
+     * Arial's last glyph reaches some ten pixels past its advance, so the
+     * check is the middle of the gap, not its first column. */
+    check(region(tfg, sw, scx, sy_num, scx + sclock_w, sy_num + scap) > 0 &&
+              region(tfg, sw, sx2 + sclock_w + 10, sy_ink, sclab - 2, sy_ink + sink_h) == 0,
           "nothing sits between the clock and its caption");
-    check(region(tfg, sw, srule - 1, sh / 4, srule + 2, sh / 4 + sh / 2) > 10,
+    check(region(tfg, sw, srule, sy_ink, srule + 3, sy_ink + sink_h) > 10,
           "one thin rule divides the two readings");
-    check(region(tfg, sw, 0, sy_line + sline_h + 2, sw, sh) == 0,
+    check(region(tfg, sw, 0, (uint32_t)sbase + 6, sw, sh) == 0,
           "nothing is stacked under the one line");
 
     /* Plate-less. The trip card parks on the strip of map where Waze draws the
@@ -500,19 +504,19 @@ int main()
     guidance_overlay_content(pinned, &pin_fg);
     check(differs(big_fg, pin_fg),
           "the real 1811 km route prints 1811, not a pinned 1000");
-    strip_layout(4, "km");
-    const uint32_t bnx = sx1 + slab_w + sgap * 2;
+    strip_layout("1811");
+    const uint32_t bnx = sx1 + slab_w + slab_gap;
     const uint32_t bcx = sx2;
-    check(region(big_fg, sw, bnx, sy_num, bnx + snum_w, sy_num + sdh) > 40,
+    check(region(big_fg, sw, bnx, sy_num, bnx + snum_w, sy_num + scap) > 40,
           "four digits fit on the one line");
-    check(region(big_fg, sw, bcx, sy_num, bcx + sclock_w, sy_num + sdh) > 40,
+    check(region(big_fg, sw, bcx, sy_num, bcx + sclock_w, sy_num + scap) > 40,
           "the clock is still beside the long distance");
     /* An antialiased glyph reaches a few pixels past its advance: a real
      * empty gutter is the test, not an exact right edge. */
     size_t longest_gap = 0, run = 0;
     for (uint32_t x = sx1 + sleft_w; x < sx2; x++) {
         bool ink = false;
-        for (uint32_t y = sy_num; y < sy_num + sdh; y++)
+        for (uint32_t y = sy_num; y < sy_num + scap; y++)
             if (big_fg[(size_t)y * sw + x]) { ink = true; break; }
         if (!ink) { run++; if (run > longest_gap) longest_gap = run; }
         else run = 0;
@@ -525,11 +529,11 @@ int main()
     huge.data.remain_m = 10000000;
     std::vector<uint8_t> huge_fg;
     guidance_overlay_content(huge, &huge_fg);
-    strip_layout(5, "km");
+    strip_layout("10000");
     check(scontent <= sw - 2 * spad,
           "a five-digit route is laid out without shrinking below the floor");
-    const uint32_t hnx = sx1 + slab_w + sgap * 2;
-    check(region(huge_fg, sw, hnx, sy_num, hnx + snum_w, sy_num + sdh) > 40,
+    const uint32_t hnx = sx1 + slab_w + slab_gap;
+    check(region(huge_fg, sw, hnx, sy_num, hnx + snum_w, sy_num + scap) > 40,
           "all five digits are printed");
 
     /* A road name now gets its own line under the reading. It used to hang
@@ -619,6 +623,10 @@ int main()
         const uint32_t at1 = a.strength, hz1 = a.hz_x10;
         check(speed_alert(75, 60, 1, &a), "15 over rings too");
         check(a.strength > at1 && a.hz_x10 > hz1, "the further over, the stronger and the faster");
+        /* The ceiling is reached at 20 km/h over, so the reference has to be
+         * taken there: it used to be the 15-over reading, and the pair only
+         * matched while the curve was still climbing. */
+        check(speed_alert(80, 60, 1, &a), "20 over rings too");
         const uint32_t strong20 = a.strength;
         check(speed_alert(150, 60, 1, &a), "90 over rings too");
         check(a.strength == strong20, "the mix stops growing at 20 km/h over: no solid red frame");

@@ -179,6 +179,11 @@ struct SpeedPod {
 struct GuidancePod {
     bool enabled = false;
     MapRect rect;
+    /* The same card on the small-map target (the stock central-map slot,
+     * 1088x480 on iDrive 7). That is a different coordinate space from the
+     * panel's 1920x720, so it carries its own rect rather than a scaled one:
+     * unset means the card is not drawn on that target. */
+    MapRect map_rect;
     uint32_t blur = 12;
     uint32_t feather = 14;
     uint32_t alpha = 214;

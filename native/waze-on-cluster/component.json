@@ -1,13 +1,13 @@
 {
   "id": "waze-on-cluster",
   "kind": "tool",
-  "version": "2.0.40",
+  "version": "2.0.41",
   "license": "GPL-3.0-or-later",
   "title": "Waze on cluster",
   "description": "Runs the Waze on cluster map in the background. It is installed with the Waze on cluster app, which you use to control it.",
   "requires": {
     "mgu-deploy": "0.7.17",
-    "cluster-render": "2.0.40"
+    "cluster-render": "2.0.41"
   },
   "uninstallable": true,
   "mguHmi": [
