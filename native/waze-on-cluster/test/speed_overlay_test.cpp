@@ -290,9 +290,12 @@ int main()
     const uint32_t kdh = (uint32_t)(gp.h * 42 / 100);
     const uint32_t kgap = std::max<uint32_t>(3u, kdh / 10);
     const uint32_t kpad = std::max<uint32_t>(10u, gp.w / 36);
-    /* The HUD arrow is a square 84x84 and now sets the arrow slot's width. */
-    const uint32_t kicon_h = kdh;
-    const uint32_t karrow = (uint32_t)(kicon_h * 84 / 84);
+    /* The arrow is drawn 7/5 of the cap tall -- bigger than the reading it
+     * introduces, the way the HUD draws it -- and the slot is the right
+     * turn's ink box (43x50 of the 84x84 cell), not the square cell: the
+     * cells share a canvas, not a silhouette. */
+    const uint32_t kicon_h = std::min<uint32_t>(kdh * 7 / 5, gp.h > 4 ? gp.h - 4 : gp.h);
+    const uint32_t karrow = (uint32_t)((double)kicon_h * 43 / 50 + 0.5);
     const uint32_t kucap = std::max<uint32_t>(13u, kdh * 4 / 5);
     /* Arial's digits are tabular, so three of them are simply three slots. */
     const uint32_t kdigits = guidance_text_width("000", kdh);
@@ -313,13 +316,28 @@ int main()
      * means at this card size. */
     check(region(fg, 480, la, 24, la + karrow, 100) > 200,
           "the head unit's own turn arrow opens the centred group");
+    /* The arrow has to be bigger than the type it introduces, not merely
+     * beside it: measure the ink's vertical extent in the arrow's own column
+     * band and compare it with the reading's cap. */
+    {
+        uint32_t top = 116, bot = 0;
+        for (uint32_t y = 0; y < 116; y++)
+            for (uint32_t x = la; x < la + karrow; x++)
+                if (fg[(size_t)y * 480 + x]) {
+                    if (y < top) top = y;
+                    if (y > bot) bot = y;
+                }
+        check(bot >= top && bot - top + 1 > kdh,
+              "the arrow is drawn taller than the reading's cap");
+    }
     const uint32_t da = digits_x(300);
     check(region(fg, 480, da, 20, da + kdigits, 96) > 400,
           "the distance digits share the same row");
     const uint32_t end_a = da + kdigits + kgap + guidance_text_width("m", kucap);
-    /* +6: the face's antialiasing reaches a few pixels past the advance
-     * sum, which is what text_width() reports. */
-    check(region(fg, 480, end_a + 6, 0, 480, 116) == 0,
+    /* The last glyph's ink reaches past its advance, and it does so in
+     * proportion to the cap: 'm' at a 38 px cap overshoots by nine pixels.
+     * text_width() sums advances, so the tail has to be allowed for. */
+    check(region(fg, 480, end_a + kucap / 2, 0, 480, 116) == 0,
           "with no road name the card ends after the unit -- no clock, no tail");
 
     std::vector<uint8_t> fg_left;
@@ -545,7 +563,7 @@ int main()
     std::vector<uint8_t> rfg;
     guidance_overlay_content(rp, &rfg);
     check(differs(rfg, fg), "the road name changes the turn card");
-    const uint32_t rlead = 6;
+    const uint32_t rlead = 4;
     const uint32_t rroad_h = 32;
     const uint32_t rlcap = std::max<uint32_t>(14u, gp.h / 6);
     const uint32_t rroad_w = guidance_text_width("RENMIN SOUTH RD", rlcap);
@@ -553,13 +571,19 @@ int main()
                                ? (gp.w - group_w(300)) / 2 : kpad;
     const uint32_t rroad_left = rroad_w + 2 * kpad <= gp.w
                               ? (gp.w - rroad_w) / 2 : kpad;
-    const uint32_t rblock_h = kdh + rlead + rroad_h;
+    /* With a name below it the arrow still gets 7/5 of the cap, but it may
+     * also never take more than the card has left over -- whichever is
+     * smaller wins, and the row grows to the arrow's height. */
+    const uint32_t rroom = gp.h > rlead + rroad_h + 4 ? gp.h - rlead - rroad_h - 4 : gp.h;
+    const uint32_t ricon_h = std::min<uint32_t>(kdh * 7 / 5, std::max<uint32_t>(kdh, rroom));
+    const uint32_t rrow_h = std::max(kdh, ricon_h);
+    const uint32_t rblock_h = rrow_h + rlead + rroad_h;
     const uint32_t ry_top = rblock_h < gp.h ? (gp.h - rblock_h) / 2 : 0;
     check(ry_top < (gp.h - kdh) / 2,
           "the reading lifts so the name and the number both fit the glass");
-    check(region(rfg, gp.w, rgroup_left, ry_top, rgroup_left + group_w(300), ry_top + kdh) > 400,
+    check(region(rfg, gp.w, rgroup_left, ry_top, rgroup_left + group_w(300), ry_top + rrow_h) > 400,
           "the arrow and the distance stay on the first line, centred on themselves");
-    const uint32_t rroad_y = ry_top + kdh + rlead;
+    const uint32_t rroad_y = ry_top + rrow_h + rlead;
     check(region(rfg, gp.w, rroad_left, rroad_y, rroad_left + rroad_w, rroad_y + rroad_h) > 60,
           "the road name is drawn on its own line beneath the reading");
     check(region(rfg, gp.w, 0, rroad_y + rroad_h + 1, gp.w, gp.h) == 0,

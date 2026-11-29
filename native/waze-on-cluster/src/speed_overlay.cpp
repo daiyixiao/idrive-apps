@@ -267,52 +267,69 @@ void draw_digits(std::vector<uint8_t> *mask, const SpeedOverlaySpec &spec)
 {
     const uint32_t w = spec.w, h = spec.h;
     mask->assign((size_t)w * h, 0);
-    const uint32_t cap = (uint32_t)(h * spec.font_pct / 100);
-    if (cap < 8)
+    if (w < 16 || h < 16)
         return;
 
-    const uint32_t slot_w = text_width("0", cap);   /* Arial's digits are tabular */
-    const uint32_t gap = std::max<uint32_t>(3u, cap / 10);
-    /* the unit sits on the number's baseline at a fraction of its weight --
-     * scaled off the card so a 132 px pod and a 100 px one agree */
-    /* h/7, not larger: the pod is 240 px wide and a three-digit reading plus
-     * a wide unit already fills it, so the number would leave its centre. */
-    const uint32_t ucap = std::max<uint32_t>(11u, h / 7);
-    const uint32_t unit_w = spec.unit ? text_width("km/h", ucap) : 0;
-    const uint32_t y0 = cap < h ? (h - cap) / 2 : 0;
+    /* Twelve pixels, not four: the glass feathers over its last ~14 px, so a
+     * reading that touches the pod's edge is already fading out. */
+    const uint32_t pad = std::max<uint32_t>(8u, w / 20);
 
-    /* The number is centred on the card, not on a reserved three-slot lane:
-     * with the unit hanging off its right edge, a centred lane left the
-     * reading visibly off-centre at two digits. The number's own centre is
-     * what holds still as a digit is gained or lost; the unit travels with
-     * its right edge. */
+    /* The reading and its unit are ONE group: laid out together, centred
+     * together, and sized together. The old code centred the number and hung
+     * the unit off its right edge, so at three digits the unit ran off the
+     * pod and had to be rescued by sliding the whole reading sideways --
+     * 100 km/h ended up jammed against the glass. Fitting the group instead
+     * means the unit is an input to the size, not a casualty of it. */
     int value = spec.kmh;
+    char buf[8] = "";
+    if (value >= 0) {
+        if (value > 999)
+            value = 999;
+        std::snprintf(buf, sizeof buf, "%d", value);
+    }
+    const uint32_t n = buf[0] ? (uint32_t)std::strlen(buf) : 2u;   /* dashes: 2 */
+
+    uint32_t cap = (uint32_t)(h * spec.font_pct / 100);
+    if (cap < 8)
+        return;
+    uint32_t slot_w = 0, gap = 0, ucap = 0, unit_w = 0, num_w = 0, total = 0;
+    auto measure = [&]() {
+        slot_w = text_width("0", cap);        /* Arial's digits are tabular */
+        /* The unit keeps a fixed fraction of the reading rather than a fixed
+         * number of pixels: 2/7 of the cap is about a third of the digits'
+         * height, which is a unit word and not a footnote, and it scales
+         * with the number instead of shrinking away as the number grows. */
+        ucap = std::max<uint32_t>(11u, cap * 2 / 7);
+        /* A hair between the reading and its unit: at cap/10 the two runs
+         * touched, and a 6 with an m growing out of its foot reads as a
+         * damaged digit rather than as a unit. */
+        gap = std::max<uint32_t>(3u, cap / 6);
+        unit_w = spec.unit ? text_width("km/h", ucap) : 0;
+        num_w = n * slot_w;
+        total = num_w + (spec.unit ? gap + unit_w : 0);
+    };
+    measure();
+    /* Fit, never overflow: the pod is the size it is, and the pair has to
+     * live inside it. At 240 px this only binds for three-digit readings. */
+    while (total + 2 * pad > w && cap > 12) {
+        cap--;
+        measure();
+    }
+
+    const uint32_t y0 = cap < h ? (h - cap) / 2 : 0;
+    const uint32_t x0 = total < w ? (w - total) / 2 : 0;
+
     if (value < 0) {
         /* two dashes: no number is better than a stale or invented one */
         const uint32_t t = std::max<uint32_t>(4u, cap / 9);
-        const uint32_t dash_w = slot_w;
-        uint32_t dx = 2 * dash_w + gap < w ? (w - (2 * dash_w + gap)) / 2 : 0;
         for (uint32_t i = 0; i < 2; i++)
-            hseg(mask, w, h, (double)dx + i * (dash_w + gap),
-                 (double)(y0 + cap / 2 - t / 2), (double)dash_w, (double)t);
+            hseg(mask, w, h, (double)x0 + i * (slot_w + gap),
+                 (double)(y0 + cap / 2 - t / 2), (double)slot_w, (double)t);
         return;
     }
-    if (value > 999)
-        value = 999;
-    char buf[8];
-    std::snprintf(buf, sizeof buf, "%d", value);
-    uint32_t n = (uint32_t)std::strlen(buf);
-    if (n > 3)
-        n = 3;
-    const uint32_t group_w = n * slot_w;
-    uint32_t gx = group_w < w ? (w - group_w) / 2 : 0;
-    /* Three digits plus the unit is wider than the pod at a large font_pct:
-     * give back what the unit needs rather than let it clip at the edge. */
-    if (spec.unit && gx + group_w + gap + unit_w > w && group_w + gap + unit_w <= w)
-        gx = w - group_w - gap - unit_w;
-    put_text(mask, w, h, buf, gx, y0, cap);
+    put_text(mask, w, h, buf, x0, y0, cap);
     if (spec.unit)
-        put_text(mask, w, h, "km/h", gx + group_w + gap, y0 + cap - ucap, ucap);
+        put_text(mask, w, h, "km/h", x0 + num_w + gap, y0 + cap - ucap, ucap);
 }
 
 /* iOS 26's liquid glass is not a capsule. Its corner is a squircle -- the
@@ -1167,7 +1184,52 @@ static double icon_alpha(int idx, int x, int y)
     return n * 17.0;
 }
 
-/* Scale the 84x84 icon to `target_h`, centred on (cx,cy), with bilinear
+/* The 84x84 cells are a shared canvas, not a shared silhouette: the right
+ * turn fills 43x50 of it and the roundabout 60x81, so scaling the cell to a
+ * 56 px slot drew a 33 px arrow on a card whose number was 40 px tall -- the
+ * instruction came out smaller than its own caption. Each icon's ink box is
+ * measured once and the icon is scaled by that box instead, so `target_h` is
+ * the height the arrow is actually drawn at and every maneuver reads the
+ * same size. */
+struct IconInk { int x0 = 0, y0 = 0, x1 = (int)kManeuverIconW - 1, y1 = (int)kManeuverIconH - 1; };
+
+static const IconInk &maneuver_ink(int idx)
+{
+    static IconInk box[kManeuverIconCount];
+    static bool have[kManeuverIconCount] = {false};
+    if (!have[idx]) {
+        int x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+        bool any = false;
+        for (int y = 0; y < (int)kManeuverIconH; y++)
+            for (int x = 0; x < (int)kManeuverIconW; x++) {
+                if (icon_alpha(idx, x, y) <= 20.0)
+                    continue;
+                if (!any) { x0 = x1 = x; y0 = y1 = y; any = true; }
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                if (y > y1) y1 = y;
+            }
+        if (any) { box[idx].x0 = x0; box[idx].y0 = y0; box[idx].x1 = x1; box[idx].y1 = y1; }
+        have[idx] = true;
+    }
+    return box[idx];
+}
+
+/* The width the icon will occupy when drawn `target_h` tall: the layout has
+ * to reserve the slot before the arrow exists, and a square reservation for
+ * a 43:50 silhouette would leave a gap on one side and crowd the reading on
+ * the other. */
+static uint32_t maneuver_icon_width(int idx, uint32_t target_h)
+{
+    if (idx < 0 || idx >= (int)kManeuverIconCount)
+        return target_h;
+    const IconInk &b = maneuver_ink(idx);
+    const int ih = b.y1 - b.y0 + 1, iw = b.x1 - b.x0 + 1;
+    return ih > 0 ? (uint32_t)((double)target_h * iw / ih + 0.5) : target_h;
+}
+
+/* Scale the icon's ink box to `target_h`, centred on (cx,cy), with bilinear
  * alpha. Writing max() rather than a blend keeps two overlapping glyphs from
  * punching a hole in each other; the content is a coverage mask, not colour. */
 static void put_maneuver_icon(std::vector<uint8_t> *mask, uint32_t w, uint32_t h,
@@ -1175,19 +1237,20 @@ static void put_maneuver_icon(std::vector<uint8_t> *mask, uint32_t w, uint32_t h
 {
     if (idx < 0 || idx >= (int)kManeuverIconCount || target_h < 4.0)
         return;
-    const double scale = target_h / (double)kManeuverIconH;
-    const double iw = (double)kManeuverIconW * scale;
+    const IconInk &b = maneuver_ink(idx);
+    const double scale = target_h / (double)(b.y1 - b.y0 + 1);
+    const double iw = (double)(b.x1 - b.x0 + 1) * scale;
     const double x0 = cx - iw / 2.0, y0 = cy - target_h / 2.0;
     const int px0 = std::max(0, (int)std::floor(x0));
     const int py0 = std::max(0, (int)std::floor(y0));
     const int px1 = std::min((int)w, (int)std::ceil(x0 + iw));
     const int py1 = std::min((int)h, (int)std::ceil(y0 + target_h));
     for (int y = py0; y < py1; y++) {
-        const double sy = (y + 0.5 - y0) / scale - 0.5;
+        const double sy = (y + 0.5 - y0) / scale + (double)b.y0 - 0.5;
         const int iy = (int)std::floor(sy);
         const double fy = sy - iy;
         for (int x = px0; x < px1; x++) {
-            const double sx = (x + 0.5 - x0) / scale - 0.5;
+            const double sx = (x + 0.5 - x0) / scale + (double)b.x0 - 0.5;
             const int ix = (int)std::floor(sx);
             const double fx = sx - ix;
             const double a = icon_alpha(idx, ix,     iy)     * (1 - fx) * (1 - fy) +
@@ -1227,11 +1290,6 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
     /* The reading is Arial Bold, as on the trip strip and the speed pod: one
      * family for every number on the cluster. `dh` is its cap height. */
     const uint32_t dh = (uint32_t)(h * 42 / 100);
-    /* BMW's HUD arrow is square (84x84): give it the digits' height and let
-     * its width follow the icon, rather than the narrow slot the old polygon
-     * used. The bent stem needs the vertical room. */
-    const uint32_t icon_h = dh;   /* the HUD arrow matches the digit height */
-    const uint32_t arrow_w = (uint32_t)(icon_h * kManeuverIconW / kManeuverIconH);
     const uint32_t gap = std::max<uint32_t>(3u, dh / 10);
     /* cap heights, not scales: the face is smooth now, so a label is sized by
      * the height of its capitals and its baseline lands on the digit's */
@@ -1273,6 +1331,20 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
     if (!spec.data.road.empty() && run_drawable(spec.data.road.c_str()))
         road = clip_run(spec.data.road, lcap, cn_s, road_room);
 
+    /* The arrow is the instruction; the reading is its caption. BMW's HUD
+     * draws the maneuver larger than the type, and at the digit's own height
+     * ours read as a bullet point beside the number. It takes 7/5 of the cap
+     * and as much of the card as the name leaves it -- the square 84x84 icon
+     * sets its own width, so a taller arrow is also a wider slot. */
+    const uint32_t lead = 4;                    /* reading to name */
+    const uint32_t road_h = 32 * cn_s;
+    const uint32_t below = road.empty() ? 0 : lead + road_h;
+    const uint32_t room = h > below + 8 ? h - below - 8 : h;   /* 4 px inset */
+    const uint32_t icon_h = std::min<uint32_t>(dh * 7 / 5, std::max<uint32_t>(dh, room));
+    const int icon = maneuver_icon_index(spec.data.turn);
+    const uint32_t arrow_w = maneuver_icon_width(icon, icon_h);
+    const uint32_t row_h = std::max(dh, icon_h);   /* the instruction's line */
+
     const uint32_t group_w = arrow_w + gap * 2 + num_w +
                              (value >= 0 ? gap + unit_w : 0);
     const uint32_t road_w = road.empty() ? 0 : run_width(road.c_str(), lcap, cn_s);
@@ -1283,16 +1355,15 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
     const uint32_t group_left = group_w + 2 * pad <= w ? (w - group_w) / 2 : pad;
     const uint32_t road_left = road_w + 2 * pad <= w ? (w - road_w) / 2 : pad;
 
-    const uint32_t lead = 6;                    /* reading to name */
-    const uint32_t road_h = 32 * cn_s;
-    const uint32_t block_h = road.empty() ? dh : dh + lead + road_h;
+    const uint32_t block_h = row_h + below;
     const uint32_t y_top = block_h < h ? (h - block_h) / 2 : 0;
-    const uint32_t y0 = y_top;
+    /* The reading sits on the arrow's centre line, not on its own: an arrow
+     * that overhangs the type both ways has to be what the row is centred on. */
+    const uint32_t y0 = y_top + (row_h - dh) / 2;
 
     if (spec.data.turn > kTurnNone) {
         const double cx = (double)(group_left + arrow_w / 2);
-        const double cy = (double)y0 + (double)dh / 2;
-        const int icon = maneuver_icon_index(spec.data.turn);
+        const double cy = (double)y_top + (double)row_h / 2;
         /* No fallback polygon: an unrecognised turn leaves the slot empty
          * instead of inventing an instruction the HUD never announced. */
         if (icon >= 0)
@@ -1314,10 +1385,10 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
     }
 
     if (!road.empty()) {
-        /* y_top + 27 is the name's baseline: the ink of the whole Han set sits
-         * 27 rows above it, so the line boxes up with the rule of the reading
-         * above without a hand-tuned offset. */
-        const int baseline = (int)(y_top + dh + lead) + kCnInkTop * (int)cn_s;
+        /* The name's baseline sits one lead under the instruction's line, and
+         * the Han ink hangs kCnInkTop rows above it, so the line boxes up
+         * with the reading above without a hand-tuned offset. */
+        const int baseline = (int)(y_top + row_h + lead) + kCnInkTop * (int)cn_s;
         put_run(mask, w, h, road_left, baseline, lcap, cn_s, road.c_str());
     }
 }

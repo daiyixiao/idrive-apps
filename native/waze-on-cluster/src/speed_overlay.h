@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Robert Nisipeanu
-/* The self-drawn speed: a liquid-glass pod with seven-segment digits, drawn
- * over the map as its own overlay video layer instead of cutting a hole in
- * the silhouette mask for the KOMBI's own readout.
+/* The self-drawn speed: a liquid-glass pod with the reading in the same
+ * Arial Bold the cards use, drawn over the map as its own overlay video layer
+ * instead of cutting a hole in the silhouette mask for the KOMBI's readout.
  *
  * The number arrives over the control socket from the companion app, which
  * subscribes to Vehicle2.statusCarSpeed2. SpeedStore is the one shared value
@@ -95,7 +95,7 @@ struct SpeedOverlaySpec {
     uint32_t feather = 14;          /* rounded corner and edge ramp, px */
     uint8_t alpha = 214;            /* the glass's opacity, 0..255 */
     uint32_t digits = 3;            /* right-aligned, no leading zeroes */
-    uint32_t font_pct = 60;         /* digit height as a % of the card height */
+    uint32_t font_pct = 70;         /* digit height as a % of the card height */
     bool unit = true;               /* the small km/h beside the digits */
     bool liquid = false;            /* liquid glass: capsule, lens rim, specular */
     /* 1: the content sits on a glass plate whose alpha is the squircle, so the

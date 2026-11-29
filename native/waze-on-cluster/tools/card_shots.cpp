@@ -169,11 +169,11 @@ int main(int argc, char **argv)
         {720, 514, 480, 72, woc::kCardTrip, "trip", trip},
         {720, 420, 480, 72, woc::kCardTrip, "1811km", far},
         /* The same two cards at the small-map rects (the stock 1088x480
-         * central map slot): 320x88 under the driver-attention camera and
+         * central map slot): 320x96 under the driver-attention camera and
          * 440x56 on the map's bottom edge. Those rects are in the small
          * map's space, so on this 1920x720 panel they overlap the full-size
          * cards; what they are here for is the type at those frame sizes. */
-        {384, 8, 320, 88, woc::kCardTurn, "small-turn", turn},
+        {384, 4, 320, 96, woc::kCardTurn, "small-turn", turn},
         {324, 414, 440, 56, woc::kCardTrip, "small-trip", trip},
     };
 
@@ -215,7 +215,7 @@ int main(int argc, char **argv)
         spec.feather = 14;
         spec.alpha = 214;
         spec.digits = 3;
-        spec.font_pct = 60;
+        spec.font_pct = 70;
         spec.unit = true;
         spec.liquid = true;
         spec.kmh = 86;

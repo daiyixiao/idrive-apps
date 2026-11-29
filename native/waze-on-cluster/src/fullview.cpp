@@ -281,7 +281,7 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("speed_pod_feather", "14");
     cfg.define("speed_pod_alpha", "214");
     cfg.define("speed_pod_digits", "3");
-    cfg.define("speed_pod_font_pct", "60");
+    cfg.define("speed_pod_font_pct", "70");
     cfg.define("speed_pod_fps", "5");
     cfg.define("speed_pod_unit", "1");
     cfg.define("speed_pod_liquid", "0");
