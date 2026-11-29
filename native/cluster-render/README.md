@@ -587,18 +587,23 @@ A video layer whose quad uses the inner-arc silhouette can be given a red rim
 along that contour that breathes: AMAP's overspeed warning, drawn by us. It is
 `shape_mask.h`'s `cluster_alert()`, called from both the exact-atlas and the
 packed-block fragment shaders, so it costs no layer, no texture and no
-uploaded byte -- the pixels were going out anyway. What the client sends is
-three numbers, never a phase:
+uploaded byte -- the pixels were going out anyway. The rim is placed by the
+same `cluster_arc_field()` distance the silhouette itself uses (a plain ellipse
+above the centre line, a 1.6-power superellipse below it), so it sits exactly
+where the map's alpha ends instead of on a second approximation of it. What
+the client sends is four numbers, never a phase:
 
 | kv | meaning |
 |---|---|
 | `alert_strength` | 0..255; the peak mix of red over the map. 0: no rim, and `cluster_alert()` returns 0 on the first compare |
-| `alert_band` | the ring's width, quad px. It is centred half the arc's feather inside the contour, i.e. on the edge the eye sees, and falls off both ways |
+| `alert_band` | the ring's width, quad px. The band holds full strength for its first 55 % inside the contour and then falls away; outwards it fades over half the band. 80 on this 1920x720 panel: the ends' curvature radius is only `ry^2/rx` (154 px upper, 204 lower) and a 120 px band fills it, so the two ends pile up thick while the top stays thin and the ring reads as a pear |
 | `alert_hz_x10` | breaths a second x10; the renderer integrates its own clock, so a repeated frame still breathes |
+| `alert_bottom` | the height at the bottom of the quad the rim fades out over, quad px; 0 leaves it alone. The speed pod and the trip dial sit down there and the arc's own outline is already past the panel's last row (y=782 on the 720 row), so without this the glow reads as a red slab across the instruments. 170 fades it from y=550. The map's own `shape_fade_bottom` is a different thing (it covers the stock speed readout) and is not this effect's to spend |
 
 The ring is only drawn where the mask is (`u_arch` 400 mode), so a bitmap
 silhouette, a rounded rectangle and every overlay layer are untouched. The
-strength and the rate curves, and where the limit comes from, are the client's
+strength and the rate curves, the breathing floor (55 % of the strength, so
+the rim never blinks out) and where the limit comes from are the client's
 business: `waze-on-cluster` sends a stronger, faster rim the further over the
 limit the car is.
 

@@ -589,8 +589,15 @@ function packSource(appDir, outFile) {
     const names = ['mgu-app.json'].concat(m.modules)
         .concat(filesBelow(path.join(appDir, m.tree)).filter((f) => BUILT.indexOf(f) < 0).map((f) => `${m.tree}/${f}`));
     const sorted = [...new Set(names)].sort();
+    /* Everything in a source package is data except assets/bin/, which holds
+     * executables the app spawns; those must stay runnable after the install
+     * (tar only keeps the mode we write here). */
     fs.writeFileSync(outFile, tgz(sorted.map((name) =>
-        ({ name, data: fs.readFileSync(path.join(appDir, name)), mode: 0o644 })), MTIME));
+        ({
+            name,
+            data: fs.readFileSync(path.join(appDir, name)),
+            mode: name.indexOf('/assets/bin/') >= 0 ? 0o755 : 0o644
+        })), MTIME));
     return sorted;
 }
 

@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
+#include <vector>
 
 #include "config.h"
 #include "map_geometry.h"
@@ -174,6 +175,67 @@ std::string resolve_profile_path(const std::string &dir, const std::string &name
     return base + "/" + name + ".conf";
 }
 
+/* A profile may name another one it inherits from: "base = ID7". Every key the
+ * child does not set comes from that file, so the five iDrive 7 profiles that
+ * share one measured geometry carry their identity only, and a retune lands in
+ * one file instead of six. A bare name resolves beside the child (<name>.conf
+ * in the same directory), which is how the vehicle directory is laid out; a
+ * name with a separator is a path. A cycle, or a chain longer than
+ * kMaxProfileChain, is an error rather than a silent stop: a profile that only
+ * half inherits is worse than one that does not load at all. */
+namespace {
+
+const size_t kMaxProfileChain = 4;
+
+std::string trimmed(const std::string &text)
+{
+    const size_t b = text.find_first_not_of(" \t\r\n");
+    if (b == std::string::npos)
+        return std::string();
+    const size_t e = text.find_last_not_of(" \t\r\n");
+    return text.substr(b, e - b + 1);
+}
+
+/* The "base" line of a profile, read before the file reaches the config
+ * parser: the base has to be loaded first, and the parser rejects keys it has
+ * not been told about. */
+bool profile_base_of(const std::string &path, std::string *base, std::string *err)
+{
+    std::ifstream f(path.c_str());
+    if (!f) {
+        *err = "cannot read " + path;
+        return false;
+    }
+    base->clear();
+    std::string line;
+    while (std::getline(f, line)) {
+        const size_t hash = line.find('#');
+        if (hash != std::string::npos)
+            line.erase(hash);
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos)
+            continue;
+        if (trimmed(line.substr(0, eq)) != "base")
+            continue;
+        *base = trimmed(line.substr(eq + 1));
+        return true;
+    }
+    return true;
+}
+
+std::string resolve_beside(const std::string &file, const std::string &name)
+{
+    if (name.find('/') != std::string::npos || name.find('\\') != std::string::npos)
+        return name;
+    const size_t slash = file.find_last_of("/\\");
+    const std::string dir = slash == std::string::npos ? std::string() : file.substr(0, slash + 1);
+    if (std::ifstream((dir + name).c_str()).good())
+        return dir + name;
+    return dir + name + ".conf";
+}
+
+}  // namespace
+
 bool FullViewEngine::load_profile(const std::string &path, std::string *err)
 {
     if (path.empty())
@@ -201,8 +263,13 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("alert", "1");
     cfg.define("alert_limit_kmh", "0");
     cfg.define("alert_grace", "1");
-    cfg.define("alert_band", "120");
-    cfg.define("alert_bottom", "0");
+    /* 80 / 170 are the tuned values, not placeholders: the contour's
+     * curvature radius at the left and right extremes is only ry^2/rx, so a
+     * wider band piles up at the two ends and reads as a pear, and a rim that
+     * does not fade out over the quad's bottom rows spreads across the
+     * instruments. A profile may still override either key. */
+    cfg.define("alert_band", "80");
+    cfg.define("alert_bottom", "170");
     cfg.define("shape_mask", "");
     cfg.define("shape_mask_size", "");
     cfg.define("speed_window", "");
@@ -257,6 +324,7 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("transparent", "1");
     cfg.define("daynight", "auto");
     cfg.define("compatibility", "unverified");
+    cfg.define("base", "");
     for (unsigned i = 0; i < kMaxRoadBands; i++) {
         cfg.define(band_key(i).c_str(), "0");
         cfg.define(band_key(i, "_src_y").c_str(), "0");
@@ -266,6 +334,32 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         cfg.define(band_key(i, "_rect").c_str(), "");
         cfg.define(band_key(i, "_fps").c_str(), "5");
         cfg.define(band_key(i, "_feather").c_str(), "24");
+    }
+    /* The base chain, root first, then this file over it: the child's keys win
+     * and everything it leaves out keeps the base's value. */
+    std::vector<std::string> chain;
+    std::string base;
+    if (!profile_base_of(path, &base, err))
+        return false;
+    std::string from = path;
+    while (!base.empty()) {
+        if (chain.size() >= kMaxProfileChain) {
+            *err = path + ": base chain longer than " + std::to_string(kMaxProfileChain);
+            return false;
+        }
+        const std::string next = resolve_beside(from, base);
+        if (next == path || std::find(chain.begin(), chain.end(), next) != chain.end()) {
+            *err = path + ": base cycle through " + next;
+            return false;
+        }
+        chain.push_back(next);
+        from = next;
+        if (!profile_base_of(next, &base, err))
+            return false;
+    }
+    for (size_t i = chain.size(); i-- > 0;) {
+        if (!cfg.load(chain[i], err))
+            return false;
     }
     if (!cfg.load(path, err))
         return false;

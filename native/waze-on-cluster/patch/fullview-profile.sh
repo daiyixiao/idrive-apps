@@ -47,6 +47,13 @@ conf_get() {
     sed -n 's/^fullview_profile *= *//p' "$LOCAL_CONF" | tail -1
 }
 
+profile_base() {
+    # the value of "base = ..." in a profile file, or empty: a profile may name
+    # another one to inherit every key it does not set
+    [ -f "$1" ] || return 0
+    sed -n 's/^base *= *//p' "$1" | tail -1
+}
+
 conf_set() {
     # set (or, with an empty value, remove) fullview_profile in the local conf,
     # keeping every other line; create the file with a header if absent
@@ -112,6 +119,28 @@ case "${1:-}" in
             echo "backup: $bak"
         fi
         cp -p "$src" "$dst"
+        # A profile may inherit from another one ("base = ID7"). The render
+        # resolves that name beside the profile it reads, so the base has to be
+        # in this directory too: copy the chain, deepest last, or the profile
+        # fails to load and FullView stays off on the stock map.
+        b=$(profile_base "$src")
+        depth=0
+        while [ -n "$b" ]; do
+            if [ "$depth" -ge 4 ]; then
+                echo "warning: base chain longer than 4, stopped at '$b'" >&2
+                break
+            fi
+            bsrc="$SOURCE_DIR/$b.conf"
+            if [ ! -f "$bsrc" ]; then
+                echo "warning: base profile '$b' not found in $SOURCE_DIR" >&2
+                break
+            fi
+            cp -p "$bsrc" "$PROFILE_DIR/$b.conf"
+            [ "$b" = "$name" ] && break
+            echo "base:      $PROFILE_DIR/$b.conf"
+            b=$(profile_base "$bsrc")
+            depth=$((depth + 1))
+        done
         # A profile may ship a silhouette mask beside the conf (shape_mask,
         # resolved relative to the profile's directory).
         if [ -d "$SOURCE_DIR/masks" ]; then

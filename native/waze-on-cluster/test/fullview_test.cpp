@@ -225,6 +225,46 @@ int main()
               std::string(car) + " puts both cards exactly on their faded originals");
     }
 
+    /* base = NAME: a profile that shares another one's geometry carries its
+     * identity only. This is what keeps the five iDrive 7 profiles one file's
+     * worth of numbers instead of six copies that drift apart. */
+    const std::string base_path = source_root() + "build/host/fullview-test-base.conf";
+    const std::string child_path = source_root() + "build/host/fullview-test-child.conf";
+    {
+        std::ofstream f(base_path);
+        f << "car_code = BASE\n"
+             "display_size = 1920x720\n"
+             "map_rect = 144,0,1632,720\n"
+             "safe_rect = 144,0,1632,720\n"
+             "shape_top = 374x354\n"
+             "shape_bottom = 408x168\n"
+             "shape_arch = 400\n"
+             "alert_band = 80\n"
+             "compatibility = verified\n";
+    }
+    {
+        std::ofstream f(child_path);
+        f << "car_code = CHILD\n"
+             "base = fullview-test-base\n"
+             "alert_band = 96\n";
+    }
+    FullViewEngine child;
+    check(child.load_profile(child_path, &err), "loads a profile that names a base: " + err);
+    check(child.profile().car_code == "CHILD", "the child's own identity wins over its base's");
+    check(child.profile().shape.arch == 400 && child.profile().shape.top_rx == 374 &&
+              child.profile().shape.top_ry == 354 && child.profile().shape.bottom_rx == 408,
+          "geometry the child does not set comes from its base");
+    check(child.profile().shape.alert_band == 96, "a key the child sets overrides its base");
+    check(child.profile().compatibility == "verified", "compatibility is inherited from the base");
+    {
+        std::ofstream f(base_path);
+        f << "car_code = BASE\nbase = fullview-test-child\n";
+    }
+    FullViewEngine loop;
+    std::string loop_err;
+    check(!loop.load_profile(child_path, &loop_err) && loop_err.find("cycle") != std::string::npos,
+          "a base cycle is refused, not followed: " + loop_err);
+
     /* The universal default. A store install runs no script, so the profile
      * the shipped conf names has to reach the panel by itself under auto:
      * shipping the pointer empty left the engine on the built-in defaults,

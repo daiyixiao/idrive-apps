@@ -27,7 +27,11 @@ FRAME_W, FRAME_H = 1088, 480
 SAFE = (286, 72, 504, 368)   # ICSafeAreaProvider, patch/carplay_patch.js
 
 
-def keys(path):
+def keys(path, depth=0):
+    """The profile's keys, with a "base = NAME" chain resolved the way the
+    render resolves it: the base first, the child's own keys over it. The five
+    iDrive 7 profiles are two lines each, so a preview pointed at one of them
+    has to read the file they inherit from."""
     out = {}
     with open(path, "r", encoding="utf-8") as f:
         for line in f:
@@ -35,6 +39,15 @@ def keys(path):
             if "=" in line:
                 k, v = line.split("=", 1)
                 out[k.strip()] = v.strip()
+    base = out.get("base")
+    if base and depth < 4:
+        bp = base if ("/" in base or "\\" in base) else \
+            os.path.join(os.path.dirname(path), base + ".conf")
+        if not os.path.exists(bp):
+            bp = os.path.join(os.path.dirname(path), base)
+        merged = keys(bp, depth + 1)
+        merged.update({k: v for k, v in out.items() if k != "base"})
+        return merged
     return out
 
 

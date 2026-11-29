@@ -540,6 +540,21 @@ it could not read; it sends it to the app in its status (`wifi`) and writes
 it, with each P2P interface's rates, to
 `/dev/shm/waze-on-cluster/wifi-band.json` (0644).
 
+Readings and settings, plain integers in `/dev/shm` so that anything on the
+car can read or write them without the control socket's owner slot:
+
+| path | direction | meaning |
+|---|---|---|
+| `waze-on-cluster-speed` | out | the speed the KOMBI shows, rewritten only when the reading changes; an optional second line carries the road's limit |
+| `waze-on-cluster-limit` | in | the road's limit for the overspeed rim, 1..250; 0, or no file, means unknown. A setting and not a reading, so it does not go stale: it stands until changed, and a hand-written value outranks the guidance feed's. `{"cmd":"limit","limit":n}` on the control socket sets the same thing |
+
+The rim is drawn by the renderer: the map layer's own fragment shader puts it
+along the silhouette, so nothing is uploaded for it and no layer is added
+(`cluster-render` README, "The overspeed rim"). Its width, the height it fades
+out over at the bottom, and the km/h over the limit it starts at are the
+profile's `alert_band`, `alert_bottom` and `alert_grace`; it is off unless
+`alert = 1`.
+
 Sockets: `/dev/shm/waze-on-cluster/ctl.sock` (the render's status and log,
 and the turn-box switch, group `tm_oap_app`; a connection also starts the
 service),

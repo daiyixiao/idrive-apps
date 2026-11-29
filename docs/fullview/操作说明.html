@@ -270,6 +270,7 @@ fullview_dir = /var/opt/waze-on-cluster/vehicles</pre>
   <table>
     <tr><th>键</th><th>含义</th><th>示例</th></tr>
     <tr><td>car_code</td><td>车型代号</td><td>G20</td></tr>
+    <tr><td>base</td><td><strong>继承另一个 profile</strong>：<code>base = ID7</code> 表示本文件只覆盖自己真正不同的键，其余全部取同目录的 <code>ID7.conf</code>。<b>G05 / G20 / G28 / G30 / G38 现在就是两行文件</b>（<code>car_code</code> + <code>base</code>），几何只有一份，改一处全部跟上——以前六份副本各自为政，一次调参只落到其中一个。裸名在<strong>本文件同目录</strong>解析（自动补 <code>.conf</code>），带 <code>/</code> 的按路径；循环引用、或继承链超过 4 层会直接报错停用（宁可不上路，也不要半套几何）。<code>install</code> 会把整条继承链一并复制到主机</td><td>ID7</td></tr>
     <tr><td>mgu_version</td><td>MGU 版本（实车验证时填写）</td><td>—</td></tr>
     <tr><td>cluster_hardware / cluster_software</td><td>仪表硬件 / 软件版本</td><td>—</td></tr>
     <tr><td>map_slot / display_slot</td><td>中央地图槽 / 全仪表板槽</td><td>0x100 / 0x203</td></tr>

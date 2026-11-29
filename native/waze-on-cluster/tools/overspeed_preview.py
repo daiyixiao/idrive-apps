@@ -82,7 +82,7 @@ def alert_of(over, grace=1):
     if over < grace:
         return 0.0, 0.0
     span = min(over, 20)
-    strength = (115 + (69 * span) // 20)
+    strength = (150 + (75 * span) // 20)
     hz = min(0.9 + 0.075 * min(over, 40), 3.2)
     return strength / 255.0, hz
 
@@ -153,7 +153,7 @@ def main():
         strength, hz = alert_of(over)
         row = []
         for pulse in args.pulse:
-            s = strength * (0.35 + 0.65 * pulse)
+            s = strength * (0.55 + 0.45 * pulse)
             im = frame(panel_bg, quad, alpha, alert_ring(d, ramps, args.band, s))
             row.append(im.resize((PANEL_W // 2, PANEL_H // 2), Image.LANCZOS))
         tiles.append(row)
