@@ -260,6 +260,12 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("shape_fade_bottom", "0");
     cfg.define("shape_fade_black", "0");
     cfg.define("shape_feather_top", "0");
+    /* The small map's bottom edge. 20 is the panel's own value: the stock
+     * navigation area ends at the same bezel line, and a row of transparent
+     * pixels there lets whatever the KOMBI draws under it read again. 0
+     * leaves the edge square, which is what every build before 2.0.51 did. */
+    cfg.define("map_shape_fade_bottom", "20");
+    cfg.define("map_shape_fade_top", "0");
     cfg.define("alert", "1");
     cfg.define("alert_limit_kmh", "0");
     cfg.define("alert_grace", "1");
@@ -468,6 +474,18 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         return false;
     }
     p.shape.feather_top = (uint32_t)v;
+    /* The small map's soft edges run over its own 480 rows, so the same
+     * limit applies; 0 is a straight edge. */
+    if (!whole(cfg.str("map_shape_fade_bottom"), 0, 480, &v)) {
+        *err = "map_shape_fade_bottom must be a whole number from 0 to 480";
+        return false;
+    }
+    p.map_shape.fade_bottom = (uint32_t)v;
+    if (!whole(cfg.str("map_shape_fade_top"), 0, 480, &v)) {
+        *err = "map_shape_fade_top must be a whole number from 0 to 480";
+        return false;
+    }
+    p.map_shape.fade_top = (uint32_t)v;
     /* The overspeed rim. Defaults come from the profile parser's own values,
      * so a profile written before this existed keeps the effect on and waits
      * for a limit rather than turning it off. */
@@ -942,6 +960,9 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         return p;
     const FullViewMode mode = resolved_mode();
     p.enabled = true;
+    /* The small map's soft edges travel with every plan: plan() picks the
+     * target further down, and the map one needs them (panel modes ignore it). */
+    p.map_shape = profile_.map_shape;
     p.crop = profile_.crop;
     p.keep_aspect = settings_.keep_aspect;
     p.transparent = settings_.transparent;

@@ -537,6 +537,19 @@ void MapFeed::make_layer()
             alert_sent_[1] = vo.alert_band;
             alert_sent_[2] = vo.alert_hz_x10;
             alert_sent_[3] = vo.alert_bottom;
+        } else if (fv.enabled && fv.target == "map" && fv.map_shape.set()) {
+            /* The small map keeps its straight sides -- the stock navigation
+             * area is a rectangle -- but its top and bottom rows dissolve the
+             * way the panel's do, so the bezel and whatever the KOMBI draws
+             * under it read again. arch 401 is shape_mask.h's
+             * "rectangle with soft edges" path; the arc radii play no part, and
+             * no other layer sends that value. */
+            vo.corner_rx = vo.corner_ry = 0;
+            vo.shape_arch = 401;
+            vo.shape_fade_top = fv.map_shape.fade_top;
+            vo.shape_fade_bottom = fv.map_shape.fade_bottom;
+            vo.shape_fade_black = 0;
+            vo.shape_feather_top = 0;
         }
     }
     scaling_ = false;

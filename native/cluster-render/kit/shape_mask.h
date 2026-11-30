@@ -172,7 +172,7 @@
 "   Only arc mode has this outline; a bitmap silhouette, a plain rounded\n" \
 "   rectangle and every overlay layer (the pods are not arches) return 0. */\n" \
 "float cluster_alert(vec3 f) {\n" \
-"    if (u_arch < 399.5 || u_alert.x < 0.004) return 0.0;\n" \
+"    if (u_arch < 399.5 || u_arch > 400.5 || u_alert.x < 0.004) return 0.0;\n" \
 "    /* x = d, y = feather, z = ramps; shared with cluster_mask(). */\n" \
 "    /* Peak ON the contour, not halfway up the feather. Riding the alpha's\n" \
 "       4a(1-a) put the glow a half-feather inside the edge (84 px on the\n" \
@@ -206,7 +206,22 @@
 "       of the glow through the top and bottom fades so the ring stays closed. */\n" \
 "    return clamp(ring * sqrt(clamp(f.z, 0.0, 1.0) * botA) * u_alert.x, 0.0, 1.0);\n" \
 "}\n" \
+"/* u_arch == 401: a rectangle with soft top and bottom edges. The small map\n" \
+"   is a 1088x480 space of its own (the stock navigation area between the\n" \
+"   dials) and no arc fits it, but its bottom row has to dissolve the way the\n" \
+"   panel's does -- the stock area ends there and the KOMBI's own strip shows\n" \
+"   under it. u_fade.x / u_fade.y are the top and bottom ramps in quad px;\n" \
+"   0 leaves that edge alone, so a layer that sets neither is the plain\n" \
+"   rectangle it was before. The sides are untouched: this is not an arc. */\n" \
+"float cluster_rect_fade() {\n" \
+"    float H = 2.0 * max(u_corners.y, 1.0);\n" \
+"    float y = v_uv.y * H;\n" \
+"    float topA = u_fade.x > 0.5 ? smoothstep(0.0, u_fade.x, y) : 1.0;\n" \
+"    float botA = u_fade.y > 0.5 ? 1.0 - smoothstep(H - u_fade.y, H, y) : 1.0;\n" \
+"    return topA * botA;\n" \
+"}\n" \
 "float cluster_mask(vec3 f) {\n" \
+"    if (u_arch > 400.5) return cluster_rect_fade();\n" \
 "    if (u_arch > 399.5) return cluster_arc(f);\n" \
 "    /* A profile's r8 silhouette, bound on the video layer itself, becomes\n" \
 "       the picture's alpha: outside the outline the map is transparent and\n" \

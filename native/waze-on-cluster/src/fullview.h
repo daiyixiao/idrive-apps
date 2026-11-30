@@ -100,6 +100,17 @@ struct ClusterShape {
     bool set() const { return top_rx || top_ry || bottom_rx || bottom_ry; }
 };
 
+/* The small map's own soft edges. The stock navigation area between the dials
+ * is a rectangle (1088x480 on this panel), so none of the arc above fits it --
+ * but its bottom row has to dissolve the way the panel's does: the stock area
+ * ends there, and whatever the KOMBI draws under it reads again. Quad px, and
+ * 0 leaves that edge straight, so a profile that sets neither is the plain
+ * rectangle it has always been. */
+struct MapShape {
+    uint32_t fade_top = 0, fade_bottom = 0;
+    bool set() const { return fade_top || fade_bottom; }
+};
+
 /* How many strips the frame's information rows can be cut into, each with
  * its own rows, its own place on the panel and its own refresh cap: the
  * bottom rows are Waze's remaining time and distance, the top ones its status
@@ -260,6 +271,7 @@ struct FullViewProfile {
     uint32_t corner_radius = 0;   /* the panel layer's rounded corners, scene px:
         the map follows the cluster's shape, inset a ring. 0: square. */
     ClusterShape shape;     /* the measured silhouette; takes precedence */
+    MapShape map_shape;     /* the small map's soft top and bottom edges */
     /* The stock silhouette as an 8-bit alpha mask beside the profile, bound
      * as the map layer's own alpha: outside it the map is transparent and
      * the stock KOMBI scene shows through, with a soft feathered edge
@@ -307,6 +319,7 @@ struct FullViewPlan {
     bool experimental = false;
     uint32_t corner_radius = 0;     /* the layer quad's rounded corners, scene px */
     ClusterShape shape;             /* measured cluster silhouette (panel modes) */
+    MapShape map_shape;             /* the small map's soft edges (map target) */
     std::string shape_mask;         /* r8 silhouette mask, absolute path; empty: none */
     uint32_t shape_mask_w = 0, shape_mask_h = 0;
     MapRect speed_window;           /* mask-local window over the factory speed; unset: none */
