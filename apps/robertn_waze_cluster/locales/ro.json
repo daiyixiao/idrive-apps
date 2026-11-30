@@ -104,6 +104,18 @@
     "unknown": "necunoscut",
     "Keep HUD map over BMW's pop-ups": "Păstrare hartă pe HUD peste ferestrele pop-up BMW",
     "Immersive fullscreen": "Ecran complet fără margini",
-    "Standard view": "Vizualizare standard"
+    "Standard view": "Vizualizare standard",
+    "Cards": "Carduri",
+    "Speed card": "Card de viteză",
+    "Turn card": "Card de viraj",
+    "Trip bar": "Bară de călătorie",
+    "Dashboard": "Tablou de bord",
+    "Adjust card": "Ajustează cardul",
+    "No badge": "Fără emblemă",
+    "M badge": "Emblemă M",
+    "Attention camera": "Cameră de atenție",
+    "Both": "Ambele",
+    "At: {0}": "Poziție: {0}",
+    "Reset card": "Resetează cardul"
   }
 }

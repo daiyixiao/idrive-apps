@@ -295,9 +295,15 @@ async function main() {
         'wocHeadFullview Full view',
         'wocModeImmersive Immersive fullscreen', 'wocModeStandard Standard view',
         'wocFullviewCar Car: \u2014',
+        'wocHeadCards Cards',
+        'wocCardSpeed Speed card', 'wocCardTurn Turn card', 'wocCardTrip Trip bar',
+        'wocCardPreset Dashboard: No badge', 'wocCardWhich Adjust card: Speed card',
+        'wocCardAt At: \u2014',
+        'wocCardLeft Move left', 'wocCardRight Move right', 'wocCardUp Move up', 'wocCardDown Move down',
+        'wocCardReset Reset card',
         'wocHeadCarPlay CarPlay', 'wocStatus Status: Connecting…', 'wocWifi ', 'wocWifiHint ',
                 'wocRestart Restart head unit', 'wocRestartStatus '],
-        'the main page: four sections, in order');
+        'the main page: five sections, in order');
     assert.deepStrictEqual(xmlIds('1').map(([id, type]) => `${id} ${type}`).sort(),
         Object.entries(components).map(([id, d]) => `${id} ${d.type}`).sort(), 'application.xml and uiDescription agree on the main page');
     const widgets = {};
@@ -316,6 +322,15 @@ async function main() {
         'the on/off settings are checkboxes');
     assert.deepStrictEqual([widgets.wocShowOn, widgets.wocHudSize], ['LT_DropDownMenu_1Row_2Col3070', 'LT_Slider_LeftJustified_Fill_Steps'],
         'where the map shows: a drop-down of four; the HUD\'s size: a slider');
+    /* the cards: three switches, the preset and the card the buttons act on */
+    assert.deepStrictEqual(['wocCardSpeed', 'wocCardTurn', 'wocCardTrip'].map((n) => widgets[n]), Array(3).fill('LT_CheckBox_1Row'),
+        'each card: a checkbox');
+    assert.deepStrictEqual([widgets.wocCardPreset, widgets.wocCardWhich], Array(2).fill('LT_DropDownMenu_1Row_2Col3070'),
+        'the dashboard preset and the card to adjust: drop-downs');
+    assert.deepStrictEqual(components['45'].rows.map((r) => r.ItemText.value), ['No badge', 'M badge', 'Attention camera', 'Both'],
+        'the four a cluster comes in, as pod_layout.h names them');
+    assert.deepStrictEqual(['wocCardLeft', 'wocCardRight', 'wocCardUp', 'wocCardDown', 'wocCardReset'].map((n) => widgets[n]),
+        Array(5).fill('LT_Button_1Row'), 'four ways and a reset');
     assert.deepStrictEqual(components['62'].rows.map((r) => r.ItemText.value), ['Cluster', 'HUD (experimental)', 'Cluster and HUD (experimental)', 'Off']);
     assert.deepStrictEqual(['MinValue', 'MaxValue', 'NumberOfSteps'].map((k) => components['52'].rows[0][k].value), [0, HUD_SIZE_STEPS, HUD_SIZE_STEPS],
         'the slider: one step for each 5 %');
@@ -364,10 +379,24 @@ async function main() {
         assert(!logs.some((l) => /^error/.test(l)), logs.filter((l) => /^error/.test(l)).join('\n'));
         const bound = logs.filter((l) => l.startsWith('info: BIND OK: ')).map((l) => l.split(' ')[3]).sort();
         assert.deepStrictEqual(bound, ['wocCapture',
+            'wocCardDown', 'wocCardLeft', 'wocCardReset', 'wocCardRight', 'wocCardSpeed', 'wocCardTrip', 'wocCardTurn',
+            'wocCardUp',
             'wocGuide', 'wocHudCentre', 'wocHudDown', 'wocHudKeep', 'wocHudLeft', 'wocHudRight', 'wocHudUp',
             'wocLogs', 'wocLogsSave', 'wocModeImmersive', 'wocModeStandard', 'wocProfile', 'wocRestart'],
             'bound buttons and checkbox');
         assert.strictEqual(byName.wocRestart.visible, false, 'restart button hidden while the map shows');
+        /* a card's Move button acts on the card the drop-down chose, and the
+         * press reaches patchd (which is what saves it for the next start) */
+        byName.wocCardWhich.pick(1);
+        await until('the page has its card', () => byName.wocCardWhich.cells.SelectedItem === 1);
+        byName.wocCardRight.press();
+        await until('moved', () => patch.received.some((m) => m.cmd === 'layout' && m.turn_pod_dx === 10));
+        assert(!patch.received.some((m) => m.cmd === 'layout' && m.speed_pod_dx !== undefined),
+            'and only the turn card: the speed card is untouched');
+        /* the trip bar's box: unticked, it goes off the glass */
+        byName.wocCardTrip.press();
+        await until('off', () => patch.received.some((m) => m.cmd === 'layout' && m.card_trip === 0));
+        render.received.length = 0;   /* the cards' own commands, not the page's */
         console.log('ok   a page opened while the map is up shows it');
         assert.deepStrictEqual(tileCalls, ['init', 'availability ENABLED'],
             'the tile: enabled, its name and icon left to the app manager');
@@ -375,8 +404,7 @@ async function main() {
 
         byName.wocCapture.emit('action');
         await until('capture sent', () => patch.count('capture-start') === 1 && !patch.busy);
-        assert.deepStrictEqual(render.received, [], 'no command to the render');
-        console.log('ok   the capture press goes to the patch daemon, none to the render');
+        assert.deepStrictEqual(render.received.filter((m) => m.cmd !== 'layout'), [], 'no command to the render');        console.log('ok   the capture press goes to the patch daemon, none to the render');
 
 
         patch.aa = { state: 'patched', dpi: 160, density: 160, densities: [150, 400, 10] };

@@ -104,6 +104,18 @@
     "unknown": "inconnu",
     "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les pop-up BMW",
     "Immersive fullscreen": "Plein écran sans bord",
-    "Standard view": "Vue standard"
+    "Standard view": "Vue standard",
+    "Cards": "Cartes",
+    "Speed card": "Carte vitesse",
+    "Turn card": "Carte direction",
+    "Trip bar": "Barre de trajet",
+    "Dashboard": "Planche de bord",
+    "Adjust card": "Ajuster la carte",
+    "No badge": "Sans badge",
+    "M badge": "Badge M",
+    "Attention camera": "Caméra d'attention",
+    "Both": "Les deux",
+    "At: {0}": "Position : {0}",
+    "Reset card": "Réinitialiser la carte"
   }
 }

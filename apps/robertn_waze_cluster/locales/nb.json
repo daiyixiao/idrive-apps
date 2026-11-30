@@ -104,6 +104,18 @@
     "unknown": "ukjent",
     "Keep HUD map over BMW's pop-ups": "Behold kart i HUD over BMWs popup-vinduer",
     "Immersive fullscreen": "Fullskjerm uten kanter",
-    "Standard view": "Standardvisning"
+    "Standard view": "Standardvisning",
+    "Cards": "Kort",
+    "Speed card": "Hastighetskort",
+    "Turn card": "Svingkort",
+    "Trip bar": "Turlinje",
+    "Dashboard": "Instrumentpanel",
+    "Adjust card": "Juster kort",
+    "No badge": "Uten emblem",
+    "M badge": "M-emblem",
+    "Attention camera": "Oppmerksomhetskamera",
+    "Both": "Begge",
+    "At: {0}": "Posisjon: {0}",
+    "Reset card": "Tilbakestill kort"
   }
 }

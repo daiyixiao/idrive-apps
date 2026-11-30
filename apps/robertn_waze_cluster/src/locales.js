@@ -108,7 +108,19 @@ module.exports = [
    "unknown": "غير معروف",
    "Keep HUD map over BMW's pop-ups": "إبقاء خريطة HUD فوق النوافذ المنبثقة من BMW",
    "Immersive fullscreen": "الشاشة الكاملة الغامرة",
-   "Standard view": "العرض القياسي"
+   "Standard view": "العرض القياسي",
+   "Cards": "البطاقات",
+   "Speed card": "بطاقة السرعة",
+   "Turn card": "بطاقة الانعطاف",
+   "Trip bar": "شريط الرحلة",
+   "Dashboard": "لوحة العدادات",
+   "Adjust card": "ضبط البطاقة",
+   "No badge": "بدون شعار",
+   "M badge": "شعار M",
+   "Attention camera": "كاميرا الانتباه",
+   "Both": "كلاهما",
+   "At: {0}": "الموضع: {0}",
+   "Reset card": "إعادة ضبط البطاقة"
   }
  },
  {
@@ -218,7 +230,19 @@ module.exports = [
    "unknown": "neznámé",
    "Keep HUD map over BMW's pop-ups": "Ponechat mapu na HUD přes vyskakovací okna BMW",
    "Immersive fullscreen": "Celou obrazovkou bez okrajů",
-   "Standard view": "Standardní zobrazení"
+   "Standard view": "Standardní zobrazení",
+   "Cards": "Karty",
+   "Speed card": "Karta rychlosti",
+   "Turn card": "Karta odbočení",
+   "Trip bar": "Pruh cesty",
+   "Dashboard": "Přístrojová deska",
+   "Adjust card": "Upravit kartu",
+   "No badge": "Bez znaku",
+   "M badge": "Znak M",
+   "Attention camera": "Kamera pozornosti",
+   "Both": "Obojí",
+   "At: {0}": "Poloha: {0}",
+   "Reset card": "Obnovit kartu"
   }
  },
  {
@@ -328,7 +352,19 @@ module.exports = [
    "unknown": "ukendt",
    "Keep HUD map over BMW's pop-ups": "Behold kort i HUD over BMW's pop-ups",
    "Immersive fullscreen": "Fuldskærm uden kanter",
-   "Standard view": "Standardvisning"
+   "Standard view": "Standardvisning",
+   "Cards": "Kort",
+   "Speed card": "Hastighedskort",
+   "Turn card": "Svingkort",
+   "Trip bar": "Turlinje",
+   "Dashboard": "Instrumentbræt",
+   "Adjust card": "Juster kort",
+   "No badge": "Uden emblem",
+   "M badge": "M-emblem",
+   "Attention camera": "Opmærksomhedskamera",
+   "Both": "Begge",
+   "At: {0}": "Placering: {0}",
+   "Reset card": "Nulstil kort"
   }
  },
  {
@@ -438,7 +474,19 @@ module.exports = [
    "unknown": "unbekannt",
    "Keep HUD map over BMW's pop-ups": "Karte im HUD vor BMW-Pop-ups behalten",
    "Immersive fullscreen": "Vollbild ohne Ränder",
-   "Standard view": "Standardansicht"
+   "Standard view": "Standardansicht",
+   "Cards": "Karten",
+   "Speed card": "Speed-Karte",
+   "Turn card": "Abbiegekarte",
+   "Trip bar": "Fahrtenleiste",
+   "Dashboard": "Kombiinstrument",
+   "Adjust card": "Karte anpassen",
+   "No badge": "Ohne Plakette",
+   "M badge": "M-Plakette",
+   "Attention camera": "Aufmerksamkeitskamera",
+   "Both": "Beides",
+   "At: {0}": "Position: {0}",
+   "Reset card": "Karte zurücksetzen"
   }
  },
  {
@@ -548,7 +596,19 @@ module.exports = [
    "unknown": "άγνωστο",
    "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW",
    "Immersive fullscreen": "Πλήρης οθόνη χωρίς πλαίσια",
-   "Standard view": "Τυπική προβολή"
+   "Standard view": "Τυπική προβολή",
+   "Cards": "Κάρτες",
+   "Speed card": "Κάρτα ταχύτητας",
+   "Turn card": "Κάρτα στροφής",
+   "Trip bar": "Γραμμή διαδρομής",
+   "Dashboard": "Πίνακας οργάνων",
+   "Adjust card": "Ρύθμιση κάρτας",
+   "No badge": "Χωρίς σήμα",
+   "M badge": "Σήμα M",
+   "Attention camera": "Κάμερα προσοχής",
+   "Both": "Και τα δύο",
+   "At: {0}": "Θέση: {0}",
+   "Reset card": "Επαναφορά κάρτας"
   }
  },
  {
@@ -658,7 +718,19 @@ module.exports = [
    "unknown": "desconocido",
    "Keep HUD map over BMW's pop-ups": "Mantener mapa en el HUD sobre ventanas emergentes de BMW",
    "Immersive fullscreen": "Pantalla completa sin bordes",
-   "Standard view": "Vista estándar"
+   "Standard view": "Vista estándar",
+   "Cards": "Tarjetas",
+   "Speed card": "Tarjeta de velocidad",
+   "Turn card": "Tarjeta de giro",
+   "Trip bar": "Barra de viaje",
+   "Dashboard": "Tablero",
+   "Adjust card": "Ajustar tarjeta",
+   "No badge": "Sin distintivo",
+   "M badge": "Distintivo M",
+   "Attention camera": "Cámara de atención",
+   "Both": "Ambos",
+   "At: {0}": "Posición: {0}",
+   "Reset card": "Restablecer tarjeta"
   }
  },
  {
@@ -768,7 +840,19 @@ module.exports = [
    "unknown": "desconocido",
    "Keep HUD map over BMW's pop-ups": "Mantener mapa en el HUD sobre ventanas emergentes de BMW",
    "Immersive fullscreen": "Pantalla completa sin bordes",
-   "Standard view": "Vista estándar"
+   "Standard view": "Vista estándar",
+   "Cards": "Tarjetas",
+   "Speed card": "Tarjeta de velocidad",
+   "Turn card": "Tarjeta de giro",
+   "Trip bar": "Barra de viaje",
+   "Dashboard": "Cuadro de instrumentos",
+   "Adjust card": "Ajustar tarjeta",
+   "No badge": "Sin distintivo",
+   "M badge": "Distintivo M",
+   "Attention camera": "Cámara de atención",
+   "Both": "Ambos",
+   "At: {0}": "Posición: {0}",
+   "Reset card": "Restablecer tarjeta"
   }
  },
  {
@@ -878,7 +962,19 @@ module.exports = [
    "unknown": "tuntematon",
    "Keep HUD map over BMW's pop-ups": "Pidä HUD-kartta BMW:n ponnahdusikkunoiden päällä",
    "Immersive fullscreen": "Koko näytön kattava",
-   "Standard view": "Vakionäkymä"
+   "Standard view": "Vakionäkymä",
+   "Cards": "Kortit",
+   "Speed card": "Nopeuskortti",
+   "Turn card": "Kääntymiskortti",
+   "Trip bar": "Matkapalkki",
+   "Dashboard": "Mittaristo",
+   "Adjust card": "Säädä korttia",
+   "No badge": "Ei merkkiä",
+   "M badge": "M-merkki",
+   "Attention camera": "Tarkkaavaisuuskamera",
+   "Both": "Molemmat",
+   "At: {0}": "Sijainti: {0}",
+   "Reset card": "Palauta kortti"
   }
  },
  {
@@ -988,7 +1084,19 @@ module.exports = [
    "unknown": "inconnu",
    "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les fenêtres contextuelles BMW",
    "Immersive fullscreen": "Plein écran sans bord",
-   "Standard view": "Vue standard"
+   "Standard view": "Vue standard",
+   "Cards": "Cartes",
+   "Speed card": "Carte vitesse",
+   "Turn card": "Carte direction",
+   "Trip bar": "Barre de trajet",
+   "Dashboard": "Tableau de bord",
+   "Adjust card": "Ajuster la carte",
+   "No badge": "Sans badge",
+   "M badge": "Badge M",
+   "Attention camera": "Caméra d'attention",
+   "Both": "Les deux",
+   "At: {0}": "Position : {0}",
+   "Reset card": "Réinitialiser la carte"
   }
  },
  {
@@ -1098,7 +1206,19 @@ module.exports = [
    "unknown": "inconnu",
    "Keep HUD map over BMW's pop-ups": "Garder la carte sur le HUD devant les pop-up BMW",
    "Immersive fullscreen": "Plein écran sans bord",
-   "Standard view": "Vue standard"
+   "Standard view": "Vue standard",
+   "Cards": "Cartes",
+   "Speed card": "Carte vitesse",
+   "Turn card": "Carte direction",
+   "Trip bar": "Barre de trajet",
+   "Dashboard": "Planche de bord",
+   "Adjust card": "Ajuster la carte",
+   "No badge": "Sans badge",
+   "M badge": "Badge M",
+   "Attention camera": "Caméra d'attention",
+   "Both": "Les deux",
+   "At: {0}": "Position : {0}",
+   "Reset card": "Réinitialiser la carte"
   }
  },
  {
@@ -1208,7 +1328,19 @@ module.exports = [
    "unknown": "לא ידוע",
    "Keep HUD map over BMW's pop-ups": "השארת המפה ב-HUD מעל החלונות הקופצים של BMW",
    "Immersive fullscreen": "מסך מלא ללא גבולות",
-   "Standard view": "תצוגה רגילה"
+   "Standard view": "תצוגה רגילה",
+   "Cards": "כרטיסים",
+   "Speed card": "כרטיס מהירות",
+   "Turn card": "כרטיס פנייה",
+   "Trip bar": "פס נסיעה",
+   "Dashboard": "לוח מחוונים",
+   "Adjust card": "כוונון כרטיס",
+   "No badge": "ללא תג",
+   "M badge": "תג M",
+   "Attention camera": "מצלמת קשב",
+   "Both": "שניהם",
+   "At: {0}": "מיקום: {0}",
+   "Reset card": "איפוס כרטיס"
   }
  },
  {
@@ -1318,7 +1450,19 @@ module.exports = [
    "unknown": "ismeretlen",
    "Keep HUD map over BMW's pop-ups": "Térkép megtartása a HUD-on a BMW felugró ablakai felett",
    "Immersive fullscreen": "Keret nélküli teljes képernyő",
-   "Standard view": "Szokásos nézet"
+   "Standard view": "Szokásos nézet",
+   "Cards": "Kártyák",
+   "Speed card": "Sebességkártya",
+   "Turn card": "Kanyarkártya",
+   "Trip bar": "Útsáv",
+   "Dashboard": "Műszerfal",
+   "Adjust card": "Kártya beállítása",
+   "No badge": "Jelvény nélkül",
+   "M badge": "M jelvény",
+   "Attention camera": "Figyelemkamera",
+   "Both": "Mindkettő",
+   "At: {0}": "Pozíció: {0}",
+   "Reset card": "Kártya visszaállítása"
   }
  },
  {
@@ -1428,7 +1572,19 @@ module.exports = [
    "unknown": "tidak diketahui",
    "Keep HUD map over BMW's pop-ups": "Pertahankan peta di HUD di atas pop-up BMW",
    "Immersive fullscreen": "Layar penuh tanpa tepi",
-   "Standard view": "Tampilan standar"
+   "Standard view": "Tampilan standar",
+   "Cards": "Kartu",
+   "Speed card": "Kartu kecepatan",
+   "Turn card": "Kartu belok",
+   "Trip bar": "Bilah perjalanan",
+   "Dashboard": "Panel instrumen",
+   "Adjust card": "Sesuaikan kartu",
+   "No badge": "Tanpa lencana",
+   "M badge": "Lencana M",
+   "Attention camera": "Kamera perhatian",
+   "Both": "Keduanya",
+   "At: {0}": "Posisi: {0}",
+   "Reset card": "Atur ulang kartu"
   }
  },
  {
@@ -1538,7 +1694,19 @@ module.exports = [
    "unknown": "sconosciuta",
    "Keep HUD map over BMW's pop-ups": "Mantieni la mappa sull'HUD sopra i pop-up BMW",
    "Immersive fullscreen": "Schermo intero senza bordi",
-   "Standard view": "Vista standard"
+   "Standard view": "Vista standard",
+   "Cards": "Schede",
+   "Speed card": "Scheda velocità",
+   "Turn card": "Scheda svolta",
+   "Trip bar": "Barra viaggio",
+   "Dashboard": "Quadro strumenti",
+   "Adjust card": "Regola scheda",
+   "No badge": "Senza badge",
+   "M badge": "Badge M",
+   "Attention camera": "Telecamera attenzione",
+   "Both": "Entrambi",
+   "At: {0}": "Posizione: {0}",
+   "Reset card": "Reimposta scheda"
   }
  },
  {
@@ -1648,7 +1816,19 @@ module.exports = [
    "unknown": "不明",
    "Keep HUD map over BMW's pop-ups": "HUDの地図をBMWのポップアップより優先",
    "Immersive fullscreen": "フルスクリーン表示",
-   "Standard view": "標準表示"
+   "Standard view": "標準表示",
+   "Cards": "カード",
+   "Speed card": "速度カード",
+   "Turn card": "ターンカード",
+   "Trip bar": "旅程バー",
+   "Dashboard": "メーターパネル",
+   "Adjust card": "カードを調整",
+   "No badge": "バッジなし",
+   "M badge": "Mバッジ",
+   "Attention camera": "注意監視カメラ",
+   "Both": "両方",
+   "At: {0}": "位置: {0}",
+   "Reset card": "カードをリセット"
   }
  },
  {
@@ -1758,7 +1938,19 @@ module.exports = [
    "unknown": "알 수 없음",
    "Keep HUD map over BMW's pop-ups": "BMW 팝업 위에 HUD 지도 유지",
    "Immersive fullscreen": "전체 화면 표시",
-   "Standard view": "표준 보기"
+   "Standard view": "표준 보기",
+   "Cards": "카드",
+   "Speed card": "속도 카드",
+   "Turn card": "회전 카드",
+   "Trip bar": "주행 막대",
+   "Dashboard": "계기판",
+   "Adjust card": "카드 조정",
+   "No badge": "배지 없음",
+   "M badge": "M 배지",
+   "Attention camera": "주의 카메라",
+   "Both": "둘 다",
+   "At: {0}": "위치: {0}",
+   "Reset card": "카드 초기화"
   }
  },
  {
@@ -1868,7 +2060,19 @@ module.exports = [
    "unknown": "ukjent",
    "Keep HUD map over BMW's pop-ups": "Behold kart i HUD over BMWs popup-vinduer",
    "Immersive fullscreen": "Fullskjerm uten kanter",
-   "Standard view": "Standardvisning"
+   "Standard view": "Standardvisning",
+   "Cards": "Kort",
+   "Speed card": "Hastighetskort",
+   "Turn card": "Svingkort",
+   "Trip bar": "Turlinje",
+   "Dashboard": "Instrumentpanel",
+   "Adjust card": "Juster kort",
+   "No badge": "Uten emblem",
+   "M badge": "M-emblem",
+   "Attention camera": "Oppmerksomhetskamera",
+   "Both": "Begge",
+   "At: {0}": "Posisjon: {0}",
+   "Reset card": "Tilbakestill kort"
   }
  },
  {
@@ -1980,7 +2184,19 @@ module.exports = [
    "unknown": "onbekend",
    "Keep HUD map over BMW's pop-ups": "Kaart in HUD boven BMW-pop-ups houden",
    "Immersive fullscreen": "Volledig scherm zonder rand",
-   "Standard view": "Standaardweergave"
+   "Standard view": "Standaardweergave",
+   "Cards": "Kaarten",
+   "Speed card": "Snelheidskaart",
+   "Turn card": "Afslagkaart",
+   "Trip bar": "Ritbalk",
+   "Dashboard": "Instrumentenpaneel",
+   "Adjust card": "Kaart aanpassen",
+   "No badge": "Geen badge",
+   "M badge": "M-badge",
+   "Attention camera": "Aandachtscamera",
+   "Both": "Beide",
+   "At: {0}": "Positie: {0}",
+   "Reset card": "Kaart resetten"
   }
  },
  {
@@ -2090,7 +2306,19 @@ module.exports = [
    "unknown": "nieznany",
    "Keep HUD map over BMW's pop-ups": "Zachowaj mapę na HUD nad wyskakującymi oknami BMW",
    "Immersive fullscreen": "Pełny ekran bez ramki",
-   "Standard view": "Widok standardowy"
+   "Standard view": "Widok standardowy",
+   "Cards": "Karty",
+   "Speed card": "Karta prędkości",
+   "Turn card": "Karta skrętu",
+   "Trip bar": "Pasek trasy",
+   "Dashboard": "Zestaw wskaźników",
+   "Adjust card": "Dostosuj kartę",
+   "No badge": "Bez odznaki",
+   "M badge": "Odznaka M",
+   "Attention camera": "Kamera uwagi",
+   "Both": "Oba",
+   "At: {0}": "Położenie: {0}",
+   "Reset card": "Resetuj kartę"
   }
  },
  {
@@ -2200,7 +2428,19 @@ module.exports = [
    "unknown": "desconhecido",
    "Keep HUD map over BMW's pop-ups": "Manter mapa no HUD sobre pop-ups da BMW",
    "Immersive fullscreen": "Tela inteira sem margens",
-   "Standard view": "Visualização padrão"
+   "Standard view": "Visualização padrão",
+   "Cards": "Cartões",
+   "Speed card": "Cartão de velocidade",
+   "Turn card": "Cartão de curva",
+   "Trip bar": "Barra de viagem",
+   "Dashboard": "Painel",
+   "Adjust card": "Ajustar cartão",
+   "No badge": "Sem emblema",
+   "M badge": "Emblema M",
+   "Attention camera": "Câmera de atenção",
+   "Both": "Ambos",
+   "At: {0}": "Posição: {0}",
+   "Reset card": "Redefinir cartão"
   }
  },
  {
@@ -2310,7 +2550,19 @@ module.exports = [
    "unknown": "desconhecido",
    "Keep HUD map over BMW's pop-ups": "Manter mapa no HUD sobre pop-ups BMW",
    "Immersive fullscreen": "Ecrã inteiro sem margens",
-   "Standard view": "Vista padrão"
+   "Standard view": "Vista padrão",
+   "Cards": "Cartões",
+   "Speed card": "Cartão de velocidade",
+   "Turn card": "Cartão de mudança",
+   "Trip bar": "Barra de viagem",
+   "Dashboard": "Painel de instrumentos",
+   "Adjust card": "Ajustar cartão",
+   "No badge": "Sem emblema",
+   "M badge": "Emblema M",
+   "Attention camera": "Câmara de atenção",
+   "Both": "Ambos",
+   "At: {0}": "Posição: {0}",
+   "Reset card": "Repor cartão"
   }
  },
  {
@@ -2420,7 +2672,19 @@ module.exports = [
    "unknown": "necunoscut",
    "Keep HUD map over BMW's pop-ups": "Păstrare hartă pe HUD peste ferestrele pop-up BMW",
    "Immersive fullscreen": "Ecran complet fără margini",
-   "Standard view": "Vizualizare standard"
+   "Standard view": "Vizualizare standard",
+   "Cards": "Carduri",
+   "Speed card": "Card de viteză",
+   "Turn card": "Card de viraj",
+   "Trip bar": "Bară de călătorie",
+   "Dashboard": "Tablou de bord",
+   "Adjust card": "Ajustează cardul",
+   "No badge": "Fără emblemă",
+   "M badge": "Emblemă M",
+   "Attention camera": "Cameră de atenție",
+   "Both": "Ambele",
+   "At: {0}": "Poziție: {0}",
+   "Reset card": "Resetează cardul"
   }
  },
  {
@@ -2530,7 +2794,19 @@ module.exports = [
    "unknown": "неизвестно",
    "Keep HUD map over BMW's pop-ups": "Оставлять карту на HUD поверх всплывающих окон BMW",
    "Immersive fullscreen": "Полный экран без рамок",
-   "Standard view": "Стандартный вид"
+   "Standard view": "Стандартный вид",
+   "Cards": "Карточки",
+   "Speed card": "Карточка скорости",
+   "Turn card": "Карточка поворота",
+   "Trip bar": "Полоса поездки",
+   "Dashboard": "Панель приборов",
+   "Adjust card": "Настроить карточку",
+   "No badge": "Без значка",
+   "M badge": "Значок M",
+   "Attention camera": "Камера внимания",
+   "Both": "Оба",
+   "At: {0}": "Положение: {0}",
+   "Reset card": "Сбросить карточку"
   }
  },
  {
@@ -2640,7 +2916,19 @@ module.exports = [
    "unknown": "neznáme",
    "Keep HUD map over BMW's pop-ups": "Ponechať mapu na HUD nad kontextovými oknami BMW",
    "Immersive fullscreen": "Celou obrazovkou bez okrajov",
-   "Standard view": "Štandardné zobrazenie"
+   "Standard view": "Štandardné zobrazenie",
+   "Cards": "Karty",
+   "Speed card": "Karta rýchlosti",
+   "Turn card": "Karta odbočenia",
+   "Trip bar": "Pruh cesty",
+   "Dashboard": "Prístrojová doska",
+   "Adjust card": "Upraviť kartu",
+   "No badge": "Bez znaku",
+   "M badge": "Znak M",
+   "Attention camera": "Kamera pozornosti",
+   "Both": "Oboje",
+   "At: {0}": "Poloha: {0}",
+   "Reset card": "Obnoviť kartu"
   }
  },
  {
@@ -2750,7 +3038,19 @@ module.exports = [
    "unknown": "neznano",
    "Keep HUD map over BMW's pop-ups": "Ohrani zemljevid na HUD nad pojavnimi okni BMW",
    "Immersive fullscreen": "Celozaslonski brez robov",
-   "Standard view": "Standardni prikaz"
+   "Standard view": "Standardni prikaz",
+   "Cards": "Kartice",
+   "Speed card": "Kartica hitrosti",
+   "Turn card": "Kartica zavoja",
+   "Trip bar": "Vrstica poti",
+   "Dashboard": "Instrumentna plošča",
+   "Adjust card": "Prilagodi kartico",
+   "No badge": "Brez znaka",
+   "M badge": "Znak M",
+   "Attention camera": "Kamera pozornosti",
+   "Both": "Oboje",
+   "At: {0}": "Položaj: {0}",
+   "Reset card": "Ponastavi kartico"
   }
  },
  {
@@ -2860,7 +3160,19 @@ module.exports = [
    "unknown": "okänd",
    "Keep HUD map over BMW's pop-ups": "Behåll karta i HUD över BMW:s popup-fönster",
    "Immersive fullscreen": "Helskärm utan kanter",
-   "Standard view": "Standardvy"
+   "Standard view": "Standardvy",
+   "Cards": "Kort",
+   "Speed card": "Hastighetskort",
+   "Turn card": "Svängkort",
+   "Trip bar": "Resbar",
+   "Dashboard": "Instrumentpanel",
+   "Adjust card": "Justera kort",
+   "No badge": "Utan emblem",
+   "M badge": "M-emblem",
+   "Attention camera": "Uppmärksamhetskamera",
+   "Both": "Båda",
+   "At: {0}": "Position: {0}",
+   "Reset card": "Återställ kort"
   }
  },
  {
@@ -2970,7 +3282,19 @@ module.exports = [
    "unknown": "ไม่ทราบ",
    "Keep HUD map over BMW's pop-ups": "คงแผนที่บน HUD ไว้เหนือป๊อปอัปของ BMW",
    "Immersive fullscreen": "เต็มหน้าจอขอบกลม",
-   "Standard view": "ภาพมาตรฐาน"
+   "Standard view": "ภาพมาตรฐาน",
+   "Cards": "การ์ด",
+   "Speed card": "การ์ดความเร็ว",
+   "Turn card": "การ์ดเลี้ยว",
+   "Trip bar": "แถบการเดินทาง",
+   "Dashboard": "แผงหน้าปัด",
+   "Adjust card": "ปรับการ์ด",
+   "No badge": "ไม่มีตรา",
+   "M badge": "ตรา M",
+   "Attention camera": "กล้องตรวจจับความสนใจ",
+   "Both": "ทั้งสอง",
+   "At: {0}": "ตำแหน่ง: {0}",
+   "Reset card": "รีเซ็ตการ์ด"
   }
  },
  {
@@ -3080,7 +3404,19 @@ module.exports = [
    "unknown": "bilinmiyor",
    "Keep HUD map over BMW's pop-ups": "HUD haritasını BMW açılır pencerelerinin üstünde tut",
    "Immersive fullscreen": "Kenarsız tam ekran",
-   "Standard view": "Standart görünüm"
+   "Standard view": "Standart görünüm",
+   "Cards": "Kartlar",
+   "Speed card": "Hız kartı",
+   "Turn card": "Dönüş kartı",
+   "Trip bar": "Yol çubuğu",
+   "Dashboard": "Gösterge paneli",
+   "Adjust card": "Kartı ayarla",
+   "No badge": "Rozet yok",
+   "M badge": "M rozeti",
+   "Attention camera": "Dikkat kamerası",
+   "Both": "İkisi de",
+   "At: {0}": "Konum: {0}",
+   "Reset card": "Kartı sıfırla"
   }
  },
  {
@@ -3190,7 +3526,19 @@ module.exports = [
    "unknown": "невідомо",
    "Keep HUD map over BMW's pop-ups": "Залишати карту на HUD поверх спливних вікон BMW",
    "Immersive fullscreen": "Повноекранний без рамок",
-   "Standard view": "Стандартний вигляд"
+   "Standard view": "Стандартний вигляд",
+   "Cards": "Картки",
+   "Speed card": "Картка швидкості",
+   "Turn card": "Картка повороту",
+   "Trip bar": "Смуга поїздки",
+   "Dashboard": "Панель приладів",
+   "Adjust card": "Налаштувати картку",
+   "No badge": "Без значка",
+   "M badge": "Значок M",
+   "Attention camera": "Камера уваги",
+   "Both": "Обидва",
+   "At: {0}": "Положення: {0}",
+   "Reset card": "Скинути картку"
   }
  },
  {
@@ -3300,7 +3648,19 @@ module.exports = [
    "unknown": "không rõ",
    "Keep HUD map over BMW's pop-ups": "Giữ bản đồ trên HUD phía trên cửa sổ bật lên của BMW",
    "Immersive fullscreen": "Toàn màn hình không viền",
-   "Standard view": "Xem chuẩn"
+   "Standard view": "Xem chuẩn",
+   "Cards": "Thẻ",
+   "Speed card": "Thẻ tốc độ",
+   "Turn card": "Thẻ rẽ",
+   "Trip bar": "Thanh hành trình",
+   "Dashboard": "Bảng đồng hồ",
+   "Adjust card": "Điều chỉnh thẻ",
+   "No badge": "Không huy hiệu",
+   "M badge": "Huy hiệu M",
+   "Attention camera": "Camera chú ý",
+   "Both": "Cả hai",
+   "At: {0}": "Vị trí: {0}",
+   "Reset card": "Đặt lại thẻ"
   }
  },
  {
@@ -3412,7 +3772,19 @@ module.exports = [
    "unknown": "未知",
    "Keep HUD map over BMW's pop-ups": "HUD 地图保持在 BMW 弹窗之上",
    "Immersive fullscreen": "全屏地图",
-   "Standard view": "标准视图"
+   "Standard view": "标准视图",
+   "Cards": "卡片",
+   "Speed card": "速度卡",
+   "Turn card": "转向卡",
+   "Trip bar": "行程条",
+   "Dashboard": "仪表台",
+   "Adjust card": "调整卡片",
+   "No badge": "无徽标",
+   "M badge": "M 徽标",
+   "Attention camera": "注意力摄像头",
+   "Both": "两者都有",
+   "At: {0}": "位置：{0}",
+   "Reset card": "复位卡片"
   }
  },
  {
@@ -3524,7 +3896,19 @@ module.exports = [
    "unknown": "未知",
    "Keep HUD map over BMW's pop-ups": "HUD 地圖保持在 BMW 彈出視窗之上",
    "Immersive fullscreen": "全螢幕地圖",
-   "Standard view": "標準檢視"
+   "Standard view": "標準檢視",
+   "Cards": "卡片",
+   "Speed card": "速度卡",
+   "Turn card": "轉向卡",
+   "Trip bar": "行程條",
+   "Dashboard": "儀錶台",
+   "Adjust card": "調整卡片",
+   "No badge": "無徽標",
+   "M badge": "M 徽標",
+   "Attention camera": "注意力攝影機",
+   "Both": "兩者都有",
+   "At: {0}": "位置：{0}",
+   "Reset card": "重設卡片"
   }
  }
 ];

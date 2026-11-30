@@ -501,6 +501,332 @@
             }
           ]
         },
+          "41": {
+            "type": "label",
+            "name": "wocHeadCards",
+            "properties": {
+              "Visible": {
+                "value": 1,
+                "type": "UInt"
+              },
+              "Focusable": {
+                "value": 0,
+                "type": "UInt"
+              }
+            },
+            "rows": [
+              {
+                "Text": {
+                  "value": "Cards",
+                  "type": "Text"
+                }
+              }
+            ]
+          },
+          "42": {
+            "type": "checkBox",
+            "name": "wocCardSpeed",
+            "properties": {
+              "Visible": {
+                "value": 1,
+                "type": "UInt"
+              },
+              "Focusable": {
+                "value": 3,
+                "type": "UInt"
+              }
+            },
+            "rows": [
+              {
+                "Text": {
+                  "value": "Speed card",
+                  "type": "Text"
+                },
+                "eParam_RowSelected": {
+                  "value": true,
+                  "type": "Bool"
+                }
+              }
+            ]
+          },
+          "43": {
+            "type": "checkBox",
+            "name": "wocCardTurn",
+            "properties": {
+              "Visible": {
+                "value": 1,
+                "type": "UInt"
+              },
+              "Focusable": {
+                "value": 3,
+                "type": "UInt"
+              }
+            },
+            "rows": [
+              {
+                "Text": {
+                  "value": "Turn card",
+                  "type": "Text"
+                },
+                "eParam_RowSelected": {
+                  "value": true,
+                  "type": "Bool"
+                }
+              }
+            ]
+          },
+          "44": {
+            "type": "checkBox",
+            "name": "wocCardTrip",
+            "properties": {
+              "Visible": {
+                "value": 1,
+                "type": "UInt"
+              },
+              "Focusable": {
+                "value": 3,
+                "type": "UInt"
+              }
+            },
+            "rows": [
+              {
+                "Text": {
+                  "value": "Trip bar",
+                  "type": "Text"
+                },
+                "eParam_RowSelected": {
+                  "value": true,
+                  "type": "Bool"
+                }
+              }
+            ]
+          },
+          "45": {
+            "type": "dropDownMenu",
+            "name": "wocCardPreset",
+            "properties": {
+              "Visible": {
+                "value": 1,
+                "type": "UInt"
+              },
+              "Focusable": {
+                "value": 3,
+                "type": "UInt"
+              }
+            },
+            "cells": {
+              "HeaderText": {
+                "value": "Dashboard",
+                "type": "Text"
+              },
+              "SelectedItem": {
+                "value": 0,
+                "type": "UInt"
+              }
+            },
+            "rows": [
+              {
+                "ItemText": {
+                  "value": "No badge",
+                  "type": "Text"
+                }
+              },
+              {
+                "ItemText": {
+                  "value": "M badge",
+                  "type": "Text"
+                }
+              },
+              {
+                "ItemText": {
+                  "value": "Attention camera",
+                  "type": "Text"
+                }
+              },
+              {
+                "ItemText": {
+                  "value": "Both",
+                  "type": "Text"
+                }
+              }
+            ]
+          },
+          "46": {
+            "type": "dropDownMenu",
+            "name": "wocCardWhich",
+            "properties": {
+              "Visible": {
+                "value": 1,
+                "type": "UInt"
+              },
+              "Focusable": {
+                "value": 3,
+                "type": "UInt"
+              }
+            },
+            "cells": {
+              "HeaderText": {
+                "value": "Adjust card",
+                "type": "Text"
+              },
+              "SelectedItem": {
+                "value": 0,
+                "type": "UInt"
+              }
+            },
+            "rows": [
+              {
+                "ItemText": {
+                  "value": "Speed card",
+                  "type": "Text"
+                }
+              },
+              {
+                "ItemText": {
+                  "value": "Turn card",
+                  "type": "Text"
+                }
+              },
+              {
+                "ItemText": {
+                  "value": "Trip bar",
+                  "type": "Text"
+                }
+              }
+            ]
+          },
+          "47": {
+            "type": "label",
+            "name": "wocCardAt",
+            "properties": {
+              "Visible": {
+                "value": 1,
+                "type": "UInt"
+              },
+              "Focusable": {
+                "value": 0,
+                "type": "UInt"
+              }
+            },
+            "rows": [
+              {
+                "Text": {
+                  "value": "At: —",
+                  "type": "Text"
+                }
+              }
+            ]
+          },
+          "48": {
+            "type": "button",
+            "name": "wocCardLeft",
+            "properties": {
+              "Visible": {
+                "value": 1,
+                "type": "UInt"
+              },
+              "Focusable": {
+                "value": 3,
+                "type": "UInt"
+              }
+            },
+            "rows": [
+              {
+                "Text": {
+                  "value": "Move left",
+                  "type": "Text"
+                }
+              }
+            ]
+          },
+          "49": {
+            "type": "button",
+            "name": "wocCardRight",
+            "properties": {
+              "Visible": {
+                "value": 1,
+                "type": "UInt"
+              },
+              "Focusable": {
+                "value": 3,
+                "type": "UInt"
+              }
+            },
+            "rows": [
+              {
+                "Text": {
+                  "value": "Move right",
+                  "type": "Text"
+                }
+              }
+            ]
+          },
+          "51": {
+            "type": "button",
+            "name": "wocCardUp",
+            "properties": {
+              "Visible": {
+                "value": 1,
+                "type": "UInt"
+              },
+              "Focusable": {
+                "value": 3,
+                "type": "UInt"
+              }
+            },
+            "rows": [
+              {
+                "Text": {
+                  "value": "Move up",
+                  "type": "Text"
+                }
+              }
+            ]
+          },
+          "53": {
+            "type": "button",
+            "name": "wocCardDown",
+            "properties": {
+              "Visible": {
+                "value": 1,
+                "type": "UInt"
+              },
+              "Focusable": {
+                "value": 3,
+                "type": "UInt"
+              }
+            },
+            "rows": [
+              {
+                "Text": {
+                  "value": "Move down",
+                  "type": "Text"
+                }
+              }
+            ]
+          },
+          "54": {
+            "type": "button",
+            "name": "wocCardReset",
+            "properties": {
+              "Visible": {
+                "value": 1,
+                "type": "UInt"
+              },
+              "Focusable": {
+                "value": 3,
+                "type": "UInt"
+              }
+            },
+            "rows": [
+              {
+                "Text": {
+                  "value": "Reset card",
+                  "type": "Text"
+                }
+              }
+            ]
+          },
         "90": {
           "type": "label",
           "name": "wocHeadCarPlay",

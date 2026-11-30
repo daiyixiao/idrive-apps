@@ -104,6 +104,18 @@
     "unknown": "ismeretlen",
     "Keep HUD map over BMW's pop-ups": "Térkép megtartása a HUD-on a BMW felugró ablakai felett",
     "Immersive fullscreen": "Keret nélküli teljes képernyő",
-    "Standard view": "Szokásos nézet"
+    "Standard view": "Szokásos nézet",
+    "Cards": "Kártyák",
+    "Speed card": "Sebességkártya",
+    "Turn card": "Kanyarkártya",
+    "Trip bar": "Útsáv",
+    "Dashboard": "Műszerfal",
+    "Adjust card": "Kártya beállítása",
+    "No badge": "Jelvény nélkül",
+    "M badge": "M jelvény",
+    "Attention camera": "Figyelemkamera",
+    "Both": "Mindkettő",
+    "At: {0}": "Pozíció: {0}",
+    "Reset card": "Kártya visszaállítása"
   }
 }

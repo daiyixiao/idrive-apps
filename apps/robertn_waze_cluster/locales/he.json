@@ -104,6 +104,18 @@
     "unknown": "לא ידוע",
     "Keep HUD map over BMW's pop-ups": "השארת המפה ב-HUD מעל החלונות הקופצים של BMW",
     "Immersive fullscreen": "מסך מלא ללא גבולות",
-    "Standard view": "תצוגה רגילה"
+    "Standard view": "תצוגה רגילה",
+    "Cards": "כרטיסים",
+    "Speed card": "כרטיס מהירות",
+    "Turn card": "כרטיס פנייה",
+    "Trip bar": "פס נסיעה",
+    "Dashboard": "לוח מחוונים",
+    "Adjust card": "כוונון כרטיס",
+    "No badge": "ללא תג",
+    "M badge": "תג M",
+    "Attention camera": "מצלמת קשב",
+    "Both": "שניהם",
+    "At: {0}": "מיקום: {0}",
+    "Reset card": "איפוס כרטיס"
   }
 }

@@ -98,6 +98,7 @@ test-node:
 	umask 077 && $(NODE) patch/test/patchd_patch_test.js
 	umask 077 && $(NODE) patch/test/patchd_activate_test.js
 	umask 077 && $(NODE) patch/test/patchd_hud_test.js
+	umask 077 && $(NODE) patch/test/patchd_layout_test.js
 	umask 077 && $(NODE) patch/test/patchd_profile_test.js
 	umask 077 && $(NODE) patch/test/patchd_dlt_test.js
 	umask 077 && $(NODE) patch/test/patchd_reboot_test.js

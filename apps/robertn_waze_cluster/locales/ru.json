@@ -104,6 +104,18 @@
     "unknown": "неизвестно",
     "Keep HUD map over BMW's pop-ups": "Оставлять карту на HUD поверх всплывающих окон BMW",
     "Immersive fullscreen": "Полный экран без рамок",
-    "Standard view": "Стандартный вид"
+    "Standard view": "Стандартный вид",
+    "Cards": "Карточки",
+    "Speed card": "Карточка скорости",
+    "Turn card": "Карточка поворота",
+    "Trip bar": "Полоса поездки",
+    "Dashboard": "Панель приборов",
+    "Adjust card": "Настроить карточку",
+    "No badge": "Без значка",
+    "M badge": "Значок M",
+    "Attention camera": "Камера внимания",
+    "Both": "Оба",
+    "At: {0}": "Положение: {0}",
+    "Reset card": "Сбросить карточку"
   }
 }

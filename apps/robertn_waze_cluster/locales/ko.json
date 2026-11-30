@@ -104,6 +104,18 @@
     "unknown": "알 수 없음",
     "Keep HUD map over BMW's pop-ups": "BMW 팝업 위에 HUD 지도 유지",
     "Immersive fullscreen": "전체 화면 표시",
-    "Standard view": "표준 보기"
+    "Standard view": "표준 보기",
+    "Cards": "카드",
+    "Speed card": "속도 카드",
+    "Turn card": "회전 카드",
+    "Trip bar": "주행 막대",
+    "Dashboard": "계기판",
+    "Adjust card": "카드 조정",
+    "No badge": "배지 없음",
+    "M badge": "M 배지",
+    "Attention camera": "주의 카메라",
+    "Both": "둘 다",
+    "At: {0}": "위치: {0}",
+    "Reset card": "카드 초기화"
   }
 }

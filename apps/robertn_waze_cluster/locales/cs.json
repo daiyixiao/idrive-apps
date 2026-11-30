@@ -104,6 +104,18 @@
     "unknown": "neznámé",
     "Keep HUD map over BMW's pop-ups": "Ponechat mapu na HUD přes vyskakovací okna BMW",
     "Immersive fullscreen": "Celou obrazovkou bez okrajů",
-    "Standard view": "Standardní zobrazení"
+    "Standard view": "Standardní zobrazení",
+    "Cards": "Karty",
+    "Speed card": "Karta rychlosti",
+    "Turn card": "Karta odbočení",
+    "Trip bar": "Pruh cesty",
+    "Dashboard": "Přístrojová deska",
+    "Adjust card": "Upravit kartu",
+    "No badge": "Bez znaku",
+    "M badge": "Znak M",
+    "Attention camera": "Kamera pozornosti",
+    "Both": "Obojí",
+    "At: {0}": "Poloha: {0}",
+    "Reset card": "Obnovit kartu"
   }
 }

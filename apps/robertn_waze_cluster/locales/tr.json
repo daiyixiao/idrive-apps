@@ -104,6 +104,18 @@
     "unknown": "bilinmiyor",
     "Keep HUD map over BMW's pop-ups": "HUD haritasını BMW açılır pencerelerinin üstünde tut",
     "Immersive fullscreen": "Kenarsız tam ekran",
-    "Standard view": "Standart görünüm"
+    "Standard view": "Standart görünüm",
+    "Cards": "Kartlar",
+    "Speed card": "Hız kartı",
+    "Turn card": "Dönüş kartı",
+    "Trip bar": "Yol çubuğu",
+    "Dashboard": "Gösterge paneli",
+    "Adjust card": "Kartı ayarla",
+    "No badge": "Rozet yok",
+    "M badge": "M rozeti",
+    "Attention camera": "Dikkat kamerası",
+    "Both": "İkisi de",
+    "At: {0}": "Konum: {0}",
+    "Reset card": "Kartı sıfırla"
   }
 }

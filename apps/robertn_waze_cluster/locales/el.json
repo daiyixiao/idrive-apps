@@ -104,6 +104,18 @@
     "unknown": "άγνωστο",
     "Keep HUD map over BMW's pop-ups": "Διατήρηση χάρτη στο HUD πάνω από τα αναδυόμενα της BMW",
     "Immersive fullscreen": "Πλήρης οθόνη χωρίς πλαίσια",
-    "Standard view": "Τυπική προβολή"
+    "Standard view": "Τυπική προβολή",
+    "Cards": "Κάρτες",
+    "Speed card": "Κάρτα ταχύτητας",
+    "Turn card": "Κάρτα στροφής",
+    "Trip bar": "Γραμμή διαδρομής",
+    "Dashboard": "Πίνακας οργάνων",
+    "Adjust card": "Ρύθμιση κάρτας",
+    "No badge": "Χωρίς σήμα",
+    "M badge": "Σήμα M",
+    "Attention camera": "Κάμερα προσοχής",
+    "Both": "Και τα δύο",
+    "At: {0}": "Θέση: {0}",
+    "Reset card": "Επαναφορά κάρτας"
   }
 }

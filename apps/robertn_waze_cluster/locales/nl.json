@@ -106,6 +106,18 @@
     "unknown": "onbekend",
     "Keep HUD map over BMW's pop-ups": "Kaart in HUD boven BMW-pop-ups houden",
     "Immersive fullscreen": "Volledig scherm zonder rand",
-    "Standard view": "Standaardweergave"
+    "Standard view": "Standaardweergave",
+    "Cards": "Kaarten",
+    "Speed card": "Snelheidskaart",
+    "Turn card": "Afslagkaart",
+    "Trip bar": "Ritbalk",
+    "Dashboard": "Instrumentenpaneel",
+    "Adjust card": "Kaart aanpassen",
+    "No badge": "Geen badge",
+    "M badge": "M-badge",
+    "Attention camera": "Aandachtscamera",
+    "Both": "Beide",
+    "At: {0}": "Positie: {0}",
+    "Reset card": "Kaart resetten"
   }
 }

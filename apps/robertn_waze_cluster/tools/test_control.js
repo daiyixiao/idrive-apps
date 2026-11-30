@@ -504,6 +504,69 @@ test('the HUD map position: 10 px a press each way, Centre back; the render move
     c.close();
 });
 
+test('the cards: three switches, a preset and 10 px a press, saved for the next start', async (render, patch) => {
+    const c = control();
+    c.open();
+    await until('connected', () => c.connectedRender() && c.connectedPatch());
+    render.stream(true);
+    await until('on', () => c.clusterOn() === true);
+    /* asked on connecting: what the car was left with, not the defaults */
+    await until('the cards as patchd has them', () => c.cardPreset() !== null);
+    assert.deepStrictEqual([c.cardOn('speed'), c.cardOn('turn'), c.cardOn('trip')], [true, true, true]);
+    assert.strictEqual(c.cardAtText(), 'At: speed +0,+0 \u00b7 turn +0,+0 \u00b7 trip +0,+0');
+    assert(c.canChangeCards(), 'the map is on the cluster');
+    assert(!c.canResetCard('speed'), 'nothing to reset at the profile place');
+
+    const lastRender = () => render.received.filter((m) => m.cmd === 'layout').pop();
+    const lastPatch = () => patch.received.filter((m) => m.cmd === 'layout').pop();
+
+    /* a box is a switch, and only the card named */
+    c.setCardOn('trip', false);
+    await until('the trip bar off', () => c.cardOn('trip') === false);
+    await until('saved as a switch', () => { const p = lastPatch(); return !!p && p.card_trip === 0; });
+    await until('the render told', () => { const r = lastRender(); return !!r && r.card_trip === '0'; });
+    assert.strictEqual(lastPatch().card_speed, undefined, 'and nothing about the other two');
+
+    /* the preset the profile filled in */
+    c.setCardPreset('camera');
+    await until('camera', () => c.cardPreset() === 'camera');
+    await until('camera saved', () => { const p = lastPatch(); return !!p && p.layout_preset === 'camera'; });
+
+    /* a press a step, on the card the page chose */
+    c.moveCard('speed', 'right');
+    c.moveCard('speed', 'right');
+    c.moveCard('speed', 'up');
+    await until('moved', () => c.cardOffset('speed').join() === '20,-10');
+    await until('moved on the car too', () => { const p = lastPatch(); return !!p && p.speed_pod_dx === 20 && p.speed_pod_dy === -10; });
+    assert.strictEqual(c.cardAtText(), 'At: speed +20,-10 \u00b7 turn +0,+0 \u00b7 trip +0,+0');
+    assert(c.canResetCard('speed'));
+    c.moveCard('turn', 'down');
+    await until('the turn card', () => c.cardOffset('turn').join() === '0,10');
+    assert.strictEqual(c.cardOffset('speed').join(), '20,-10', 'only the card named moves');
+
+    c.resetCard('speed');
+    await until('back to the profile place', () => c.cardOffset('speed').join() === '0,0');
+    await until('and saved back', () => { const p = lastPatch(); return !!p && p.speed_pod_dx === 0 && p.speed_pod_dy === 0; });
+    assert(!c.canResetCard('speed'));
+
+    /* patchd cannot save: the page goes back to what the file still holds,
+     * rather than showing a move that never happened */
+    patch.layoutDeny = 'the flash is read-only';
+    c.moveCard('turn', 'up');
+    await until('refused', () => c.cardOffset('turn').join() === '0,10');
+    assert.strictEqual(c.cardAtText(), 'At: speed +0,+0 \u00b7 turn +0,+10 \u00b7 trip +0,+0');
+
+    /* the cards are the cluster's: a map on the HUD only has none */
+    patch.layoutDeny = null;
+    render.hud = 1;
+    render.cluster = 0;
+    render.stream(true);
+    await until('hud only', () => c.clusterOn() === false);
+    assert(!c.canChangeCards(), 'no cards on the HUD');
+    c.close();
+    assert.strictEqual(c.cardOn('speed'), null, 'nothing claimed while closed');
+});
+
 test('a page opened while the map is up reads it, again after closing', async (render, patch) => {
     patch.res = SIZE;
     patch.safe = SAFE;
@@ -1021,7 +1084,8 @@ test('while any operation runs, every operation is greyed in both sections and n
         c.requestRestart();
     }
     await sleep(50);
-    assert.deepStrictEqual(patch.received.filter((m) => m.cmd !== 'status'), [], 'nothing sent');
+    /* layout is the cards' question asked once a connection, not an operation */
+    assert.deepStrictEqual(patch.received.filter((m) => m.cmd !== 'status' && m.cmd !== 'layout'), [], 'nothing sent');
     assert.strictEqual(c.statusText(), 'Status: Not patched', 'CarPlay\'s line is its own while Android Auto runs');
     patch._broadcast(patch._status());
     await until('idle again', () => c.canEnable() && c.canDisableAa());

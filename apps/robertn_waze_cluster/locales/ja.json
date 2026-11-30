@@ -104,6 +104,18 @@
     "unknown": "不明",
     "Keep HUD map over BMW's pop-ups": "HUDの地図をBMWのポップアップより優先",
     "Immersive fullscreen": "フルスクリーン表示",
-    "Standard view": "標準表示"
+    "Standard view": "標準表示",
+    "Cards": "カード",
+    "Speed card": "速度カード",
+    "Turn card": "ターンカード",
+    "Trip bar": "旅程バー",
+    "Dashboard": "メーターパネル",
+    "Adjust card": "カードを調整",
+    "No badge": "バッジなし",
+    "M badge": "Mバッジ",
+    "Attention camera": "注意監視カメラ",
+    "Both": "両方",
+    "At: {0}": "位置: {0}",
+    "Reset card": "カードをリセット"
   }
 }

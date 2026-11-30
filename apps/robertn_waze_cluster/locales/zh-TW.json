@@ -106,6 +106,18 @@
     "unknown": "未知",
     "Keep HUD map over BMW's pop-ups": "HUD 地圖保持在 BMW 彈出視窗之上",
     "Immersive fullscreen": "全螢幕地圖",
-    "Standard view": "標準檢視"
+    "Standard view": "標準檢視",
+    "Cards": "卡片",
+    "Speed card": "速度卡",
+    "Turn card": "轉向卡",
+    "Trip bar": "行程條",
+    "Dashboard": "儀錶台",
+    "Adjust card": "調整卡片",
+    "No badge": "無徽標",
+    "M badge": "M 徽標",
+    "Attention camera": "注意力攝影機",
+    "Both": "兩者都有",
+    "At: {0}": "位置：{0}",
+    "Reset card": "重設卡片"
   }
 }

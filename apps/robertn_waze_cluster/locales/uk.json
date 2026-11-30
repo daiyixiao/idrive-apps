@@ -104,6 +104,18 @@
     "unknown": "невідомо",
     "Keep HUD map over BMW's pop-ups": "Залишати карту на HUD поверх спливних вікон BMW",
     "Immersive fullscreen": "Повноекранний без рамок",
-    "Standard view": "Стандартний вигляд"
+    "Standard view": "Стандартний вигляд",
+    "Cards": "Картки",
+    "Speed card": "Картка швидкості",
+    "Turn card": "Картка повороту",
+    "Trip bar": "Смуга поїздки",
+    "Dashboard": "Панель приладів",
+    "Adjust card": "Налаштувати картку",
+    "No badge": "Без значка",
+    "M badge": "Значок M",
+    "Attention camera": "Камера уваги",
+    "Both": "Обидва",
+    "At: {0}": "Положення: {0}",
+    "Reset card": "Скинути картку"
   }
 }

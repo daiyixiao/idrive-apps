@@ -104,6 +104,18 @@
     "unknown": "neznano",
     "Keep HUD map over BMW's pop-ups": "Ohrani zemljevid na HUD nad pojavnimi okni BMW",
     "Immersive fullscreen": "Celozaslonski brez robov",
-    "Standard view": "Standardni prikaz"
+    "Standard view": "Standardni prikaz",
+    "Cards": "Kartice",
+    "Speed card": "Kartica hitrosti",
+    "Turn card": "Kartica zavoja",
+    "Trip bar": "Vrstica poti",
+    "Dashboard": "Instrumentna plošča",
+    "Adjust card": "Prilagodi kartico",
+    "No badge": "Brez znaka",
+    "M badge": "Znak M",
+    "Attention camera": "Kamera pozornosti",
+    "Both": "Oboje",
+    "At: {0}": "Položaj: {0}",
+    "Reset card": "Ponastavi kartico"
   }
 }

@@ -76,6 +76,15 @@ int main()
     sh = from_file.shift();
     check(sh.speed_dy == 64 && sh.trip_dx == -8, "the nudge lands on top of the preset");
     check(from_file.presets[0].speed_dy == 0, "the presets the file does not give stay as they were");
+    /* The app and patchd write `layout_preset`, the control socket has always
+     * taken `preset`: both pick one. */
+    PodLayout alias;
+    err.clear();
+    check(apply_pod_layout_text("layout_preset = both\n", &alias, &err) && alias.preset == "both",
+          "layout_preset picks the preset as preset does");
+    err.clear();
+    check(!apply_pod_layout_text("layout_preset = nonsense\n", &alias, &err) && alias.preset == "both",
+          "and an unknown one is refused the same way");
 
     /* A bad line is named, and nothing is half-applied: the caller keeps its
      * own copy when the load fails. */

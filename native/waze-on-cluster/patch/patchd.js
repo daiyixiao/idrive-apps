@@ -73,6 +73,19 @@
  *                                   hud-keep-shown-reply)
  *                                   follows the write and carries ok, the values
  *                                   saved and reason.
+ *                  {"cmd":"layout","layout_preset":"none"|"m"|"camera"|"both",
+ *                          "card_speed"|"card_turn"|"card_trip":0|1,
+ *                          "speed_pod_dx"|"speed_pod_dy"|"turn_pod_dx"|
+ *                          "turn_pod_dy"|"trip_pod_dx"|"trip_pod_dy":-4096..4096}
+ *                                   (any of them) which of the three cards on
+ *                                   the cluster are drawn and where they sit
+ *                                   from the place their profile gives them,
+ *                                   saved in LAYOUT_CONF -- which the render
+ *                                   re-reads within a second (its
+ *                                   layout_file), so a card moves or goes
+ *                                   without a restart. No keys asks what is in
+ *                                   effect. layout-reply carries ok, the
+ *                                   settings in effect and reason.
  *                  {"cmd":"profile","id":"<id>"|null}
  *                  {"cmd":"profile-own","id":"<id>","on":0|1}
  *                                   the driver profile now (the head unit's user
@@ -394,6 +407,77 @@ function saveLater(settings, withProfiles) {
     again.profiles = withProfiles;
     saveRetryMs = Math.min(saveRetryMs ? saveRetryMs * 2 : SAVE_RETRY_MS, SAVE_RETRY_MAX_MS);
     if (!quitting) again.timer = setTimeout(flushMapSettings, saveRetryMs);
+}
+
+/* The three cards on the cluster: which of them are drawn and where each
+ * sits from the place its profile gives it. A file of their own, not
+ * MAP_STATE: the render parses that one strictly -- one key a known map
+ * setting -- and would call every layout key here unknown. The render
+ * re-reads this file within a second of a change (its layout_file), so a
+ * card moves or goes without a restart. One set for the whole car, not per
+ * driver: the bezel is the same whoever is driving. */
+var LAYOUT_CONF = process.env.WOC_LAYOUT_CONF || path.join(STATE_DIR, 'layout.conf');
+var LAYOUT_PRESETS = ['none', 'm', 'camera', 'both'];
+var LAYOUT_CARDS = ['speed', 'turn', 'trip'];
+var LAYOUT_SHIFT_KEYS = ['speed_pod_dx', 'speed_pod_dy', 'turn_pod_dx', 'turn_pod_dy', 'trip_pod_dx', 'trip_pod_dy'];
+var LAYOUT_MAX = 4096;
+/* The write that waits (saveLayout): read by layoutNow, so a reply never
+ * reports a press back to its old place. */
+var layoutSave = null;
+
+/* The cards' settings in effect, what waits to be saved over what the file
+ * holds: the preset's name, one switch a card, six offsets. */
+function layoutNow() {
+    var conf = readConf(LAYOUT_CONF);
+    var out = { layout_preset: 'none', card_speed: 1, card_turn: 1, card_trip: 1 };
+    LAYOUT_SHIFT_KEYS.forEach(function (k) { out[k] = 0; });
+    if (LAYOUT_PRESETS.indexOf(conf.layout_preset) >= 0) out.layout_preset = conf.layout_preset;
+    LAYOUT_CARDS.forEach(function (c) {
+        var v = conf['card_' + c];
+        if (v === '0' || v === '1') out['card_' + c] = Number(v);
+    });
+    LAYOUT_SHIFT_KEYS.forEach(function (k) {
+        var v = conf[k];
+        if (typeof v === 'string' && /^-?\d+$/.test(v)) {
+            var n = Number(v);
+            if (n >= -LAYOUT_MAX && n <= LAYOUT_MAX) out[k] = n;
+        }
+    });
+    if (layoutSave) Object.keys(layoutSave.settings).forEach(function (k) { out[k] = layoutSave.settings[k]; });
+    return out;
+}
+
+/* One more layout change, written MAP_SAVE_MS after the last of them: a
+ * press of a Move button each sends one, and each write syncs the flash.
+ * The reply follows the write, with the settings in effect. */
+function saveLayout(sock, settings, what) {
+    if (!layoutSave) layoutSave = { settings: {}, asked: [], timer: null };
+    Object.keys(settings).forEach(function (k) { layoutSave.settings[k] = settings[k]; });
+    layoutSave.asked.push({ sock: sock, what: what });
+    clearTimeout(layoutSave.timer);
+    layoutSave.timer = setTimeout(flushLayout, MAP_SAVE_MS);
+}
+function flushLayout() {
+    var s = layoutSave, err = null;
+    if (!s) return;
+    layoutSave = null;
+    clearTimeout(s.timer);
+    var keys = Object.keys(s.settings);
+    var whats = s.asked.map(function (a) { return a.what; }).filter(function (w, i, all) { return w && all.indexOf(w) === i; }).join(', ');
+    if (keys.length) {
+        try { rewriteConf(LAYOUT_CONF, s.settings, []); } catch (e) {
+            err = e;
+            log('saving ' + (whats || 'the cards') + ' failed: ' + e.message);
+        }
+    }
+    if (!err && keys.length) log(whats + ': ' + keys.map(function (k) { return k + ' ' + s.settings[k]; }).join(', ') + ' (saved for the next start)');
+    s.asked.forEach(function (a) {
+        if (!a.sock) return;
+        reply(a.sock, { ev: 'layout-reply', ok: !err, reason: err ? err.message : undefined, layout: layoutNow() });
+    });
+}
+function isLayoutOffset(v) {
+    return typeof v === 'number' && v === Math.floor(v) && v >= -LAYOUT_MAX && v <= LAYOUT_MAX;
 }
 
 /* Driver profiles. The map settings are shared by every driver profile; a
@@ -1310,11 +1394,13 @@ function quit() {
     if (quitting) return;
     quitting = true;
     flushMapSettings();
+    flushLayout();
     quitWhenIdle();
 }
 function quitWhenIdle() {
     if (!quitting || busy) return;
     flushMapSettings();
+    flushLayout();
     process.exit(0);
 }
 
@@ -1831,6 +1917,37 @@ function handle(line, sock) {
     if (msg.cmd === 'hud-keep-shown') {
         if (msg.on !== 0 && msg.on !== 1) { reply(sock, { ev: 'hud-keep-shown-reply', ok: false, reason: 'on must be 0 or 1' }); return; }
         saveMapSettings(sock, 'hud-keep-shown-reply', { hud_keep_shown: msg.on }, 'the HUD map over pop-ups');
+        return;
+    }
+    /* The cards on the cluster: any of the preset, the three switches and
+     * the six offsets in one message; none at all asks what is in effect.
+     * Each validated as the render validates it, then saved in LAYOUT_CONF,
+     * which the render re-reads a second later. */
+    if (msg.cmd === 'layout') {
+        var lay = {}, layWhy = null, layGiven = false;
+        if (msg.layout_preset != null) {
+            layGiven = true;
+            if (typeof msg.layout_preset !== 'string' || LAYOUT_PRESETS.indexOf(msg.layout_preset) < 0)
+                layWhy = 'layout_preset must be one of ' + LAYOUT_PRESETS.join(', ');
+            else lay.layout_preset = msg.layout_preset;
+        }
+        LAYOUT_CARDS.forEach(function (c) {
+            var v = msg['card_' + c];
+            if (layWhy || v == null) return;
+            layGiven = true;
+            if (v !== 0 && v !== 1) layWhy = 'card_' + c + ' must be 0 or 1';
+            else lay['card_' + c] = v;
+        });
+        LAYOUT_SHIFT_KEYS.forEach(function (k) {
+            var v = msg[k];
+            if (layWhy || v == null) return;
+            layGiven = true;
+            if (!isLayoutOffset(v)) layWhy = k + ' must be a whole number from -' + LAYOUT_MAX + ' to ' + LAYOUT_MAX;
+            else lay[k] = v;
+        });
+        if (layWhy) { reply(sock, { ev: 'layout-reply', ok: false, reason: layWhy, layout: layoutNow() }); return; }
+        if (!layGiven) { reply(sock, { ev: 'layout-reply', ok: true, layout: layoutNow() }); return; }
+        saveLayout(sock, lay, 'where the cards sit');
         return;
     }
     /* The driver profile and its own settings: not operations on carplay either. */

@@ -59,7 +59,8 @@ const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
 const someipBuilders = require('oap-sdk/src/someip/someipBuilders');
 const i18n = require('./i18n.js');
-const { WazeClusterControl, ZOOM_STEP, SHOWN_ON } = require('./waze_cluster_control.js');
+const { WazeClusterControl, ZOOM_STEP, SHOWN_ON, CARD_PRESETS, CARD_PRESET_WORDS, CARD_NAMES, CARD_NAME_WORDS } =
+    require('./waze_cluster_control.js');
 const { LogsControl, ROWS: LOGS_ROWS } = require('./logs_control.js');
 const { qrPng } = require('./qr.js');
 const { ProfileSync, sessionReader } = require('./profile_sync.js');
@@ -86,6 +87,13 @@ const HUD_MOVE_NAMES = { left: 'wocHudLeft', right: 'wocHudRight', up: 'wocHudUp
 const HUD_CENTRE_NAME = 'wocHudCentre';
 const HEAD_FULLVIEW_NAME = 'wocHeadFullview';
 const FULLVIEW_CAR_NAME = 'wocFullviewCar';
+const HEAD_CARDS_NAME = 'wocHeadCards';
+const CARD_ON_NAMES = { speed: 'wocCardSpeed', turn: 'wocCardTurn', trip: 'wocCardTrip' };
+const CARD_PRESET_NAME = 'wocCardPreset';
+const CARD_WHICH_NAME = 'wocCardWhich';
+const CARD_AT_NAME = 'wocCardAt';
+const CARD_MOVE_NAMES = { left: 'wocCardLeft', right: 'wocCardRight', up: 'wocCardUp', down: 'wocCardDown' };
+const CARD_RESET_NAME = 'wocCardReset';
 /* The mode picker: two explicit choices instead of a drop-down. The page
  * offers the immersive panel and the stock box only; the engine's off
  * mode stays reachable through Show on, and no preview picture.
@@ -140,6 +148,8 @@ class WazeClusterApp extends OnlineApp {
         this._hideTimer = null;
         this._qr = { url: undefined, file: null, chain: Promise.resolve() };
         this._sawForeground = false;
+        /* the card the Move buttons act on: the page's own choice, never sent */
+        this._cardWhich = CARD_NAMES[0];
         this._shutdownPromise = null;
         this._control = new WazeClusterControl({ log: logger });
         this._control.on('change', () => this._render());
@@ -221,9 +231,12 @@ class WazeClusterApp extends OnlineApp {
         }
         const names = [STATUS_NAME, RESTART_STATUS_NAME, WIFI_NAME, WIFI_HINT_NAME, RESTART_NAME, GUIDE_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME,
-            HEAD_FULLVIEW_NAME, FULLVIEW_CAR_NAME]
+            HEAD_FULLVIEW_NAME, FULLVIEW_CAR_NAME, HEAD_CARDS_NAME, CARD_PRESET_NAME, CARD_WHICH_NAME, CARD_AT_NAME,
+            CARD_RESET_NAME]
             .concat(Object.values(HUD_MOVE_NAMES),
                 Object.values(MODE_BUTTONS),
+                Object.values(CARD_ON_NAMES),
+                Object.values(CARD_MOVE_NAMES),
                 [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
@@ -270,6 +283,33 @@ class WazeClusterApp extends OnlineApp {
         });
         Object.keys(HUD_MOVE_NAMES).forEach((dir) => this._bind(HUD_MOVE_NAMES[dir], () => this._control.moveHud(dir)));
         this._bind(HUD_CENTRE_NAME, () => this._control.centreHud());
+        /* The cards: a box's tick is patchd's answer, not the press, so it
+         * is forgotten here and written again from the answer. Dashboard
+         * picks the preset the profile filled in; Adjust card only picks
+         * which card the Move buttons act on, and is never sent anywhere. */
+        CARD_NAMES.forEach((name) => {
+            this._bind(CARD_ON_NAMES[name], () => {
+                delete this._written[`selected:${CARD_ON_NAMES[name]}`];
+                const on = this._control.cardOn(name);
+                if (on !== null) {
+                    this._control.setCardOn(name, !on);
+                }
+                this._render();
+            });
+        });
+        this._components[CARD_PRESET_NAME].on('action', (ev) => this._press(CARD_PRESET_NAME, () => {
+            delete this._written[`cell:${CARD_PRESET_NAME}:SelectedItem`];
+            this._control.setCardPreset(CARD_PRESETS[ev && ev.row]);
+            this._render();
+        }));
+        this._components[CARD_WHICH_NAME].on('action', (ev) => this._press(CARD_WHICH_NAME, () => {
+            delete this._written[`cell:${CARD_WHICH_NAME}:SelectedItem`];
+            this._cardWhich = CARD_NAMES[ev && ev.row] || CARD_NAMES[0];
+            this._render();
+        }));
+        Object.keys(CARD_MOVE_NAMES).forEach((dir) =>
+            this._bind(CARD_MOVE_NAMES[dir], () => this._control.moveCard(this._cardWhich, dir)));
+        this._bind(CARD_RESET_NAME, () => this._control.resetCard(this._cardWhich));
         /* One button per mode, as in the reference settings app. The preview
          * follows the engine's own mode (not the press), so a rejected change
          * never leaves the picture showing the wrong layout. */
@@ -545,6 +585,9 @@ class WazeClusterApp extends OnlineApp {
         [[HEAD_GENERAL_NAME, t('General')], [LOGS_NAME, t('Logs')], [HEAD_HUD_NAME, t('HUD')],
             [HUD_MOVE_NAMES.left, t('Move left')], [HUD_MOVE_NAMES.right, t('Move right')], [HUD_MOVE_NAMES.up, t('Move up')],
             [HUD_MOVE_NAMES.down, t('Move down')], [HUD_CENTRE_NAME, t('Centre')],
+            [CARD_MOVE_NAMES.left, t('Move left')], [CARD_MOVE_NAMES.right, t('Move right')],
+            [CARD_MOVE_NAMES.up, t('Move up')], [CARD_MOVE_NAMES.down, t('Move down')],
+            [CARD_RESET_NAME, t('Reset card')],
             [RESTART_NAME, t('Restart head unit')]].forEach(([name, text]) => this._write(name, text));
         this._write(STATUS_NAME, c.statusText());
         this._write(CAPTURE_NAME, c.captureButtonText());
@@ -603,6 +646,34 @@ class WazeClusterApp extends OnlineApp {
         /* the app's own version, next to the car the engine resolved */
         const version = this._packageJson && this._packageJson.version;
         this._write(FULLVIEW_CAR_NAME, version ? `${c.fullviewStatusText()} \u00b7 v${version}` : c.fullviewStatusText());
+        /* the cards: which are drawn, the preset the profile filled in, and
+         * where the one the Move buttons act on sits. A card the profile
+         * never built has no place to move and no switch to throw, so its
+         * box and the buttons are greyed rather than lying. */
+        this._write(HEAD_CARDS_NAME, t('Cards'));
+        const cards = c.canChangeCards();
+        CARD_NAMES.forEach((name) => {
+            const box = CARD_ON_NAMES[name];
+            this._write(box, t(CARD_NAME_WORDS[name]));
+            this._setSelected(box, c.cardOn(name) === true);
+            this._setEnabled(box, cards && c.cardOn(name) !== null);
+        });
+        const preset = CARD_PRESETS.indexOf(c.cardPreset());
+        this._writeCell(CARD_PRESET_NAME, 'HeaderText', t('Dashboard'), 'Text');
+        CARD_PRESETS.forEach((name, row) =>
+            this._writeCell(CARD_PRESET_NAME, 'ItemText', t(CARD_PRESET_WORDS[name]), 'Text', row));
+        this._writeCell(CARD_PRESET_NAME, 'SelectedItem', Math.max(preset, 0), 'UInt');
+        this._setEnabled(CARD_PRESET_NAME, cards && preset >= 0);
+        const which = Math.max(CARD_NAMES.indexOf(this._cardWhich), 0);
+        this._writeCell(CARD_WHICH_NAME, 'HeaderText', t('Adjust card'), 'Text');
+        CARD_NAMES.forEach((name, row) =>
+            this._writeCell(CARD_WHICH_NAME, 'ItemText', t(CARD_NAME_WORDS[name]), 'Text', row));
+        this._writeCell(CARD_WHICH_NAME, 'SelectedItem', which, 'UInt');
+        this._setEnabled(CARD_WHICH_NAME, cards);
+        this._write(CARD_AT_NAME, c.cardAtText());
+        const at = c.cardOffset(this._cardWhich);
+        Object.values(CARD_MOVE_NAMES).forEach((n) => this._setEnabled(n, cards && !!at));
+        this._setEnabled(CARD_RESET_NAME, c.canResetCard(this._cardWhich));
     }
 
     _renderLogs() {

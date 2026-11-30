@@ -104,6 +104,18 @@
     "unknown": "không rõ",
     "Keep HUD map over BMW's pop-ups": "Giữ bản đồ trên HUD phía trên cửa sổ bật lên của BMW",
     "Immersive fullscreen": "Toàn màn hình không viền",
-    "Standard view": "Xem chuẩn"
+    "Standard view": "Xem chuẩn",
+    "Cards": "Thẻ",
+    "Speed card": "Thẻ tốc độ",
+    "Turn card": "Thẻ rẽ",
+    "Trip bar": "Thanh hành trình",
+    "Dashboard": "Bảng đồng hồ",
+    "Adjust card": "Điều chỉnh thẻ",
+    "No badge": "Không huy hiệu",
+    "M badge": "Huy hiệu M",
+    "Attention camera": "Camera chú ý",
+    "Both": "Cả hai",
+    "At: {0}": "Vị trí: {0}",
+    "Reset card": "Đặt lại thẻ"
   }
 }

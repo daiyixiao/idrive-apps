@@ -104,6 +104,18 @@
     "unknown": "tidak diketahui",
     "Keep HUD map over BMW's pop-ups": "Pertahankan peta di HUD di atas pop-up BMW",
     "Immersive fullscreen": "Layar penuh tanpa tepi",
-    "Standard view": "Tampilan standar"
+    "Standard view": "Tampilan standar",
+    "Cards": "Kartu",
+    "Speed card": "Kartu kecepatan",
+    "Turn card": "Kartu belok",
+    "Trip bar": "Bilah perjalanan",
+    "Dashboard": "Panel instrumen",
+    "Adjust card": "Sesuaikan kartu",
+    "No badge": "Tanpa lencana",
+    "M badge": "Lencana M",
+    "Attention camera": "Kamera perhatian",
+    "Both": "Keduanya",
+    "At: {0}": "Posisi: {0}",
+    "Reset card": "Atur ulang kartu"
   }
 }

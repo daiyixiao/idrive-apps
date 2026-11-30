@@ -107,7 +107,10 @@ bool apply_pod_layout_text(const std::string &text, PodLayout *in, std::string *
         }
         const std::string key = trimmed(line.substr(0, eq));
         const std::string value = trimmed(line.substr(eq + 1));
-        if (key == "preset") {
+        /* Both spellings: `preset` is what the control socket has always
+         * taken, `layout_preset` is what the app and patchd write in the
+         * file, matching their other layout_ keys. */
+        if (key == "preset" || key == "layout_preset") {
             if (!work.select(value)) {
                 if (err)
                     *err = "line " + std::to_string(line_no) + ": '" + value +

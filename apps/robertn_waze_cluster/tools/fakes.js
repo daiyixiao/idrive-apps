@@ -40,6 +40,9 @@ const STEP_MS = 40;
 const BACKLOG = 60;
 const RENDER_PAGE = 'Waze map';
 const RENDER_FPS = '30 updates/s';
+/* the keys a layout command carries (patchd, pod_layout.h) */
+const LAYOUT_KEYS = ['layout_preset', 'card_speed', 'card_turn', 'card_trip',
+    'speed_pod_dx', 'speed_pod_dy', 'turn_pod_dx', 'turn_pod_dy', 'trip_pod_dx', 'trip_pod_dy'];
 
 class LineServer extends EventEmitter {
     constructor(path) {
@@ -229,6 +232,10 @@ class FakePatch extends LineServer {
         this.holdAa = false;       /* an Android Auto change stays busy until releaseAa(failure) */
         this.releaseAa = null;
         this.map = { cluster: 1, hud: 0, hud_width_pct: 0, hud_offset_x: 0, hud_offset_y: 0, hud_keep_shown: 0 };
+        /* the cards, as patchd would have them in layout.conf */
+        this.layout = { layout_preset: 'none', card_speed: 1, card_turn: 1, card_trip: 1,
+            speed_pod_dx: 0, speed_pod_dy: 0, turn_pod_dx: 0, turn_pod_dy: 0, trip_pod_dx: 0, trip_pod_dy: 0 };
+        this.layoutDeny = null;    /* why the cards cannot be saved, when they cannot */
         this.shared = null;
         this.own = {};
         this.active = null;
@@ -304,6 +311,17 @@ class FakePatch extends LineServer {
         }
         if (msg.cmd === 'profile' || msg.cmd === 'profile-own') {
             if (!this.profileMute) this._profile(msg, socket);
+            return;
+        }
+        if (msg.cmd === 'layout') {
+            /* no keys: what is in effect, as patchd answers on connect */
+            const given = LAYOUT_KEYS.filter((k) => msg[k] != null);
+            if (!this.layoutDeny) {
+                this.layout = Object.assign({}, this.layout);
+                given.forEach((k) => { this.layout[k] = msg[k]; });
+            }
+            this._send(socket, { ev: 'layout-reply', ok: !this.layoutDeny,
+                reason: this.layoutDeny || undefined, layout: Object.assign({}, this.layout) });
             return;
         }
         const MAP = { cluster: ['cluster'], hud: ['hud'], 'hud-size': ['hud_width_pct'], 'hud-pos': ['hud_offset_x', 'hud_offset_y'],

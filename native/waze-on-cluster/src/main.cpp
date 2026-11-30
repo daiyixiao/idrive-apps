@@ -271,7 +271,9 @@ public:
              * same keys work in the layout file, which is read again when it
              * changes. */
             bool changed = false;
-            auto preset = msg.find("preset");
+            auto preset = msg.find("layout_preset");
+            if (preset == msg.end())
+                preset = msg.find("preset");
             if (preset != msg.end()) {
                 if (layout_->select(preset->second))
                     changed = true;

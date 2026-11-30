@@ -143,6 +143,32 @@ const FULLVIEW_MOVE_PX = 20, FULLVIEW_MOVE_MAX = 200, FULLVIEW_ASKED_MS = 300;
  * HUD_ASKED_MS has passed, the render reconnects or patchd fails to save the size; then the render's own. */
 const HUD_MOVE_PX = 10, HUD_MOVE_MAX = 400, HUD_ASKED_MS = 300;
 const MOVES = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
+/* The three cards on the cluster: which are drawn and where each sits from
+ * the place its profile gives it. CARD_MOVE_PX a press, within +-CARD_MOVE_MAX
+ * (the render's own limit); the four presets are pod_layout.h's, in its order.
+ * patchd keeps them in a file the render re-reads within a second, so a press
+ * goes to both -- the render at once, patchd for the next start -- as the HUD
+ * map's place does. An asked value shows until patchd's answer has it,
+ * CARD_ASKED_MS passed or patchd reconnects. */
+const CARD_PRESETS = ['none', 'm', 'camera', 'both'];
+const CARD_PRESET_WORDS = { none: 'No badge', m: 'M badge', camera: 'Attention camera', both: 'Both' };
+const CARD_NAMES = ['speed', 'turn', 'trip'];
+const CARD_NAME_WORDS = { speed: 'Speed card', turn: 'Turn card', trip: 'Trip bar' };
+const CARD_OFFSET_KEYS = {
+    speed: ['speed_pod_dx', 'speed_pod_dy'],
+    turn: ['turn_pod_dx', 'turn_pod_dy'],
+    trip: ['trip_pod_dx', 'trip_pod_dy']
+};
+const CARD_MOVE_PX = 10, CARD_MOVE_MAX = 4096, CARD_ASKED_MS = 1200;
+
+/* The cards as they are with no file and no profile of their own: nothing
+ * moved, every card drawn. */
+function layoutDefaults() {
+    return {
+        layout_preset: 'none', card_speed: 1, card_turn: 1, card_trip: 1,
+        speed_pod_dx: 0, speed_pod_dy: 0, turn_pod_dx: 0, turn_pod_dy: 0, trip_pod_dx: 0, trip_pod_dy: 0
+    };
+}
 
 /* One newline-delimited-JSON stream socket, reconnecting while open.
  * link: 'down' | 'up' | 'absent' (ENOENT) | 'refused' (ECONNREFUSED) | 'failed'.
@@ -317,6 +343,9 @@ class WazeClusterControl extends EventEmitter {
         this._forget();
         this.captureState = { state: 'unavailable' };
         this.renderStatus = null;   /* the render tool's last status while connected */
+        this.layoutStatus = null;   /* the cards, as patchd last said */
+        this._askedLayout = null;   /* the cards as just asked, until patchd's answer */
+        this._askedLayoutTimer = null;
 
         this.render = new LineSocket({
             path: o.renderPath || RENDER_PATH,
@@ -341,7 +370,13 @@ class WazeClusterControl extends EventEmitter {
         };
         this.render.on('connect', reset);
         this.render.on('close', reset);
-        this.patch.on('connect', () => { this._forget(); this.emit('change'); });
+        this.patch.on('connect', () => {
+            this._forget();
+            /* what the cards were left as: asked once a connection, so the
+             * page shows the car's own places rather than its defaults */
+            this.patch.send({ cmd: 'layout' });
+            this.emit('change');
+        });
         this.patch.on('close', () => { this._forget(); this._restartRequested = false; this.emit('change'); });
     }
 
@@ -355,6 +390,8 @@ class WazeClusterControl extends EventEmitter {
     close() {
         clearTimeout(this._askedPosTimer);
         this._askedPos = null;
+        clearTimeout(this._askedLayoutTimer);
+        this._askedLayout = null;
         this._clearAskedHud();
         this._clearAskedFullview();
         this.render.close();
@@ -573,6 +610,96 @@ class WazeClusterControl extends EventEmitter {
         this.patch.send({ cmd: 'hud-pos', hud_x: x, hud_y: y });
         this.emit('change');
     }
+    /* ---- the three cards on the cluster ---- */
+    /* As just asked until patchd's answer, else as patchd last said; null
+     * while neither has. */
+    _layout() {
+        return this._askedLayout || this.layoutStatus;
+    }
+    /* 'none', 'm', 'camera' or 'both': the presets the profile fills in. */
+    cardPreset() {
+        const l = this._layout();
+        return l && CARD_PRESETS.includes(l.layout_preset) ? l.layout_preset : null;
+    }
+    /* Whether a card is drawn; null while patchd has not said. */
+    cardOn(name) {
+        const l = this._layout(), v = l && l[`card_${name}`];
+        return v === 0 || v === 1 ? v === 1 : null;
+    }
+    /* [dx, dy] from the place the profile gives it; null while not said. */
+    cardOffset(name) {
+        const l = this._layout(), k = CARD_OFFSET_KEYS[name];
+        return l && typeof l[k[0]] === 'number' && typeof l[k[1]] === 'number' ? [l[k[0]], l[k[1]]] : null;
+    }
+    /* All three in one line, so the numbers can be read off the car and put
+     * in the profile as a preset's own place. */
+    cardAtText() {
+        if (!this.layoutStatus && !this._askedLayout) {
+            return t('At: {0}', '\u2014');
+        }
+        const parts = CARD_NAMES.map((name) => {
+            const at = this.cardOffset(name);
+            return `${name} ${at ? `${at[0] >= 0 ? '+' : ''}${at[0]},${at[1] >= 0 ? '+' : ''}${at[1]}` : '\u2014'}`;
+        });
+        return t('At: {0}', parts.join(' \u00b7 '));
+    }
+    /* The cards are the cluster's: a map on the HUD only has none, and the
+     * choice is saved by patchd. */
+    canChangeCards() {
+        return this.connectedPatch() && this.clusterOn() === true;
+    }
+    canResetCard(name) {
+        const at = this.cardOffset(name);
+        return this.canChangeCards() && !!at && (at[0] !== 0 || at[1] !== 0);
+    }
+    setCardPreset(name) {
+        if (!CARD_PRESETS.includes(name) || !this.canChangeCards() || name === this.cardPreset()) {
+            return;
+        }
+        this._sendLayout({ layout_preset: name });
+    }
+    setCardOn(name, on) {
+        if (!CARD_NAMES.includes(name) || !this.canChangeCards() || this.cardOn(name) === on) {
+            return;
+        }
+        this._sendLayout({ [`card_${name}`]: on ? 1 : 0 });
+    }
+    moveCard(name, dir) {
+        const d = MOVES[dir], at = this.cardOffset(name);
+        if (!CARD_NAMES.includes(name) || !d || !at || !this.canChangeCards()) {
+            return;
+        }
+        const clamp = (v) => Math.max(-CARD_MOVE_MAX, Math.min(CARD_MOVE_MAX, v));
+        const k = CARD_OFFSET_KEYS[name];
+        this._sendLayout({ [k[0]]: clamp(at[0] + d[0] * CARD_MOVE_PX), [k[1]]: clamp(at[1] + d[1] * CARD_MOVE_PX) });
+    }
+    resetCard(name) {
+        if (!this.canResetCard(name)) {
+            return;
+        }
+        const k = CARD_OFFSET_KEYS[name];
+        this._sendLayout({ [k[0]]: 0, [k[1]]: 0 });
+    }
+    /* To the render at once (its control socket takes the strings its other
+     * commands take) and to patchd, which saves them for the next start; the
+     * render re-reads that file within a second either way. */
+    _sendLayout(change) {
+        const toRender = { cmd: 'layout' }, toPatch = { cmd: 'layout' };
+        Object.keys(change).forEach((k) => {
+            toRender[k] = String(change[k]);
+            toPatch[k] = change[k];
+        });
+        this._askedLayout = Object.assign(layoutDefaults(), this._layout(), change);
+        clearTimeout(this._askedLayoutTimer);
+        this._askedLayoutTimer = setTimeout(() => {
+            this._askedLayout = null;
+            this.emit('change');
+        }, CARD_ASKED_MS);
+        this.render.send(toRender);
+        this.patch.send(toPatch);
+        this.emit('change');
+    }
+
     /* ---- the HUD map over BMW's pop-ups ---- */
     /* True while the HUD map stays shown over them, false while it gives way;
      * null while the render has not said. */
@@ -1224,6 +1351,7 @@ class WazeClusterControl extends EventEmitter {
     /* No status from patchd: no patch known in effect, no turn card asked for. */
     _forget() {
         this.patchStatus = null;     /* the patch daemon's last status while connected */
+        this.layoutStatus = null;    /* the cards, as patchd last said */
         this._inEffect = { carplay: false, androidAuto: false };
         this._cardAsked = null;      /* the turn card an aa-card change asked for, while it runs */
     }
@@ -1289,6 +1417,21 @@ class WazeClusterControl extends EventEmitter {
             if (!msg.ok) {
                 this._log.info(`patchd did not save the setting: ${msg.reason || 'refused'}`);
             }
+        } else if (msg.ev === 'layout-reply') {
+            /* Taken: patchd's file now holds them, and its answer is what the
+             * page shows. Refused or not saved: the file still holds the last
+             * good places, and the asked value goes so the page shows those
+             * rather than a move that never happened. */
+            if (msg.ok && msg.layout) {
+                this.layoutStatus = msg.layout;
+                this._askedLayout = null;
+                clearTimeout(this._askedLayoutTimer);
+            } else {
+                this._log.info(`patchd did not save the cards: ${msg.reason || 'refused'}`);
+                this._askedLayout = null;
+                clearTimeout(this._askedLayoutTimer);
+            }
+            this.emit('change');
         } else if (msg.ev === 'reboot-reply') {
             /* A refused or failed request clears the asked flag; the status
              * that follows says why. A taken one leaves it set until the unit
@@ -1311,5 +1454,6 @@ module.exports = {
     WazeClusterControl, LineSocket,
     RENDER_PATH, PATCH_PATH, PENDING_PATH, AA_PENDING_PATH, BOOT_ID_PATH,
     SIZE, SAFE, ZOOM_STEP, RESTART_FAILED, SHOWN_ON, HUD_SIZE_STEPS,
-    FULLVIEW_MODES, FULLVIEW_MODE_WORDS, FULLVIEW_COMPAT_WORDS, FULLVIEW_SCALE_STEP, FULLVIEW_MOVE_PX
+    FULLVIEW_MODES, FULLVIEW_MODE_WORDS, FULLVIEW_COMPAT_WORDS, FULLVIEW_SCALE_STEP, FULLVIEW_MOVE_PX,
+    CARD_PRESETS, CARD_PRESET_WORDS, CARD_NAMES, CARD_NAME_WORDS, CARD_MOVE_PX
 };
