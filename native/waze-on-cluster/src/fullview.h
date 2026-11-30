@@ -36,6 +36,7 @@
 #include <string>
 
 #include "map_rect.h"
+#include "pod_layout.h"
 #include "source_crop.h"
 
 namespace woc {
@@ -289,6 +290,10 @@ struct FullViewProfile {
     GuidancePod guidance_pod;    /* top: arrow + distance + the road */
     GuidancePod trip_pod;        /* top right: what is left, and when we arrive */
     InfoPods info_pods;         /* maneuver card and arrival time, as glass */
+    /* Where the three cards sit on this bezel: a preset per dash variant and
+     * the one in force. The rects above are the measured place; a preset
+     * moves them without changing their size (pod_layout.h). */
+    PodLayout layout;
 };
 
 struct FullViewPlan {

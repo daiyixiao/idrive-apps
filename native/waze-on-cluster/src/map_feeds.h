@@ -81,6 +81,12 @@ public:
     int hud_offset_y() const { return base_.hud_offset_y; }
     /* The cluster map layer's guide_hold. */
     void set_guide_hold(bool hold);
+    /* Where the cluster's cards sit (MapFeed::set_pod_shift), kept in the
+     * feed's config so a cluster feed made later starts there. */
+    void set_pod_shift(const PodShift &shift);
+    /* Which cards are drawn at all (MapFeed::set_pod_switch), kept for the
+     * same reason. */
+    void set_pod_switch(const PodSwitch &sw);
 
     /* For poll(): one entry per feed, appended. */
     size_t poll_fds(std::vector<pollfd> *fds) const;
@@ -119,6 +125,10 @@ private:
     bool live_ = false, frozen_ = false;
     Picture picture_ = Picture::None;
     bool hud_test_ = false;   /* the test picture on the HUD */
+    /* Where the cards sit, kept for a cluster feed made later. */
+    PodShift shift_;
+    /* Which cards are drawn at all, kept the same way. */
+    PodSwitch sw_;
 };
 
 }  // namespace woc

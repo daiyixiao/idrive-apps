@@ -820,6 +820,28 @@ void MapFeed::show_band(unsigned i, bool want)
 /* One more overlay layer for the self-drawn speed. The frame is 228x116 or
  * thereabouts, so it costs a fraction of the map's upload; its r8 glass is
  * a fixed shape uploaded once, and only the small NV12 picture changes. */
+namespace {
+
+/* A card moved by the layout's shift (pod_layout.h), held inside the target:
+ * a shift that would take it off the edge stops at the edge, so a typo in a
+ * layout file cannot put a card where the renderer drops it. */
+MapRect shifted_rect(const MapRect &r, int dx, int dy, uint32_t tw, uint32_t th)
+{
+    long x = (long)r.x + dx, y = (long)r.y + dy;
+    const long max_x = (long)tw - (long)r.w, max_y = (long)th - (long)r.h;
+    if (x < 0)
+        x = 0;
+    if (y < 0)
+        y = 0;
+    if (max_x > 0 && x > max_x)
+        x = max_x;
+    if (max_y > 0 && y > max_y)
+        y = max_y;
+    return MapRect{(uint32_t)x, (uint32_t)y, r.w, r.h};
+}
+
+}  // namespace
+
 void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th)
 {
     SpeedPodSlot &ps = pod_;
@@ -835,6 +857,12 @@ void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uin
         if (!rect.set())
             return;
     }
+    ps.base = rect;
+    ps.q = q;
+    ps.cover = (fv.fit == 1);
+    ps.tw = tw;
+    ps.th = th;
+    rect = shifted_rect(rect, shift_.speed_dx, shift_.speed_dy, tw, th);
     ps.pod = pod;
     ps.pod.rect = rect;
     if (!rect.fits(tw, th)) {
@@ -917,11 +945,72 @@ void MapFeed::show_pod(bool want)
 {
     if (!pod_.layer)
         return;
-    const bool visible = want && pod_.has_frame;
+    const bool visible = want && sw_.speed && pod_.has_frame;
     if (pod_.lo.visible == visible)
         return;
     pod_.lo.visible = visible;
     client_.set(pod_.layer, pod_.lo);
+}
+
+/* The cards move, they are not made again: a card's layer keeps its size and
+ * its glass, only its place changes, and the map under the glass is sampled
+ * again at the new place by the next frame it draws. That is why a layout
+ * change costs one frame a card instead of a rebuild and an install. */
+void MapFeed::apply_pod_shift()
+{
+    if (pod_.layer && pod_.base.set()) {
+        const MapRect r = shifted_rect(pod_.base, shift_.speed_dx, shift_.speed_dy, pod_.tw, pod_.th);
+        pod_.pod.rect = r;
+        pod_.window = speed_cover_window((int32_t)pod_.q.x, (int32_t)pod_.q.y, pod_.q.w, pod_.q.h,
+                                         cfg_.video.w, cfg_.video.h, (int32_t)r.x, (int32_t)r.y, r.w, r.h,
+                                         pod_.cover);
+        pod_.lo.x = (int)r.x;
+        pod_.lo.y = (int)r.y;
+        client_.set(pod_.layer, pod_.lo);
+        pod_.last_ms = 0;   /* draw it at its new place now */
+    }
+    for (unsigned c = 0; c < kGuidanceCards; c++) {
+        GuidancePodSlot &gs = guidance_[c];
+        if (!gs.layer || !gs.base.set())
+            continue;
+        const int dx = c == 0 ? shift_.turn_dx : shift_.trip_dx;
+        const int dy = c == 0 ? shift_.turn_dy : shift_.trip_dy;
+        const MapRect r = shifted_rect(gs.base, dx, dy, gs.tw, gs.th);
+        gs.pod.rect = r;
+        gs.window = speed_cover_window((int32_t)gs.q.x, (int32_t)gs.q.y, gs.q.w, gs.q.h, cfg_.video.w,
+                                       cfg_.video.h, (int32_t)r.x, (int32_t)r.y, r.w, r.h, gs.cover);
+        gs.lo.x = (int)r.x;
+        gs.lo.y = (int)r.y;
+        client_.set(gs.layer, gs.lo);
+        gs.last_ms = 0;
+    }
+}
+
+void MapFeed::set_pod_shift(const PodShift &shift)
+{
+    if (shift_.same(shift))
+        return;
+    const bool moved = shift_.any() || shift.any();
+    shift_ = shift;
+    apply_pod_shift();
+    if (moved)
+        log_info("render: cards shifted speed %+d,%+d turn %+d,%+d trip %+d,%+d", shift.speed_dx,
+                 shift.speed_dy, shift.turn_dx, shift.turn_dy, shift.trip_dx, shift.trip_dy);
+}
+
+void MapFeed::set_pod_switch(const PodSwitch &sw)
+{
+    if (sw_.same(sw))
+        return;
+    sw_ = sw;
+    /* Asked again with the map's own visibility, because a card that has
+     * just been put back must appear now rather than at the next frame the
+     * map happens to show; a card taken off goes at once. */
+    const bool want = map_shown();
+    show_pod(want);
+    show_guidance_pod(want);
+    log_info("render: cards speed %s, turn %s, trip %s", sw.speed ? "on" : "off", sw.turn ? "on" : "off",
+             sw.trip ? "on" : "off");
 }
 
 /* The two PMG guidance cards each get their own overlay layer. This is the
@@ -948,6 +1037,14 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
             if (!rect.set())
                 continue;
         }
+        ps.base = rect;
+        ps.q = q;
+        ps.cover = (fv.fit == 1);
+        ps.tw = tw;
+        ps.th = th;
+        /* c 0 is the turn card, 1 the trip card: their own numbers. */
+        rect = shifted_rect(rect, c == 0 ? shift_.turn_dx : shift_.trip_dx,
+                            c == 0 ? shift_.turn_dy : shift_.trip_dy, tw, th);
         ps.pod.rect = rect;
         if (!rect.fits(tw, th)) {
             log_warn("render: %s card rect %u,%u %ux%u is outside %s (%ux%u); left out", name,
@@ -1032,8 +1129,12 @@ void MapFeed::show_guidance_slot(unsigned c, bool want)
     if (!ps.layer)
         return;
     /* No active reading means no card at all: an empty glass on the map
-     * would be worse than nothing, and a stale turn must never be shown. */
-    const bool visible = want && ps.has_frame && ps.card_active;
+     * would be worse than nothing, and a stale turn must never be shown.
+     * A card switched off in the layout file is off on the same terms: it is
+     * not drawn, but its layer and its reading are kept, so switching it
+     * back on shows the next frame rather than waiting for a new one. */
+    const bool on = c == 0 ? sw_.turn : sw_.trip;
+    const bool visible = want && on && ps.has_frame && ps.card_active;
     if (ps.lo.visible == visible)
         return;
     ps.lo.visible = visible;

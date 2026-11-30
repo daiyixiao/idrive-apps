@@ -33,6 +33,7 @@
 #include <pthread.h>
 #include <sys/signalfd.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
 #include <vector>
@@ -123,7 +124,8 @@ std::string status_line(const FeedStatus &s)
 
 class Server : public Control::Handler {
 public:
-    Server(MapFeeds *feeds, GuideSetting *guide) : feeds_(feeds), guide_(guide) {}
+    Server(MapFeeds *feeds, GuideSetting *guide, PodLayout *layout)
+        : feeds_(feeds), guide_(guide), layout_(layout) {}
     void set_control(Control *c) { control_ = c; }
 
     /* start picks the cluster target the map goes to (`run`); cluster and
@@ -261,6 +263,70 @@ public:
                 ok = feeds_->set_fullview(fv, &err);
             if (!ok)
                 log_warn("fullview: %s", err.c_str());
+        } else if (cmd == "layout") {
+            /* {"cmd":"layout","preset":"camera"} picks the places a dash
+             * variant needs; speed_pod_dx and the other five move one card
+             * on top of it; card_speed/card_turn/card_trip take a card off
+             * the glass or put it back. All may come in one message. The
+             * same keys work in the layout file, which is read again when it
+             * changes. */
+            bool changed = false;
+            auto preset = msg.find("preset");
+            if (preset != msg.end()) {
+                if (layout_->select(preset->second))
+                    changed = true;
+                else
+                    log_warn("layout: '%s' is not a preset (none, m, camera, both)", preset->second.c_str());
+            }
+            struct {
+                const char *key;
+                int *dst;
+            } keys[] = {
+                {"speed_pod_dx", &layout_->adjust.speed_dx}, {"speed_pod_dy", &layout_->adjust.speed_dy},
+                {"turn_pod_dx", &layout_->adjust.turn_dx},   {"turn_pod_dy", &layout_->adjust.turn_dy},
+                {"trip_pod_dx", &layout_->adjust.trip_dx},   {"trip_pod_dy", &layout_->adjust.trip_dy},
+            };
+            for (const auto &k : keys) {
+                auto v = msg.find(k.key);
+                if (v == msg.end())
+                    continue;
+                long n = 0;
+                if (whole_number(v->second, -4096, 4096, &n)) {
+                    *k.dst = (int)n;
+                    changed = true;
+                } else {
+                    log_warn("layout: %s must be a whole number from -4096 to 4096", k.key);
+                }
+            }
+            struct {
+                const char *key;
+                bool *dst;
+            } flags[] = {
+                {"card_speed", &layout_->cards.speed},
+                {"card_turn", &layout_->cards.turn},
+                {"card_trip", &layout_->cards.trip},
+            };
+            for (const auto &k : flags) {
+                auto v = msg.find(k.key);
+                if (v == msg.end())
+                    continue;
+                long n = 0;
+                if (whole_number(v->second, 0, 1, &n)) {
+                    *k.dst = (n == 1);
+                    changed = true;
+                } else {
+                    log_warn("layout: %s must be 0 or 1", k.key);
+                }
+            }
+            if (changed) {
+                const PodShift s = layout_->shift();
+                feeds_->set_pod_shift(s);
+                feeds_->set_pod_switch(layout_->cards);
+                log_info("layout: preset %s, cards at speed %+d,%+d turn %+d,%+d trip %+d,%+d; on %d%d%d",
+                         layout_->preset.c_str(), s.speed_dx, s.speed_dy, s.turn_dx, s.turn_dy, s.trip_dx,
+                         s.trip_dy, layout_->cards.speed ? 1 : 0, layout_->cards.turn ? 1 : 0,
+                         layout_->cards.trip ? 1 : 0);
+            }
         } else {
             log_warn("control: unknown or malformed command %s", cmd.c_str());
         }
@@ -291,10 +357,30 @@ public:
 private:
     MapFeeds *feeds_;
     GuideSetting *guide_;
+    /* Where the cards sit: the running layout, shared with the layout file's
+     * watcher in serve(), so a command and the file never disagree. */
+    PodLayout *layout_;
     Control *control_ = nullptr;
     uint64_t log_seq_ = 0;
     std::string last_;
 };
+
+/* A whole file into *out. False when it cannot be opened or read: the
+ * caller keeps what it had. */
+static bool read_whole_file(const std::string &path, std::string *out)
+{
+    FILE *f = std::fopen(path.c_str(), "rb");
+    if (!f)
+        return false;
+    char buf[4096];
+    size_t n;
+    out->clear();
+    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0)
+        out->append(buf, n);
+    const bool ok = std::ferror(f) == 0;
+    std::fclose(f);
+    return ok;
+}
 
 int serve(Config cfg)
 {
@@ -478,7 +564,12 @@ int serve(Config cfg)
     MapFeeds feed(fc, cfg.num("cluster") == 1, cfg.num("hud") == 1, (unsigned)cfg.num("hud_fps"));
     if (cfg.num("hud_test") == 1)
         feed.set_hud_test(true);
-    Server server(&feed, &guide);
+    /* The cards' places, as the profile has them: the layout file and the
+     * app's commands move them from here. */
+    PodLayout layout = fc.fullview.profile().layout;
+    feed.set_pod_shift(layout.shift());
+    feed.set_pod_switch(layout.cards);
+    Server server(&feed, &guide, &layout);
     Control control(&server);
     server.set_control(&control);
     if (!control.listen(cfg.str("socket_path"), (unsigned)std::strtoul(cfg.str("socket_mode").c_str(), nullptr, 8),
@@ -499,6 +590,9 @@ int serve(Config cfg)
     int64_t alt_read_ms = 0;
     int64_t speed_read_ms = 0;
     int64_t slow_read_ms = 0;   /* limit / guidance / rim: once a second */
+    /* The layout file: looked at once a second, read when its mtime moved. */
+    int64_t layout_read_ms = 0;
+    time_t layout_mtime = 0;
     for (;;) {
         std::vector<pollfd> p = {{sig_fd, POLLIN, 0}, {control.listen_fd(), POLLIN, 0}, {control.owner_fd(), POLLIN, 0},
                                  {producer.ready_fd(), POLLIN, 0}};
@@ -556,6 +650,37 @@ int serve(Config cfg)
              * them from the live speed/limit without rebuilding the layer. */
             if (MapFeed *m = feed.cluster())
                 m->refresh_alert(now);
+        }
+        /* Where the cards sit. The file is looked at once a second and read
+         * when it changed; a bad line keeps the last good places rather than
+         * leaving the cards nowhere. A card moved costs one frame, not a
+         * restart, which is the whole point of the file. */
+        if (now - layout_read_ms >= 1000) {
+            layout_read_ms = now;
+            const std::string &lpath = cfg.str("layout_file");
+            struct stat st;
+            if (!lpath.empty() && stat(lpath.c_str(), &st) == 0 && st.st_mtime != layout_mtime) {
+                layout_mtime = st.st_mtime;
+                std::string text, lerr;
+                if (!read_whole_file(lpath, &text)) {
+                    log_warn("layout: %s cannot be read; kept the last good places", lpath.c_str());
+                } else {
+                    PodLayout next = layout;
+                    if (apply_pod_layout_text(text, &next, &lerr)) {
+                        layout = next;
+                        const PodShift s = layout.shift();
+                        feed.set_pod_shift(s);
+                        feed.set_pod_switch(layout.cards);
+                        log_info("layout: %s: preset %s, cards at speed %+d,%+d turn %+d,%+d trip %+d,%+d; "
+                                 "on %d%d%d",
+                                 lpath.c_str(), layout.preset.c_str(), s.speed_dx, s.speed_dy, s.turn_dx,
+                                 s.turn_dy, s.trip_dx, s.trip_dy, layout.cards.speed ? 1 : 0,
+                                 layout.cards.turn ? 1 : 0, layout.cards.trip ? 1 : 0);
+                    } else {
+                        log_warn("layout: %s: %s; kept the last good places", lpath.c_str(), lerr.c_str());
+                    }
+                }
+            }
         }
         uint64_t id = 0;
         bool same = false;
@@ -766,6 +891,10 @@ void define_keys(Config *cfg)
     cfg->define("hide_bmw_guidance", "1");
     cfg->define("state_file", "/var/opt/waze-on-cluster/state/waze-on-cluster.state.conf");
     cfg->define("map_state_file", "/var/opt/waze-on-cluster/map.state.conf");
+    /* Where the cards sit on this bezel: `preset = camera` and the six
+     * dx,dy keys, read again within a second of a change, so a place is
+     * settled on the car without a restart. Empty: the profile alone. */
+    cfg->define("layout_file", "/var/opt/waze-on-cluster/layout.conf");
     cfg->define("cluster", "1");
     cfg->define("hud", "0");
     cfg->define("hud_fps", "10");

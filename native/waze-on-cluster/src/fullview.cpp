@@ -315,6 +315,17 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("trip_pod_liquid", "1");
     cfg.define("trip_pod_plate", "1");
     cfg.define("trip_pod_map_rect", "");
+    /* Where the cards sit on a bezel that is not the measured one: an M badge
+     * in the left dial, the driver-attention camera window in the top centre,
+     * both, or neither. Six numbers a preset, the speed card's dx,dy then the
+     * turn and trip cards', in the target's pixels. All zero leaves the rects
+     * above exactly where they are. A profile fills the numbers in; the
+     * layout file picks the preset while the service runs. */
+    cfg.define("layout_preset", "none");
+    cfg.define("layout_none", "0,0,0,0,0,0");
+    cfg.define("layout_m", "0,0,0,0,0,0");
+    cfg.define("layout_camera", "0,0,0,0,0,0");
+    cfg.define("layout_both", "0,0,0,0,0,0");
     for (unsigned i = 0; i < kMaxInfoPods; i++) {
         cfg.define(pod_key(i).c_str(), "0");
         cfg.define(pod_key(i, "_rect").c_str(), "");
@@ -685,6 +696,21 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
                 return false;
             }
         }
+    }
+    /* The card places a dash variant needs. A preset only moves a card, so
+     * a bad number is a profile error the car should hear about at start,
+     * not a silent zero. */
+    for (unsigned i = 0; i < kLayoutPresets; i++) {
+        const std::string key = std::string("layout_") + kLayoutPresetNames[i];
+        const char *why = parse_pod_shift(cfg.str(key.c_str()), &p.layout.presets[i]);
+        if (why) {
+            *err = key + ": " + why;
+            return false;
+        }
+    }
+    if (!p.layout.select(cfg.str("layout_preset"))) {
+        *err = "layout_preset must be none, m, camera or both";
+        return false;
     }
     /* The phone's maneuver card and arrival time: two glass pods, each with
      * its own rect on the panel and its own source rect in the decoded frame.

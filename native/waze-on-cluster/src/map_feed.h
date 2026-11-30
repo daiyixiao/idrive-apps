@@ -202,6 +202,21 @@ public:
      * the question a HUD that stays empty leaves open. */
     void set_test_pattern(bool on);
     bool test_pattern() const { return test_on_; }
+    /* Move the three cards from where the profile puts them (pod_layout.h).
+     * Only their place changes: the layers keep their size and are not made
+     * again, so a shift costs one frame each. The picture under the glass is
+     * re-sampled at the new place by the next frame the card draws, which is
+     * within 1/fps of a second. Held inside the target: a shift that would
+     * take a card off it stops at its edge. */
+    void set_pod_shift(const PodShift &shift);
+    const PodShift &pod_shift() const { return shift_; }
+    /* Take a card off the glass, or put it back, while the service runs
+     * (pod_layout.h). The layer is kept, so a card that is switched off and
+     * on again draws its next frame straight away rather than being made
+     * again; the map under it is untouched. A card the profile never built
+     * has no layer and stays off whatever this says. */
+    void set_pod_switch(const PodSwitch &sw);
+    const PodSwitch &pod_switch() const { return sw_; }
     /* One test picture when the next step is due; nothing otherwise. */
     void pattern(int64_t now_ms);
     /* A layer to take frames: made, and not reported disabled by
@@ -380,6 +395,12 @@ private:
     struct SpeedPodSlot {
         SpeedPod pod;
         SpeedSourceWindow window;
+        /* The profile's rect, before the layout's shift: what a shift moves
+         * from, and what it returns to. */
+        MapRect base;
+        crk::QuadRect q;             /* the map quad the blur samples */
+        bool cover = false;          /* the map's fit was centre crop */
+        uint32_t tw = 0, th = 0;     /* the target's size, to hold a shift inside */
         uint32_t layer = 0;
         uint32_t mask_asset = 0;
         cr::LayerOptions lo;
@@ -397,12 +418,29 @@ private:
         }
     };
     SpeedPodSlot pod_;
+    /* The layout file's shift from the profile's rects (set_pod_shift):
+     * kept, so a card made after a shift starts at the shifted place. */
+    PodShift shift_;
+    /* Which cards are drawn at all (set_pod_switch). Every show_* asks it
+     * last, so a switch thrown while the map is up hides or shows the card
+     * without the map's own visibility being touched. */
+    PodSwitch sw_;
+    /* Is the map on the glass right now: what a show_* is passed as `want`. */
+    bool map_shown() const { return !test_on_ && live_ && !frozen_ && picture_ == Picture::Shown; }
+    /* Puts every card whose layer exists at shift_ from its base rect, and
+     * has the next frame draw it there. */
+    void apply_pod_shift();
     /* The PMG guidance card's own layer, glass and picture. Its content is
      * carplay's route data, not a cut-out of the phone's frame, so it can sit
      * anywhere on the panel without touching the map's falloff bands. */
     struct GuidancePodSlot {
         GuidancePod pod;
         SpeedSourceWindow window;
+        /* The profile's rect, before the layout's shift (see SpeedPodSlot). */
+        MapRect base;
+        crk::QuadRect q;
+        bool cover = false;
+        uint32_t tw = 0, th = 0;
         uint32_t layer = 0;
         uint32_t mask_asset = 0;
         cr::LayerOptions lo;

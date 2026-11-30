@@ -51,7 +51,7 @@ VERSION := $(shell sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' component.json)
 # The capture, decode and map feed (own files), the kit's atlas, packing and
 # geometry, and the shared renderer's client.
 WOC_SRC = src/main.cpp src/refused.cpp src/video_producer.cpp src/freeze_watch.cpp src/alt_screen.cpp src/map_feed.cpp src/map_feeds.cpp src/atlas_scale.cpp src/control.cpp src/h264_source.cpp \
-          src/fullview.cpp src/guide_setting.cpp src/map_state.cpp src/speed_overlay.cpp \
+          src/fullview.cpp src/pod_layout.cpp src/guide_setting.cpp src/map_state.cpp src/speed_overlay.cpp \
           src/udp_source.cpp src/avb_source.cpp src/framing_probe.cpp src/rtp_h264.cpp src/sps_info.cpp \
           src/decoder_msdk.cpp src/nal_reader.cpp src/stream_health.cpp $(KIT)/map_geometry.cpp $(KIT)/yuv_atlas.cpp \
           $(KIT)/block_pack.cpp
@@ -67,7 +67,8 @@ CPP_TESTS = $(BUILD)/host/nal_reader_test $(BUILD)/host/rtp_h264_test $(BUILD)/h
 		$(BUILD)/host/map_rect_test $(BUILD)/host/guide_setting_test $(BUILD)/host/decoder_test \
 		$(BUILD)/host/map_state_test $(BUILD)/host/atlas_scale_test $(BUILD)/host/sps_info_test \
 		$(BUILD)/host/frame_timing_test $(BUILD)/host/speed_overlay_test \
-		$(BUILD)/host/resolution_compat_test $(BUILD)/host/picture_pace_test
+		$(BUILD)/host/resolution_compat_test $(BUILD)/host/picture_pace_test \
+		$(BUILD)/host/pod_layout_test
 # The control socket (accept4) and the producer (pipe2) are Linux's: built and run on
 # Linux only (make test-x86).
 LINUX_TESTS = $(if $(filter Linux,$(shell uname -s)),$(BUILD)/host/refused_test $(BUILD)/host/video_producer_test)
@@ -136,6 +137,7 @@ test-cpp: $(CPP_TESTS)
 	$(BUILD)/host/frame_timing_test
 	$(BUILD)/host/speed_overlay_test
 	$(BUILD)/host/resolution_compat_test
+	$(BUILD)/host/pod_layout_test
 	$(if $(LINUX_TESTS),$(foreach t,$(LINUX_TESTS),$(t) &&) true,@echo 'refused_test, video_producer_test: Linux only (make test-x86)')
 	$(MAKE) -C $(CR) test-kit BUILD=$(abspath $(BUILD))/kit
 
@@ -175,6 +177,10 @@ $(BUILD)/host/map_rect_test: test/map_rect_test.cpp src/map_rect.h
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/map_rect_test.cpp
 
+$(BUILD)/host/pod_layout_test: test/pod_layout_test.cpp src/pod_layout.cpp src/pod_layout.h
+	mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/pod_layout_test.cpp src/pod_layout.cpp
+
 $(BUILD)/host/speed_overlay_test: test/speed_overlay_test.cpp src/speed_overlay.cpp src/speed_overlay.h
 	mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/speed_overlay_test.cpp src/speed_overlay.cpp -lpthread
@@ -184,9 +190,10 @@ $(BUILD)/host/resolution_compat_test: test/resolution_compat_test.cpp src/resolu
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ test/resolution_compat_test.cpp
 
 $(BUILD)/host/fullview_test: test/fullview_test.cpp src/fullview.cpp src/fullview.h src/map_rect.h src/source_crop.h \
+		src/pod_layout.cpp src/pod_layout.h \
 		$(CR)/src/config.cpp $(CR)/src/config.h $(KIT)/map_geometry.cpp $(KIT)/map_geometry.h
 	mkdir -p $(@D)
-	$(CXX) $(CXXFLAGS) -Isrc -I$(CR)/src -I$(KIT) -o $@ test/fullview_test.cpp src/fullview.cpp \
+	$(CXX) $(CXXFLAGS) -Isrc -I$(CR)/src -I$(KIT) -o $@ test/fullview_test.cpp src/fullview.cpp src/pod_layout.cpp \
 		$(CR)/src/config.cpp $(KIT)/map_geometry.cpp
 
 $(BUILD)/host/nal_reader_test: test/nal_reader_test.cpp src/nal_reader.cpp src/nal_reader.h src/bit_reader.h
@@ -211,7 +218,7 @@ CR_CORE = $(filter-out $(addprefix $(CR)/src/,main.cpp settings.cpp graph_ramses
 # Each of its sources compiles once, with its header dependencies.
 MF       = $(BUILD)/host/map_feed
 MF_FLAGS = $(CXXFLAGS) -Isrc -I$(KIT) -I$(CR)/include -I$(CR) -I$(CR)/src -isystem $(CR)/dcsm/third_party/vsomeip/interface
-MF_SRC   = test/map_feed_test.cpp src/map_feed.cpp src/map_feeds.cpp src/atlas_scale.cpp src/freeze_watch.cpp src/fullview.cpp src/speed_overlay.cpp $(filter-out $(CR)/client/protocol.cpp,$(CR_CORE)) $(CR_SRC) \
+MF_SRC   = test/map_feed_test.cpp src/map_feed.cpp src/map_feeds.cpp src/atlas_scale.cpp src/freeze_watch.cpp src/fullview.cpp src/pod_layout.cpp src/speed_overlay.cpp $(filter-out $(CR)/client/protocol.cpp,$(CR_CORE)) $(CR_SRC) \
            $(CR)/src/config.cpp $(CR)/src/log.cpp
 
 # objects of sources in this tree under <dir>/, of the shared renderer's under <dir>/cr/
