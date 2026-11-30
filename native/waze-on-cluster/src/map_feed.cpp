@@ -853,6 +853,32 @@ MapRect shifted_rect(const MapRect &r, int dx, int dy, uint32_t tw, uint32_t th)
     return MapRect{(uint32_t)x, (uint32_t)y, r.w, r.h};
 }
 
+/* A card's place on the HUD: centred across the map's quad and hud_gap
+ * above its top edge, so it reads as sitting over the arrow rather than
+ * beside it, and follows the map when the app resizes or moves it. Held
+ * inside the HUD; a map that leaves no room at the top (a full-height one)
+ * clamps the card to row 0 rather than dropping it. */
+MapRect hud_card_rect(const GuidancePod &pod, uint32_t tw, uint32_t th, const crk::QuadRect &q)
+{
+    uint32_t w = pod.hud_w, h = pod.hud_h;
+    if (w > tw)
+        w = tw & ~3u;
+    if (h > th)
+        h = th & ~1u;
+    long x = (long)q.x + ((long)q.w - (long)w) / 2;
+    long y = (long)q.y - (long)pod.hud_gap - (long)h;
+    const long max_x = (long)tw - (long)w, max_y = (long)th - (long)h;
+    if (x < 0)
+        x = 0;
+    if (y < 0)
+        y = 0;
+    if (max_x > 0 && x > max_x)
+        x = max_x;
+    if (max_y > 0 && y > max_y)
+        y = max_y;
+    return MapRect{(uint32_t)x, (uint32_t)y, w, h};
+}
+
 }  // namespace
 
 void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th)
@@ -984,6 +1010,10 @@ void MapFeed::apply_pod_shift()
     }
     for (unsigned c = 0; c < kGuidanceCards; c++) {
         GuidancePodSlot &gs = guidance_[c];
+        /* The HUD card hangs off the map's quad, not off a rect, so a layout
+         * shift has nothing to move: it stays above the arrow. */
+        if (cfg_.target == "hud")
+            break;
         if (!gs.layer || !gs.base.set())
             continue;
         const int dx = c == 0 ? shift_.turn_dx : shift_.trip_dx;
@@ -1035,29 +1065,47 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
 {
     const GuidancePod *pods[kGuidanceCards] = {&fv.guidance_pod, &fv.trip_pod};
     const bool small_map = cfg_.target == "map";
+    const bool on_hud = cfg_.target == "hud";
     for (unsigned c = 0; c < kGuidanceCards; c++) {
         GuidancePodSlot &ps = guidance_[c];
         const GuidancePod &pod = *pods[c];
         const char *name = c == 0 ? "turn" : "trip";
         ps.pod = pod;
-        if (ps.layer || !layer_ || !pod.enabled || cfg_.target == "hud")
+        /* Plate-less on the HUD, and the slot knows it: the drawing path
+         * below skips a card while the map is scaled, which a plate-less one
+         * does not need -- it samples no part of the frame. */
+        if (on_hud)
+            ps.pod.plate = false;
+        if (ps.layer || !layer_ || !pod.enabled)
+            continue;
+        /* On the HUD a card is drawn only if the profile put it there: the
+         * phone's own picture already carries the arrow, and a card nobody
+         * asked for would be a second, competing reading. */
+        if (on_hud && !pod.hud)
             continue;
         /* The small map is a 1088x480 space of its own: a panel rect would
          * land outside it, so a card without a map_rect stays off. */
-        MapRect rect = pod.rect;
-        if (small_map) {
+        MapRect rect;
+        if (on_hud)
+            rect = hud_card_rect(pod, tw, th, q);
+        else if (small_map) {
             rect = pod.map_rect;
             if (!rect.set())
                 continue;
+        } else {
+            rect = pod.rect;
         }
         ps.base = rect;
         ps.q = q;
         ps.cover = (fv.fit == 1);
         ps.tw = tw;
-        ps.th = th;
-        /* c 0 is the turn card, 1 the trip card: their own numbers. */
-        rect = shifted_rect(rect, c == 0 ? shift_.turn_dx : shift_.trip_dx,
-                            c == 0 ? shift_.turn_dy : shift_.trip_dy, tw, th);
+        ps.th = th;        /* c 0 is the turn card, 1 the trip card: their own numbers. The HUD
+         * card has no rect of its own to shift -- it is placed from the map's
+         * quad -- so the layout's pixel offsets, which belong to the panel's
+         * measured rects, do not apply to it. */
+        if (!on_hud)
+            rect = shifted_rect(rect, c == 0 ? shift_.turn_dx : shift_.trip_dx,
+                                c == 0 ? shift_.turn_dy : shift_.trip_dy, tw, th);
         ps.pod.rect = rect;
         if (!rect.fits(tw, th)) {
             log_warn("render: %s card rect %u,%u %ux%u is outside %s (%ux%u); left out", name,
@@ -1071,7 +1119,10 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
         spec.feather = pod.feather;
         spec.alpha = (uint8_t)pod.alpha;
         spec.liquid = pod.liquid;
-        spec.plate = pod.plate;
+        /* Plate-less on the HUD: the card sits over the HUD's black back-
+         * ground, not over the map's pixels, and there is no frame under it
+         * to blur. The reading carries its own halo instead. */
+        spec.plate = on_hud ? false : pod.plate;
         spec.kind = pod.kind;
         if (!guidance_spec_valid(spec)) {
             log_warn("render: %s card %ux%u is not a usable video frame; left out", name, spec.w, spec.h);
@@ -1715,7 +1766,10 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
         if (c != only)
             continue;
         GuidancePodSlot &gs = guidance_[c];
-        if (gs.layer && gs.pod.enabled && client_.connected() && !scaling_ && !test_on_ &&
+        /* A plate-less card reads nothing from the frame, so a map the HUD
+         * scales does not hold it back; a glass one would be sampling a
+         * picture that is not at the size its window was cut for. */
+        if (gs.layer && gs.pod.enabled && client_.connected() && (!scaling_ || !gs.pod.plate) && !test_on_ &&
             sending() && atlas->size() == whole &&
             (gs.last_ms == 0 ||
              now_ms - gs.last_ms >= (int64_t)(1000 / (gs.pod.fps ? gs.pod.fps : 1)))) {

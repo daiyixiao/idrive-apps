@@ -30,6 +30,9 @@ namespace crs {
 
 struct ServiceConfig {
     std::vector<TargetSpec> targets;
+    /* The display's budgets. The default is the shipped one; a test that
+     * shows what happens when the places run out pins a smaller number. */
+    CompositorLimits limits;
     GovernorConfig budget;   /* ceiling 5500, floor 2000, step 500 KB/s */
     int upload_burst_ms = 250;
     int slow_flush_ms = 150;

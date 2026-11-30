@@ -15,6 +15,23 @@ std::string cluster_target(const std::string &name)
     return name == "map" || name == "sail" ? "map" : name == "panel" ? name : std::string();
 }
 
+/* The two guidance cards as they stand on the HUD: whether each is drawn
+ * there at all, at what size, and how far above the map it sits. That is
+ * everything a FullView profile gives the HUD -- its map is the phone's own
+ * picture, not the profile's silhouette -- so a change in any of it is what
+ * needs a new HUD feed, and a change in nothing else must not cost one. */
+bool same_hud_cards(const FullViewProfile &a, const FullViewProfile &b)
+{
+    const GuidancePod *pa[] = {&a.guidance_pod, &a.trip_pod};
+    const GuidancePod *pb[] = {&b.guidance_pod, &b.trip_pod};
+    for (unsigned i = 0; i < 2; i++) {
+        if (pa[i]->enabled != pb[i]->enabled || pa[i]->hud != pb[i]->hud || pa[i]->hud_w != pb[i]->hud_w ||
+            pa[i]->hud_h != pb[i]->hud_h || pa[i]->hud_gap != pb[i]->hud_gap || pa[i]->plate != pb[i]->plate)
+            return false;
+    }
+    return true;
+}
+
 }  // namespace
 
 MapFeeds::MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_fps)
@@ -110,10 +127,23 @@ bool MapFeeds::set_fullview(const FullViewEngine &fullview, std::string *err)
     const bool changed = fullview.enabled() != base_.fullview.enabled() ||
                          t != base_.target ||
                          fullview.status_text() != base_.fullview.status_text();
+    /* The HUD draws the profile's cards too (the arrival card above its
+     * arrow), and a feed keeps the profile it was made with. Only a change
+     * that touches them needs a new HUD feed: the map there is the phone's
+     * picture, so its size, offset and mode reach nothing on it. Turning
+     * FullView off does reach them -- they go with it -- but only if the
+     * profile put one on the HUD to begin with. */
+    const bool has_hud_card = (fullview.profile().trip_pod.enabled && fullview.profile().trip_pod.hud) ||
+                              (fullview.profile().guidance_pod.enabled && fullview.profile().guidance_pod.hud);
+    const bool hud_cards_same =
+        same_hud_cards(base_.fullview.profile(), fullview.profile()) &&
+        !(base_.fullview.enabled() != fullview.enabled() && has_hud_card);
     base_.fullview = fullview;
     base_.target = t;
     if (changed && cluster_)
         rebuild_cluster();
+    if (changed && !hud_cards_same)
+        rebuild_hud();
     /* The panel has a scene id of its own, so the HUD keeps running beside it.
      * A car that refuses the panel's id falls back to the HUD's, and then the
      * two take turns: cluster-render's status.txt names the id each one took. */
@@ -132,6 +162,14 @@ void MapFeeds::rebuild_cluster()
     if (hud_ && hud_->picture_elsewhere() && cluster_->latest(&copy_))
         hud_->hold(&copy_, id_);
     cluster_.reset();
+    follow();
+}
+
+void MapFeeds::rebuild_hud()
+{
+    if (!hud_)
+        return;
+    hud_.reset();
     follow();
 }
 

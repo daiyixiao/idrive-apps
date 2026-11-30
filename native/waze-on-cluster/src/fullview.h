@@ -200,6 +200,17 @@ struct GuidancePod {
      * panel's 1920x720, so it carries its own rect rather than a scaled one:
      * unset means the card is not drawn on that target. */
     MapRect map_rect;
+    /* The same card on the HUD, where the phone draws one big arrow and
+     * nothing else. No rect of its own: the card is laid out from the map's
+     * quad -- centred across it, hud_gap above its top edge -- so it stays
+     * above the arrow when the HUD map is resized or moved. It is drawn
+     * plate-less there (the HUD's own background is black), which is also
+     * what lets it sit outside the map's quad at all: a plate would blur a
+     * part of the frame that does not exist at that place. */
+    bool hud = false;
+    uint32_t hud_w = 400;
+    uint32_t hud_h = 72;
+    uint32_t hud_gap = 6;
     uint32_t blur = 12;
     uint32_t feather = 14;
     uint32_t alpha = 214;

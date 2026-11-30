@@ -199,8 +199,11 @@ struct CompositorLimits {
      * the HUD and up to three road bands as videos of their own, each with its
      * own size and place, which the composite cannot share (it takes videos
      * unturned, at their frame's size and at even x and y). A G08 has shown
-     * all five for a whole drive (2.0.24 on), so the display takes them. */
-    uint32_t videos = 5;
+     * all five for a whole drive (2.0.24 on), so the display takes them.
+     * Six: the arrival card above the HUD's arrow is a sixth, at 400x72 --
+     * a per-target composite cannot take it either, since it is scaled and
+     * at an odd x on a target whose map is scaled by a different factor. */
+    uint32_t videos = 6;
     /* Client video layers, across all clients; each also within
      * pixel_bytes (four atlases and the packing each, and a composite as
      * much at its own size). */

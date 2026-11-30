@@ -113,6 +113,10 @@ private:
     /* Drops and remakes the cluster feed, keeping the newest picture for a
      * HUD feed that needs it. */
     void rebuild_cluster();
+    /* Drops and remakes the HUD's feed: a FullView profile decides where its
+     * cards go and what shape its map draws, and a HUD feed keeps the profile
+     * it was made with, so a mode or a profile change has to reach it whole. */
+    void rebuild_hud();
     /* The HUD's copy of the newest picture, when it is due. */
     void feed_hud(int64_t now_ms);
 

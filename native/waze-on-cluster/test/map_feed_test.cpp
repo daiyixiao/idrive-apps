@@ -125,7 +125,8 @@ struct Rig {
     /* w: watched (above); hold: with the guide hold of the turn box's slot
      * following the map, as cluster-render.conf ships it; guide_hold: the
      * feed's setting; hud: the HUD target too. */
-    explicit Rig(bool w = false, unsigned stall_ms = 6000, bool hold = false, bool guide_hold = true, bool hud = false)
+    explicit Rig(bool w = false, unsigned stall_ms = 6000, bool hold = false, bool guide_hold = true, bool hud = false,
+                unsigned video_places = 5)
         : watched(w)
     {
         crs::TargetSpec m, p, g, u;
@@ -144,6 +145,11 @@ struct Rig {
             sc.targets.push_back(g);
         sc.socket_path = path;
         sc.backend = "fake";
+        /* These cases were written against the five places a 2.0.51 display
+         * held. The shipped limit is six now (the arrival card above the HUD
+         * arrow), so pin the old number here: what is under test is who gets
+         * a place when they run out, not how many the car has. */
+        sc.limits.videos = video_places;
         start();
         FeedConfig fc;
         fc.socket = path;
@@ -1014,6 +1020,107 @@ static void info_pods()
     ::unlink(conf.c_str());
 }
 
+/* The arrival card above the HUD's arrow. The phone's HUD picture is one big
+ * arrow and a distance and nothing else, so what is left of the route and the
+ * arrival clock get a card of their own. It is laid out from the HUD map's
+ * quad -- centred across it, hud_gap above its top edge -- rather than from a
+ * rect, so it stays above the arrow when the map is made smaller or moved.
+ * Plate-less: it sits over the HUD's black background, and there is no frame
+ * under a card that is outside the map to blur. */
+static void hud_trip_card()
+{
+    Rig b(false, 6000, false, true, true, 6);
+    b.feed.reset();
+    b.start();
+    const std::string conf = "/tmp/woc-hud-trip-" + std::to_string(getpid()) + ".conf";
+    std::ofstream out(conf);
+    out << "car_code = HUDTRIP\ncompatibility = verified\n"
+           "trip_pod = 1\ntrip_pod_rect = 720,638,480,72\n"
+           "trip_pod_hud = 1\ntrip_pod_hud_w = 400\ntrip_pod_hud_h = 72\ntrip_pod_hud_gap = 6\n";
+    out.close();
+    std::string err;
+    FullViewEngine fv;
+    const bool loaded = fv.load_profile(conf, &err) && fv.set_mode("auto", &err);
+    FeedConfig bfc;
+    bfc.socket = b.path;
+    bfc.video.level_bits = 0;
+    MapFeeds feeds(bfc, true, true, 10);
+    feeds.set_stream(true, false, Picture::Shown);
+    std::vector<uint8_t> spare;
+    const auto pump = [&](int64_t ms, const std::vector<uint8_t> *frame) {
+        for (int64_t t = 0; t < ms; t += 5) {
+            b.now += 5;
+            if (frame && t % 65 == 0) {
+                spare.assign(frame->begin(), frame->end());
+                spare[(size_t)((b.now / 65) % 130 + 60) * 1088] ^= 0x80;
+                feeds.offer(&spare, (uint64_t)b.now, b.now);
+            }
+            for (int round = 0; round < 400; round++) {
+                std::vector<pollfd> fds;
+                const size_t first = b.svc->poll_fds(&fds);
+                const int n = ::poll(fds.data(), fds.size(), 0);
+                b.port.tick(b.now);
+                b.svc->after_poll(fds, first, b.now);
+                const bool pending = feeds.cluster() && feeds.cluster()->wants_write();
+                feeds.poll(b.now);
+                if (round > 0 && n <= 0 && !pending)
+                    break;
+            }
+        }
+    };
+    const std::vector<uint8_t> f1 = atlas(1);
+    pump(200, &f1);
+    ok("hud trip: the profile loads", loaded && feeds.set_fullview(fv, &err));
+    if (!loaded) {
+        ::unlink(conf.c_str());
+        return;
+    }
+    {
+        const FullViewPlan pl = fv.plan(800, 480, 1088, 480);
+        ok("hud trip: the profile carries the card to the HUD",
+           pl.enabled && pl.trip_pod.enabled && pl.trip_pod.hud && pl.trip_pod.hud_w == 400 &&
+               pl.trip_pod.hud_h == 72 && pl.trip_pod.hud_gap == 6 && pl.target == "panel");
+    }
+    feeds.set_hud(true);
+    /* A map narrower than the HUD leaves a band of black above it, which is
+     * where the card belongs. */
+    feeds.set_hud_width(60);
+    /* A reading to draw: the card is hidden without one. */
+    GuidanceStore::instance().set_test(1);
+    pump(1200, &f1);
+
+    const crs::Layer *panel_card = nullptr, *hud_card = nullptr;
+    for (const crs::Layer *x : b.svc->compositor().layers()) {
+        if (std::string(x->kind()) != "video" || x->params.klass == crs::Klass::Content)
+            continue;
+        if (x->target() == 1 && x->params.rect.w == 480 && x->params.rect.h == 72)
+            panel_card = x;
+        if (x->target() == 2 && x->params.rect.w == 400 && x->params.rect.h == 72)
+            hud_card = x;
+    }
+    ok("hud trip: the panel keeps its own card", panel_card && panel_card->params.rect.x == 720);
+    ok("hud trip: the HUD gets a card of its own above the map", hud_card != nullptr);
+    if (hud_card) {
+        /* The HUD map is 60% wide, 480x212 centred at (160,134): the card is
+         * centred across it and hud_gap above its top edge. */
+        ok("hud trip: centred across the HUD map, hud_gap above its top edge",
+           hud_card->params.rect.x == 200 && hud_card->params.rect.y == 56);
+        ok("hud trip: drawn, once the reading is there", hud_card->params.visible);
+        ok("hud trip: a layer of its own, not a piece of the map",
+           hud_card->params.klass == crs::Klass::Overlay);
+    }
+    /* Plate-less: the card's alpha is its own content, uploaded as an r8. */
+    crs::FakeGraph *hg = b.gpu.graph("hud");
+    bool hud_mask = false;
+    if (hg)
+        for (const auto &kv : hg->shown.buffers)
+            hud_mask = hud_mask || (kv.second.f == crs::TexFormat::R8 && kv.second.px.size() == 400u * 72);
+    ok("hud trip: no glass, the reading carries its own alpha", hud_mask);
+
+    GuidanceStore::instance().set_test(0);
+    ::unlink(conf.c_str());
+}
+
 /* The speed window cut in the silhouette mask: the panel draws over the
  * gauges without taking them over, so the hole is what lets the factory
  * speed show through the map. Clear inside, feathered at its own edge, and
@@ -1350,6 +1457,7 @@ int main()
     band_budget();
     band_subrect();
     info_pods();
+    hud_trip_card();
     mask_window();
     {   /* (its own scope: the names of the rest of main) */
     /* ---- MapFeeds: the cluster, and the HUD's copy when it is on ---- */

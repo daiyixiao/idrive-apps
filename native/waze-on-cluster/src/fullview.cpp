@@ -312,6 +312,14 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     /* The card's rect on the small-map target (the stock central map
      * slot), in that target's own pixels. Empty: the card stays off it. */
     cfg.define("guidance_pod_map_rect", "");
+    /* The card's place on the HUD: no rect, because it is laid out from the
+     * HUD map's own quad (centred across it, hud_gap above its top edge).
+     * That keeps it above the arrow when the HUD map is resized or moved by
+     * the two settings the app writes. The HUD draws it plate-less. */
+    cfg.define("guidance_pod_hud", "0");
+    cfg.define("guidance_pod_hud_w", "400");
+    cfg.define("guidance_pod_hud_h", "72");
+    cfg.define("guidance_pod_hud_gap", "6");
     cfg.define("trip_pod", "0");
     cfg.define("trip_pod_rect", "");
     cfg.define("trip_pod_blur", "12");
@@ -321,6 +329,10 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("trip_pod_liquid", "1");
     cfg.define("trip_pod_plate", "1");
     cfg.define("trip_pod_map_rect", "");
+    cfg.define("trip_pod_hud", "0");
+    cfg.define("trip_pod_hud_w", "400");
+    cfg.define("trip_pod_hud_h", "72");
+    cfg.define("trip_pod_hud_gap", "6");
     /* Where the cards sit on a bezel that is not the measured one: an M badge
      * in the left dial, the driver-attention camera window in the top centre,
      * both, or neither. Six numbers a preset, the speed card's dx,dy then the
@@ -713,6 +725,35 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
                 *err = map_rect_key + " needs W a multiple of 4, H even, 64x32..1024x512";
                 return false;
             }
+        }
+        /* The card above the HUD's arrow: a size and the distance it keeps
+         * from the map's top edge. The place itself is worked out from the
+         * map's quad at draw time, so a HUD map resized or moved after this
+         * profile was written still carries the card right above it. */
+        long hud = 0;
+        if (!whole(cfg.str((key + "_hud").c_str()), 0, 1, &hud)) {
+            *err = key + "_hud is out of range";
+            return false;
+        }
+        card.hud = (hud == 1);
+        if (!card.hud)
+            continue;
+        long hud_num = 0;
+        const char *hud_keys[] = {"_hud_w", "_hud_h", "_hud_gap"};
+        uint32_t *hud_dst[] = {&card.hud_w, &card.hud_h, &card.hud_gap};
+        const long hud_maxes[] = {1024, 512, 200};
+        const long hud_mins[] = {64, 32, 0};
+        for (unsigned i = 0; i < 3; i++) {
+            const std::string k = key + hud_keys[i];
+            if (!whole(cfg.str(k.c_str()), hud_mins[i], hud_maxes[i], &hud_num)) {
+                *err = k + " is out of range";
+                return false;
+            }
+            *hud_dst[i] = (uint32_t)hud_num;
+        }
+        if ((card.hud_w & 3u) || (card.hud_h & 1u)) {
+            *err = key + "_hud_w needs a multiple of 4 and _hud_h an even number";
+            return false;
         }
     }
     /* The card places a dash variant needs. A preset only moves a card, so
