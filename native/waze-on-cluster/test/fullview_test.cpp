@@ -844,6 +844,45 @@ int main()
           "centre's crop is a 560x480 centre slice: " + std::to_string(c.x) + "," + std::to_string(c.y) + " " +
               std::to_string(c.w) + "x" + std::to_string(c.h));
     check(centre.plan(874, 749, 1088, 480).crop.applies(1088, 480), "centre's plan carries the crop");
+    /* The small map's contour. map_shape_top is (cy, ry_top) and
+     * map_shape_bottom is (ry_bottom, feather), scaled from the panel quad to
+     * the stock navigation area; both pairs non-zero selects the arc, so the
+     * middle of the bottom edge runs to the map's own last row. */
+    {
+        FullViewEngine id7;
+        check(id7.load_profile(source_root() + "vehicles/ID7.conf", &err), "ID7 loads: " + err);
+        const auto ms = id7.profile().map_shape;
+        check(ms.arc() && ms.cy == 249 && ms.ry_top == 236 && ms.ry_bottom == 272 && ms.feather == 112,
+              "the small map takes the arc: " + std::to_string(ms.cy) + "/" + std::to_string(ms.ry_top) + "/" +
+                  std::to_string(ms.ry_bottom) + "/" + std::to_string(ms.feather));
+        check(ms.fade_bottom == 20 && ms.fade_top == 0, "the bottom dissolve survives the arc");
+        /* The arc has to end past the quad's last row or the middle of the
+         * bottom edge stops on a straight line -- the whole point of it. */
+        check(ms.cy + ms.ry_bottom > 480, "the bottom arc ends below the map's last row");
+        check(id7.set_mode("center", &err) && id7.plan(1920, 720, 1088, 480).map_shape.arc(),
+              "the arc travels with the plan");
+    }
+    check(g08.profile().map_shape.arc() && g08.profile().map_shape.cy == 249,
+          "G08's small map arc is read from map_shape_top/map_shape_bottom");
+    check(!centre.profile().map_shape.arc(), "a platform without the pairs keeps the plain rectangle");
+    {
+        const std::string half_path = source_root() + "build/host/fullview-half-arc.conf";
+        std::ofstream half(half_path);
+        half << "car_code = HALF\ncompatibility = verified\nmap_shape_top = 249x236\nmap_shape_bottom =\n";
+        half.close();
+        FullViewEngine half_arc;
+        check(half_arc.load_profile(half_path, &err), "half an arc still loads: " + err);
+        check(!half_arc.profile().map_shape.arc() && half_arc.profile().map_shape.ry_top == 0,
+              "half an arc is dropped whole, not half drawn");
+    }
+    {
+        const std::string bad_path = source_root() + "build/host/fullview-bad-arc.conf";
+        std::ofstream bad(bad_path);
+        bad << "car_code = BADARC\ncompatibility = verified\nmap_shape_top = 249\n";
+        bad.close();
+        FullViewEngine bad_arc;
+        check(!bad_arc.load_profile(bad_path, &err), "a map_shape pair that is not RxRy is refused: " + err);
+    }
     FullViewEngine centre_off;
     check(!centre_off.auto_crop(1088, 480, &c), "no auto crop without the centre mode");
     const std::string bad_canvas_path = source_root() + "build/host/fullview-bad-canvas.conf";

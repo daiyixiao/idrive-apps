@@ -538,18 +538,30 @@ void MapFeed::make_layer()
             alert_sent_[2] = vo.alert_hz_x10;
             alert_sent_[3] = vo.alert_bottom;
         } else if (fv.enabled && fv.target == "map" && fv.map_shape.set()) {
-            /* The small map keeps its straight sides -- the stock navigation
-             * area is a rectangle -- but its top and bottom rows dissolve the
-             * way the panel's do, so the bezel and whatever the KOMBI draws
-             * under it read again. arch 401 is shape_mask.h's
-             * "rectangle with soft edges" path; the arc radii play no part, and
-             * no other layer sends that value. */
+            /* The small map's contour. With a pair of arc radii in the profile
+             * it takes the panel's inner arc (arch 400) -- the same
+             * construction, scaled to the stock navigation area, so the middle
+             * of both long edges runs to the quad's own rows and the sides
+             * fall away. Without them it keeps its straight sides, which is
+             * the stock shape, and only dissolves the long edges (arch 401,
+             * shape_mask.h's "rectangle with soft edges"). */
             vo.corner_rx = vo.corner_ry = 0;
-            vo.shape_arch = 401;
-            vo.shape_fade_top = fv.map_shape.fade_top;
-            vo.shape_fade_bottom = fv.map_shape.fade_bottom;
             vo.shape_fade_black = 0;
             vo.shape_feather_top = 0;
+            if (fv.map_shape.arc()) {
+                vo.shape_arch = 400;
+                vo.shape_trx = fv.map_shape.cy;
+                vo.shape_try = fv.map_shape.ry_top;
+                vo.shape_brx = fv.map_shape.ry_bottom;
+                vo.shape_bry = fv.map_shape.feather;
+                vo.shape_fade_top = fv.map_shape.fade_top;
+                vo.shape_fade_bottom = fv.map_shape.fade_bottom;
+            } else {
+                vo.shape_arch = 401;
+                vo.shape_trx = vo.shape_try = vo.shape_brx = vo.shape_bry = 0;
+                vo.shape_fade_top = fv.map_shape.fade_top;
+                vo.shape_fade_bottom = fv.map_shape.fade_bottom;
+            }
         }
     }
     scaling_ = false;
@@ -635,6 +647,12 @@ void MapFeed::make_layer()
         log_info("render: ID7 inner-arc contour is the map layer's alpha "
                  "(cy %u, ry %u/%u, feather %u, quad %ux%u)",
                  fv.shape.top_rx, fv.shape.top_ry, fv.shape.bottom_rx, fv.shape.bottom_ry, q.w, q.h);
+    /* The small map's own arc, said out loud for the same reason: a profile
+     * that asked for one and got a rectangle has to be tellable from the car. */
+    if (layer_ && fv.enabled && fv.target == "map" && !masked && fv.map_shape.arc())
+        log_info("render: small map contour is the inner arc "
+                 "(cy %u, ry %u/%u, feather %u, quad %ux%u)",
+                 fv.map_shape.cy, fv.map_shape.ry_top, fv.map_shape.ry_bottom, fv.map_shape.feather, q.w, q.h);
     /* A layer made while the test picture is on is shown from the start:
      * its pictures do not come from the phone. */
     if (layer_ && test_on_) {

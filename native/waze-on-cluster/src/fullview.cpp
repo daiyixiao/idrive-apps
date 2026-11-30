@@ -266,6 +266,21 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
      * leaves the edge square, which is what every build before 2.0.51 did. */
     cfg.define("map_shape_fade_bottom", "20");
     cfg.define("map_shape_fade_top", "0");
+    /* The small map's contour, the panel's numbers scaled from the panel quad
+     * (1632x720) to the stock navigation area (1088x480) -- the same
+     * proportions the G08's inner arc was tuned at: centre 374/720, 354 above
+     * it, 408 below, 168 of feather. The bottom arc ends past the quad's last
+     * row on purpose, so the map keeps the middle of its bottom edge all the
+     * way down while the sides uncover the KOMBI. Written as RxRy, the same
+     * way shape_top/shape_bottom are: map_shape_top is (cy, ry_top),
+     * map_shape_bottom is (ry_bottom, feather).
+     *
+     * Empty by default, and deliberately so: these four numbers are in the
+     * quad's own pixels, and a platform whose map target is not the ID7's
+     * 1088x480 box (i20's 874x749 centre canvas) would get an arc in the
+     * wrong place. The ID7 family and the G08 set them in their profiles. */
+    cfg.define("map_shape_top", "");
+    cfg.define("map_shape_bottom", "");
     cfg.define("alert", "1");
     cfg.define("alert_limit_kmh", "0");
     cfg.define("alert_grace", "1");
@@ -498,6 +513,30 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         return false;
     }
     p.map_shape.fade_top = (uint32_t)v;
+    /* The small map's own inner arc: map_shape_top is (cy, ry_top) and
+     * map_shape_bottom is (ry_bottom, feather), the same pair format as the
+     * panel's shape_top/shape_bottom. Either pair empty: no arc, and the
+     * layer keeps the rectangle with the soft edges the two values above
+     * describe. */
+    for (int i = 0; i < 2; i++) {
+        const char *key = i ? "map_shape_bottom" : "map_shape_top";
+        uint32_t &rx = i ? p.map_shape.ry_bottom : p.map_shape.cy;
+        uint32_t &ry = i ? p.map_shape.feather : p.map_shape.ry_top;
+        if (cfg.str(key).empty())
+            continue;
+        if (!cfg.size(key, &rx, &ry) || !rx || !ry) {
+            *err = std::string(key) + " must be RxRy (two positive whole numbers, e.g. 249x236)";
+            return false;
+        }
+        if (rx > 1000 || ry > 1000) {
+            *err = std::string(key) + " radii must be at most 1000";
+            return false;
+        }
+    }
+    /* Half an arc cannot be drawn: the renderer takes all four numbers or
+     * none, so a profile that sets one pair only gets the rectangle. */
+    if (!p.map_shape.arc())
+        p.map_shape.cy = p.map_shape.ry_top = p.map_shape.ry_bottom = p.map_shape.feather = 0;
     /* The overspeed rim. Defaults come from the profile parser's own values,
      * so a profile written before this existed keeps the effect on and waits
      * for a limit rather than turning it off. */

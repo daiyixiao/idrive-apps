@@ -100,15 +100,25 @@ struct ClusterShape {
     bool set() const { return top_rx || top_ry || bottom_rx || bottom_ry; }
 };
 
-/* The small map's own soft edges. The stock navigation area between the dials
- * is a rectangle (1088x480 on this panel), so none of the arc above fits it --
- * but its bottom row has to dissolve the way the panel's does: the stock area
- * ends there, and whatever the KOMBI draws under it reads again. Quad px, and
- * 0 leaves that edge straight, so a profile that sets neither is the plain
- * rectangle it has always been. */
+/* The small map's own contour. Two shapes, in this quad's own pixels:
+ *
+ *   - the straight edges it has always had, with `fade_top`/`fade_bottom`
+ *     letting the long edges dissolve the way the panel's do (arch 401 in
+ *     shape_mask.h). 0 leaves that edge square.
+ *   - the panel's inner arc (`shape_arc` above, arch 400): `cy`, `ry_top`,
+ *     `ry_bottom` and `feather` in the same order and with the same meaning,
+ *     scaled to the stock navigation area. The middle of both long edges then
+ *     runs to the quad's own rows while the sides fall away -- on the G08 the
+ *     bottom arc ends below the last row on purpose, so the map keeps a
+ *     full-height middle down there instead of stopping on a straight line.
+ *
+ * ry_top and ry_bottom both non-zero selects the arc; the fade values keep
+ * their meaning either way (u_fade.x/.y). */
 struct MapShape {
     uint32_t fade_top = 0, fade_bottom = 0;
-    bool set() const { return fade_top || fade_bottom; }
+    uint32_t cy = 0, ry_top = 0, ry_bottom = 0, feather = 0;
+    bool arc() const { return ry_top && ry_bottom; }
+    bool set() const { return fade_top || fade_bottom || arc(); }
 };
 
 /* How many strips the frame's information rows can be cut into, each with

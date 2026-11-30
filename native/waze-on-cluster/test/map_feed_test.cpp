@@ -76,6 +76,7 @@
 
 /* cluster-render's service and fakes, from its tree (-I$(CR)) */
 #include "src/service.h"
+#include "src/video_layer.h"
 #include "test/fake_graph.h"
 #include "test/fake_port.h"
 #include "../src/map_feed.h"
@@ -705,6 +706,36 @@ static void road_band()
     ok("bands: the map on its own target: no strip asked for, one layer",
        feeds.status("decode").target == "map" && video_layers() == 1 && !band_layer(strip[0]) &&
            !band_layer(strip[1]) && !band_layer(strip[2]));
+
+    /* The small map's contour. The arc pair in the profile reaches the layer
+     * as the panel's arch (400) with the four numbers in the shape slots; a
+     * layer that asks for an arch the renderer does not know is refused
+     * outright -- 401 was, on the car, and took the HUD down with it -- so
+     * the wire value is worth a check of its own. */
+    {
+        const std::string arc_conf = "/tmp/woc-map-arc-" + std::to_string(getpid()) + ".conf";
+        {
+            std::ofstream a(arc_conf);
+            a << "car_code = ARCTEST\ncompatibility = verified\n"
+                 "map_shape_top = 249x236\nmap_shape_bottom = 272x112\n";
+        }
+        FullViewEngine arc_engine;
+        const bool arc_loaded = arc_engine.load_profile(arc_conf, &err) && arc_engine.set_mode("center", &err);
+        ok("arc: the centre profile loads", arc_loaded);
+        feeds.set_fullview(arc_engine, &err);
+        bpump(1500, &f1);
+        const crs::Layer *first = nullptr;
+        for (const crs::Layer *x : b.svc->compositor().layers())
+            if (std::string(x->kind()) == "video" && !first)
+                first = x;
+        const crs::VideoLayer *vl = first ? static_cast<const crs::VideoLayer *>(first) : nullptr;
+        ok("arc: the small map is the inner arc, not a rectangle",
+           vl && vl->video().shape_arch == 400 && vl->video().shape_trx == 249 && vl->video().shape_try == 236 &&
+               vl->video().shape_brx == 272 && vl->video().shape_bry == 112 && vl->video().shape_fade_bottom == 20);
+        ::unlink(arc_conf.c_str());
+        feeds.set_fullview(FullViewEngine(), &err);
+        bpump(1500, &f1);
+    }
 
     ok("bands: the panel mode taken", feeds.set_fullview(fv, &err) && feeds.status("decode").target == "panel");
     bpump(1500, &f1);
