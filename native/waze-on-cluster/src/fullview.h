@@ -117,8 +117,16 @@ struct ClusterShape {
 struct MapShape {
     uint32_t fade_top = 0, fade_bottom = 0;
     uint32_t cy = 0, ry_top = 0, ry_bottom = 0, feather = 0;
+    /* The slot shape (arch 402). The map covers the stock navigation slot
+     * whole, its four edges dissolve into the bezel by `slot_feather` px, and
+     * a tongue `tab_half` half-wide runs from the slot's bottom edge down to
+     * the cluster's own bottom -- the middle of the slot keeps the map all
+     * the way down while the sides uncover the KOMBI. `slot_h` is the slot's
+     * height inside the layer's own quad, in quad px. */
+    uint32_t slot_h = 0, tab_half = 0, slot_feather = 0;
     bool arc() const { return ry_top && ry_bottom; }
-    bool set() const { return fade_top || fade_bottom || arc(); }
+    bool slot() const { return slot_h && slot_feather; }
+    bool set() const { return fade_top || fade_bottom || arc() || slot(); }
 };
 
 /* How many strips the frame's information rows can be cut into, each with
@@ -221,6 +229,21 @@ struct GuidancePod {
     uint32_t hud_w = 400;
     uint32_t hud_h = 72;
     uint32_t hud_gap = 6;
+    /* Where on the HUD the card sits, and how far it is nudged from there.
+     * The card's size is its own (hud_w/hud_h) and never follows the map's
+     * quad, so resizing the HUD map -- the app's width setting -- moves the
+     * picture under a card of the same size instead of shrinking the card
+     * with it. The anchors are the four corners that matter on a head-up
+     * display:
+     *   0 the map's top right, 1 the map's bottom right (hud_gap inside),
+     *   2 the HUD's own top right, 3 the HUD's own bottom right.
+     * dx/dy then move it, signed, in HUD pixels. */
+    uint32_t hud_anchor = 0;
+    int32_t hud_dx = 0, hud_dy = 0;
+    /* The reading's cap height in px; 0 sizes it from the card's height the
+     * way every other card is sized. A head-up reading wants to sit a step
+     * or two smaller than the same card on the panel. */
+    uint32_t hud_cap = 0;
     uint32_t blur = 12;
     uint32_t feather = 14;
     uint32_t alpha = 214;
@@ -293,7 +316,19 @@ struct FullViewProfile {
         the map follows the cluster's shape, inset a ring. 0: square. */
     ClusterShape shape;     /* the measured silhouette; takes precedence */
     MapShape map_shape;     /* the small map's soft top and bottom edges */
-    /* The stock silhouette as an 8-bit alpha mask beside the profile, bound
+    /* The stock navigation slot in panel px. Set, the small map is drawn on
+     * the PANEL target, over the slot, instead of on the map's own 1088x480
+     * scene -- and only there can the middle of its bottom edge run past the
+     * slot and down to the cluster's bottom, because the map scene ends at
+     * its own last row. map_slot_extend is how far below the slot the layer
+     * reaches, map_slot_tab the width of the tongue that reaches it (0: the
+     * whole slot's width, so the layer is a plain rectangle) and
+     * map_slot_feather the dissolve on its edges. Unset: the map stays on its
+     * own target, exactly as before this key existed. */
+    MapRect map_slot_rect;
+    uint32_t map_slot_extend = 0;
+    uint32_t map_slot_tab = 0;
+    uint32_t map_slot_feather = 40;    /* The stock silhouette as an 8-bit alpha mask beside the profile, bound
      * as the map layer's own alpha: outside it the map is transparent and
      * the stock KOMBI scene shows through, with a soft feathered edge
      * instead of the parametric rounded rectangle. Empty: no mask. */
@@ -341,6 +376,10 @@ struct FullViewPlan {
     uint32_t corner_radius = 0;     /* the layer quad's rounded corners, scene px */
     ClusterShape shape;             /* measured cluster silhouette (panel modes) */
     MapShape map_shape;             /* the small map's soft edges (map target) */
+    /* The small map drawn over the stock slot on the PANEL target: its cards
+     * then place themselves with their map_rects plus this plan's origin,
+     * because those rects were measured in the 1088x480 slot's own pixels. */
+    bool slot_mode = false;
     std::string shape_mask;         /* r8 silhouette mask, absolute path; empty: none */
     uint32_t shape_mask_w = 0, shape_mask_h = 0;
     MapRect speed_window;           /* mask-local window over the factory speed; unset: none */

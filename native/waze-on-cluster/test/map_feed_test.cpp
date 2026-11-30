@@ -731,7 +731,7 @@ static void road_band()
         const crs::VideoLayer *vl = first ? static_cast<const crs::VideoLayer *>(first) : nullptr;
         ok("arc: the small map is the inner arc, not a rectangle",
            vl && vl->video().shape_arch == 400 && vl->video().shape_trx == 249 && vl->video().shape_try == 236 &&
-               vl->video().shape_brx == 272 && vl->video().shape_bry == 112 && vl->video().shape_fade_bottom == 20);
+               vl->video().shape_brx == 272 && vl->video().shape_bry == 112 && vl->video().shape_fade_bottom == 0);
         ::unlink(arc_conf.c_str());
         feeds.set_fullview(FullViewEngine(), &err);
         bpump(1500, &f1);
@@ -1051,13 +1051,14 @@ static void info_pods()
     ::unlink(conf.c_str());
 }
 
-/* The arrival card above the HUD's arrow. The phone's HUD picture is one big
- * arrow and a distance and nothing else, so what is left of the route and the
- * arrival clock get a card of their own. It is laid out from the HUD map's
- * quad -- centred across it, hud_gap above its top edge -- rather than from a
- * rect, so it stays above the arrow when the map is made smaller or moved.
- * Plate-less: it sits over the HUD's black background, and there is no frame
- * under a card that is outside the map to blur. */
+/* The two cards on the HUD. The phone's HUD picture is one big arrow and a
+ * distance and nothing else, so what is left of the route and the arrival
+ * clock get cards of their own. They are laid out from the HUD map's quad,
+ * anchored on its right corners -- the turn card at the top, the arrival card
+ * at the bottom, where the factory speed readout is -- with hud_gap inside
+ * the corner and dx/dy to line up with it. Their size is their own and never
+ * follows the map's quad. Plate-less: they sit over the HUD's black
+ * background, and there is no frame under a card to blur. */
 static void hud_trip_card()
 {
     Rig b(false, 6000, false, true, true, 6);
@@ -1067,7 +1068,8 @@ static void hud_trip_card()
     std::ofstream out(conf);
     out << "car_code = HUDTRIP\ncompatibility = verified\n"
            "trip_pod = 1\ntrip_pod_rect = 720,638,480,72\n"
-           "trip_pod_hud = 1\ntrip_pod_hud_w = 400\ntrip_pod_hud_h = 72\ntrip_pod_hud_gap = 6\n";
+           "trip_pod_hud = 1\ntrip_pod_hud_w = 400\ntrip_pod_hud_h = 72\ntrip_pod_hud_gap = 6\n"
+           "trip_pod_hud_anchor = 1\ntrip_pod_hud_dx = 4\ntrip_pod_hud_cap = 26\n";
     out.close();
     std::string err;
     FullViewEngine fv;
@@ -1133,9 +1135,10 @@ static void hud_trip_card()
     ok("hud trip: the HUD gets a card of its own above the map", hud_card != nullptr);
     if (hud_card) {
         /* The HUD map is 60% wide, 480x212 centred at (160,134): the card is
-         * centred across it and hud_gap above its top edge. */
-        ok("hud trip: centred across the HUD map, hud_gap above its top edge",
-           hud_card->params.rect.x == 200 && hud_card->params.rect.y == 56);
+         * anchored on the map's bottom right, hud_gap inside it, then nudged
+         * 4 px right -- the arrival reading beside the factory speed. */
+        ok("hud trip: on the map's bottom right, hud_gap inside and the nudge applied",
+           hud_card->params.rect.x == 238 && hud_card->params.rect.y == 268);
         ok("hud trip: drawn, once the reading is there", hud_card->params.visible);
         ok("hud trip: a layer of its own, not a piece of the map",
            hud_card->params.klass == crs::Klass::Overlay);

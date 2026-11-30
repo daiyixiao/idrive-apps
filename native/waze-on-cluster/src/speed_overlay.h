@@ -331,6 +331,11 @@ struct GuidanceOverlaySpec {
      * glyphs. Costs one r8 upload per reading change instead of one ever. */
     bool plate = true;
     int kind = kCardTurn;
+    /* The arrival strip's reading height, px; 0 sizes it from the card's own
+     * height. A head-up card is asked to sit a step or two below that, and it
+     * carries its own value rather than a percentage of a height it shares
+     * with the panel's card. */
+    uint32_t cap = 0;
     GuidanceData data;
 };
 

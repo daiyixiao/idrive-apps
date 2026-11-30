@@ -623,9 +623,10 @@ int main()
     check(g08_map.load_profile(source_root() + "vehicles/G08.conf", &err) &&
               g08_map.set_mode("stock", &err),
           "the G08 profile drives the small map: " + err);
-    const FullViewPlan g08_stock = g08_map.plan(1088, 480, 1088, 480);
-    check(g08_stock.enabled && g08_stock.target == "map" && !g08_stock.rect.set(),
-          "stock still leaves the map area to the renderer");
+    const FullViewPlan g08_stock = g08_map.plan(1920, 720, 1632, 720);
+    check(g08_stock.enabled && g08_stock.target == "panel" && g08_stock.slot_mode && g08_stock.rect.x == 416 &&
+              g08_stock.rect.y == 120 && g08_stock.rect.w == 1088 && g08_stock.rect.h == 600,
+          "stock fills the stock slot on the panel, tongue and all");
     check(g08_stock.guidance_pod.enabled && g08_stock.trip_pod.enabled && g08_stock.speed_pod.enabled,
           "stock carries the three cards onto the small map");
     check(g08_stock.guidance_pod.map_rect.x == 384 && g08_stock.guidance_pod.map_rect.y == 4 &&
@@ -844,27 +845,67 @@ int main()
           "centre's crop is a 560x480 centre slice: " + std::to_string(c.x) + "," + std::to_string(c.y) + " " +
               std::to_string(c.w) + "x" + std::to_string(c.h));
     check(centre.plan(874, 749, 1088, 480).crop.applies(1088, 480), "centre's plan carries the crop");
-    /* The small map's contour. map_shape_top is (cy, ry_top) and
-     * map_shape_bottom is (ry_bottom, feather), scaled from the panel quad to
-     * the stock navigation area; both pairs non-zero selects the arc, so the
-     * middle of the bottom edge runs to the map's own last row. */
+    /* The small map is the stock slot filled on the panel target. The map
+     * target's own scene is 1088x480 and stops at the slot's last row, so the
+     * middle of the bottom edge could never run past it -- which is the one
+     * thing this shape is for. */
     {
         FullViewEngine id7;
         check(id7.load_profile(source_root() + "vehicles/ID7.conf", &err), "ID7 loads: " + err);
-        const auto ms = id7.profile().map_shape;
-        check(ms.arc() && ms.cy == 249 && ms.ry_top == 236 && ms.ry_bottom == 272 && ms.feather == 112,
-              "the small map takes the arc: " + std::to_string(ms.cy) + "/" + std::to_string(ms.ry_top) + "/" +
-                  std::to_string(ms.ry_bottom) + "/" + std::to_string(ms.feather));
-        check(ms.fade_bottom == 20 && ms.fade_top == 0, "the bottom dissolve survives the arc");
-        /* The arc has to end past the quad's last row or the middle of the
-         * bottom edge stops on a straight line -- the whole point of it. */
-        check(ms.cy + ms.ry_bottom > 480, "the bottom arc ends below the map's last row");
-        check(id7.set_mode("center", &err) && id7.plan(1920, 720, 1088, 480).map_shape.arc(),
-              "the arc travels with the plan");
+        const FullViewProfile &pr = id7.profile();
+        check(pr.map_slot_rect.x == 416 && pr.map_slot_rect.y == 120 && pr.map_slot_rect.w == 1088 &&
+                  pr.map_slot_rect.h == 480 && pr.map_slot_extend == 120 && pr.map_slot_tab == 560 &&
+                  pr.map_slot_feather == 40,
+              "ID7 names the stock slot: " + std::to_string(pr.map_slot_rect.x) + "," +
+                  std::to_string(pr.map_slot_rect.y) + " " + std::to_string(pr.map_slot_rect.w) + "x" +
+                  std::to_string(pr.map_slot_rect.h) + " +" + std::to_string(pr.map_slot_extend));
+        check(!pr.map_shape.arc() && !pr.map_shape.set(), "the slot replaces the map target's arc");
+        check(id7.set_mode("center", &err), "the small map takes the centre mode: " + err);
+        const FullViewPlan slot = id7.plan(1920, 720, 1632, 720);
+        check(slot.slot_mode && slot.target == "panel" && slot.rect.x == 416 && slot.rect.y == 120 &&
+                  slot.rect.w == 1088 && slot.rect.h == 600,
+              "the slot is drawn on the panel, its bottom on the cluster's own");
+        check(slot.map_shape.slot() && slot.map_shape.slot_h == 480 && slot.map_shape.tab_half == 280 &&
+                  slot.map_shape.slot_feather == 40,
+              "the plan carries the slot's height, tongue and feather");
     }
-    check(g08.profile().map_shape.arc() && g08.profile().map_shape.cy == 249,
-          "G08's small map arc is read from map_shape_top/map_shape_bottom");
+    {
+        FullViewEngine g08_slot;
+        check(g08_slot.load_profile(source_root() + "vehicles/G08.conf", &err) &&
+                  g08_slot.set_mode("stock", &err),
+              "G08 takes the slot as well: " + err);
+        const FullViewPlan sp = g08_slot.plan(1920, 720, 1632, 720);
+        check(sp.slot_mode && sp.rect.h == 600 && sp.map_shape.slot_h == 480 && sp.map_shape.tab_half == 280,
+              "G08's slot is the same rectangle");
+        /* The HUD cards: the turn card on the map's top right, the arrival
+         * card on its bottom right two steps smaller than the panel's. */
+        check(sp.guidance_pod.hud && sp.guidance_pod.hud_anchor == 0 && sp.trip_pod.hud &&
+                  sp.trip_pod.hud_anchor == 1 && sp.trip_pod.hud_cap == 26,
+              "the HUD cards sit on the map's two right corners, arrival a step smaller");
+    }
     check(!centre.profile().map_shape.arc(), "a platform without the pairs keeps the plain rectangle");
+    /* A slot with no tongue is a plain rectangle; a tongue that could not
+     * dissolve under its own feather is widened so it is still seen. */
+    {
+        const std::string slot_path = source_root() + "build/host/fullview-slot.conf";
+        std::ofstream f(slot_path);
+        f << "car_code = SLOT\ncompatibility = verified\nmap_slot_rect = 416,120,1088,480\n"
+             "map_slot_feather = 40\nmap_slot_tab = 40\n";
+        f.close();
+        FullViewEngine se;
+        check(se.load_profile(slot_path, &err), "a slot profile loads: " + err);
+        check(se.profile().map_slot_tab == 88, "a tongue narrower than its feather is widened to be visible");
+        check(se.set_mode("stock", &err) && se.plan(1920, 720, 1632, 720).map_shape.tab_half == 44,
+              "the widened tongue reaches the plan");
+    }
+    {
+        const std::string bad_slot = source_root() + "build/host/fullview-bad-slot.conf";
+        std::ofstream f(bad_slot);
+        f << "car_code = BADSLOT\ncompatibility = verified\nmap_slot_rect = 416,120\n";
+        f.close();
+        FullViewEngine be;
+        check(!be.load_profile(bad_slot, &err), "a map_slot_rect that is not X,Y,W,H is refused: " + err);
+    }
     {
         const std::string half_path = source_root() + "build/host/fullview-half-arc.conf";
         std::ofstream half(half_path);

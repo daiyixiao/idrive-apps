@@ -220,7 +220,37 @@
 "    float botA = u_fade.y > 0.5 ? 1.0 - smoothstep(H - u_fade.y, H, y) : 1.0;\n" \
 "    return topA * botA;\n" \
 "}\n" \
+"/* u_arch == 402: the stock navigation slot filled on the panel, with a\n" \
+"   tongue that carries the middle of its bottom edge down to the cluster's\n" \
+"   own bottom. The map target's scene is only 1088x480, so a slot whose\n" \
+"   bottom keeps going past its own last row can only be drawn here, on the\n" \
+"   panel; the sides stay clear and the KOMBI's gauges read through them.\n" \
+"     u_shape = (slot_h, tab_half, feather, 0), quad px\n" \
+"   slot_h is the slot's height inside this quad, tab_half the tongue's half\n" \
+"   width (0: no tongue, a plain rectangle slot_h tall), feather the dissolve\n" \
+"   on every edge. The tongue's own bottom is pushed past the quad's last row\n" \
+"   on purpose, so it has no ramp down there and the picture reaches the\n" \
+"   cluster's edge. */\n" \
+"float cluster_slot() {\n" \
+"    float W = 2.0 * max(u_corners.x, 1.0);\n" \
+"    float H = 2.0 * max(u_corners.y, 1.0);\n" \
+"    float x = v_uv.x * W;\n" \
+"    float y = v_uv.y * H;\n" \
+"    float slot_h = clamp(u_shape.x, 1.0, H);\n" \
+"    float tab = clamp(u_shape.y, 0.0, W * 0.5);\n" \
+"    float f = clamp(u_shape.z, 1.0, 400.0);\n" \
+"    vec2 db = abs(vec2(x - W * 0.5, y - slot_h * 0.5)) - vec2(W * 0.5, slot_h * 0.5);\n" \
+"    float d = length(max(db, vec2(0.0))) + min(max(db.x, db.y), 0.0);\n" \
+"    if (tab > 0.5 && H > slot_h) {\n" \
+"        float th = (H - slot_h) * 0.5 + 2.0 + f;\n" \
+"        vec2 dt = abs(vec2(x - W * 0.5, y - (slot_h + th))) - vec2(tab, th);\n" \
+"        float d2 = length(max(dt, vec2(0.0))) + min(max(dt.x, dt.y), 0.0);\n" \
+"        d = min(d, d2);\n" \
+"    }\n" \
+"    return clamp(1.0 - smoothstep(-f, 0.0, d), 0.0, 1.0);\n" \
+"}\n" \
 "float cluster_mask(vec3 f) {\n" \
+"    if (u_arch > 401.5) return cluster_slot();\n" \
 "    if (u_arch > 400.5) return cluster_rect_fade();\n" \
 "    if (u_arch > 399.5) return cluster_arc(f);\n" \
 "    /* A profile's r8 silhouette, bound on the video layer itself, becomes\n" \

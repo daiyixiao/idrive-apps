@@ -501,7 +501,22 @@ void MapFeed::make_layer()
             if (r > q.h / 2)
                 r = q.h / 2;
             vo.corner_rx = vo.corner_ry = r;
-            if (fv.shape.set() && !masked) {
+            /* The stock slot filled on the panel (arch 402, shape_mask.h's
+             * cluster_slot): the slot whole, its edges dissolved, and the
+             * middle of its bottom edge carried on down to the cluster's own
+             * bottom. It is the one shape whose numbers live in map_shape
+             * rather than shape, because the profile writes them for the
+             * small map and plan() only moves the layer's target. */
+            if (fv.map_shape.slot() && !masked) {
+                vo.shape_arch = 402;
+                vo.shape_trx = fv.map_shape.slot_h;
+                vo.shape_try = fv.map_shape.tab_half;
+                vo.shape_brx = fv.map_shape.slot_feather;
+                vo.shape_bry = 0;
+                vo.shape_fade_top = vo.shape_fade_bottom = 0;
+                vo.shape_fade_black = 0;
+                vo.shape_feather_top = 0;
+            } else if (fv.shape.set() && !masked) {
                 vo.shape_trx = fv.shape.top_rx;
                 vo.shape_try = fv.shape.top_ry;
                 vo.shape_brx = fv.shape.bottom_rx;
@@ -518,7 +533,7 @@ void MapFeed::make_layer()
              * set_alert). Nothing over the limit, no reading or no limit
              * leaves all three at zero and the shader's cluster_alert() at
              * once returns 0, so the picture goes out untouched. */
-            alert_capable_ = !masked && fv.shape.alert && fv.shape.arch > 399;
+            alert_capable_ = !masked && !fv.map_shape.slot() && fv.shape.alert && fv.shape.arch > 399;
             if (alert_capable_) {
                 int limit = SpeedStore::instance().limit();
                 if (limit <= 0)
@@ -653,6 +668,11 @@ void MapFeed::make_layer()
         log_info("render: small map contour is the inner arc "
                  "(cy %u, ry %u/%u, feather %u, quad %ux%u)",
                  fv.map_shape.cy, fv.map_shape.ry_top, fv.map_shape.ry_bottom, fv.map_shape.feather, q.w, q.h);
+    /* The slot on the panel: the layer's own size, the slot's height inside
+     * it, and how wide the tongue is that reaches the cluster's bottom. */
+    if (layer_ && fv.enabled && fv.slot_mode && !masked)
+        log_info("render: stock slot on the panel (quad %ux%u at %u,%u, slot %u rows, tongue %u wide, feather %u)",
+                 q.w, q.h, q.x, q.y, fv.map_shape.slot_h, fv.map_shape.tab_half * 2, fv.map_shape.slot_feather);
     /* A layer made while the test picture is on is shown from the start:
      * its pictures do not come from the phone. */
     if (layer_ && test_on_) {
@@ -871,11 +891,13 @@ MapRect shifted_rect(const MapRect &r, int dx, int dy, uint32_t tw, uint32_t th)
     return MapRect{(uint32_t)x, (uint32_t)y, r.w, r.h};
 }
 
-/* A card's place on the HUD: centred across the map's quad and hud_gap
- * above its top edge, so it reads as sitting over the arrow rather than
- * beside it, and follows the map when the app resizes or moves it. Held
- * inside the HUD; a map that leaves no room at the top (a full-height one)
- * clamps the card to row 0 rather than dropping it. */
+/* A card's place on the HUD. Its size is the card's own (hud_w x hud_h) and
+ * does not follow the map's quad, so the app's HUD width setting slides the
+ * picture under a card that keeps its size. The anchor picks one of the four
+ * corners that matter there -- the map's top or bottom right, the HUD's own
+ * top or bottom right -- hud_gap inside it, and dx/dy nudge from there; that
+ * is how the arrival card lines up with the factory speed readout beside the
+ * map. Held inside the HUD, and never against the map's own size. */
 MapRect hud_card_rect(const GuidancePod &pod, uint32_t tw, uint32_t th, const crk::QuadRect &q)
 {
     uint32_t w = pod.hud_w, h = pod.hud_h;
@@ -883,8 +905,28 @@ MapRect hud_card_rect(const GuidancePod &pod, uint32_t tw, uint32_t th, const cr
         w = tw & ~3u;
     if (h > th)
         h = th & ~1u;
-    long x = (long)q.x + ((long)q.w - (long)w) / 2;
-    long y = (long)q.y - (long)pod.hud_gap - (long)h;
+    const long gap = (long)pod.hud_gap;
+    long x = 0, y = 0;
+    switch (pod.hud_anchor) {
+    case 0:  /* the map's top right, inside it */
+        x = (long)q.x + (long)q.w - (long)w - gap;
+        y = (long)q.y + gap;
+        break;
+    case 1:  /* the map's bottom right, inside it */
+        x = (long)q.x + (long)q.w - (long)w - gap;
+        y = (long)q.y + (long)q.h - (long)h - gap;
+        break;
+    case 2:  /* the HUD's own top right */
+        x = (long)tw - (long)w - gap;
+        y = gap;
+        break;
+    default:  /* the HUD's own bottom right: where the speed reads out */
+        x = (long)tw - (long)w - gap;
+        y = (long)th - (long)h - gap;
+        break;
+    }
+    x += pod.hud_dx;
+    y += pod.hud_dy;
     const long max_x = (long)tw - (long)w, max_y = (long)th - (long)h;
     if (x < 0)
         x = 0;
@@ -907,12 +949,16 @@ void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uin
         return;
     /* The small map is a 1088x480 space of its own: a panel rect would land
      * somewhere else entirely, so a pod without a map_rect stays off it. */
-    const bool small_map = cfg_.target == "map";
+    const bool small_map = cfg_.target == "map" || fv.slot_mode;
     MapRect rect = pod.rect;
     if (small_map) {
         rect = pod.map_rect;
         if (!rect.set())
             return;
+        if (fv.slot_mode) {
+            rect.x += fv.rect.x;
+            rect.y += fv.rect.y;
+        }
     }
     ps.base = rect;
     ps.q = q;
@@ -1082,7 +1128,10 @@ void MapFeed::set_pod_switch(const PodSwitch &sw)
 void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th)
 {
     const GuidancePod *pods[kGuidanceCards] = {&fv.guidance_pod, &fv.trip_pod};
-    const bool small_map = cfg_.target == "map";
+    /* The small map is either the map target's own 1088x480 scene, or -- when
+     * the profile names the stock slot -- the slot drawn on the panel, where
+     * the cards keep their map_rects and pick up the slot's origin. */
+    const bool small_map = cfg_.target == "map" || fv.slot_mode;
     const bool on_hud = cfg_.target == "hud";
     for (unsigned c = 0; c < kGuidanceCards; c++) {
         GuidancePodSlot &ps = guidance_[c];
@@ -1110,6 +1159,13 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
             rect = pod.map_rect;
             if (!rect.set())
                 continue;
+            /* On the panel the slot's rects are still the ones measured in
+             * the slot's own pixels, so the plan's origin is all that has to
+             * be added -- moving the slot moves its cards with it. */
+            if (fv.slot_mode) {
+                rect.x += fv.rect.x;
+                rect.y += fv.rect.y;
+            }
         } else {
             rect = pod.rect;
         }
@@ -1142,6 +1198,10 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
          * to blur. The reading carries its own halo instead. */
         spec.plate = on_hud ? false : pod.plate;
         spec.kind = pod.kind;
+        /* The head-up card's reading is its own size, a step or two under
+         * what the same card gets on the panel. */
+        if (on_hud)
+            spec.cap = pod.hud_cap;
         if (!guidance_spec_valid(spec)) {
             log_warn("render: %s card %ux%u is not a usable video frame; left out", name, spec.w, spec.h);
             continue;

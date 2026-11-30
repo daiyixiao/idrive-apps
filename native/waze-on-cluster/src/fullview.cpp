@@ -260,11 +260,10 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("shape_fade_bottom", "0");
     cfg.define("shape_fade_black", "0");
     cfg.define("shape_feather_top", "0");
-    /* The small map's bottom edge. 20 is the panel's own value: the stock
-     * navigation area ends at the same bezel line, and a row of transparent
-     * pixels there lets whatever the KOMBI draws under it read again. 0
-     * leaves the edge square, which is what every build before 2.0.51 did. */
-    cfg.define("map_shape_fade_bottom", "20");
+    /* The small map's soft edges, on the map target only: a profile that asks
+     * for nothing gets the plain rectangle. The slot shape below
+     * (map_slot_rect) is the one that ships, and it dissolves its own edges. */
+    cfg.define("map_shape_fade_bottom", "0");
     cfg.define("map_shape_fade_top", "0");
     /* The small map's contour, the panel's numbers scaled from the panel quad
      * (1632x720) to the stock navigation area (1088x480) -- the same
@@ -335,6 +334,16 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("guidance_pod_hud_w", "400");
     cfg.define("guidance_pod_hud_h", "72");
     cfg.define("guidance_pod_hud_gap", "6");
+    /* Where on the HUD the card sits: 0 the map's top right, 1 its bottom
+     * right, 2 the HUD's own top right, 3 its bottom right; hud_gap inside
+     * that corner, then dx/dy pixels of nudge. The size is the card's own and
+     * never follows the map's quad, so the app's HUD width setting moves the
+     * picture under an unchanged card. hud_cap is the reading's height, px
+     * (0: from the card's height, as on the panel). */
+    cfg.define("guidance_pod_hud_anchor", "0");
+    cfg.define("guidance_pod_hud_dx", "0");
+    cfg.define("guidance_pod_hud_dy", "0");
+    cfg.define("guidance_pod_hud_cap", "0");
     cfg.define("trip_pod", "0");
     cfg.define("trip_pod_rect", "");
     cfg.define("trip_pod_blur", "12");
@@ -348,6 +357,19 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("trip_pod_hud_w", "400");
     cfg.define("trip_pod_hud_h", "72");
     cfg.define("trip_pod_hud_gap", "6");
+    cfg.define("trip_pod_hud_anchor", "0");
+    cfg.define("trip_pod_hud_dx", "0");
+    cfg.define("trip_pod_hud_dy", "0");
+    cfg.define("trip_pod_hud_cap", "0");
+    /* The stock navigation slot on the panel, and the tongue that carries the
+     * middle of its bottom edge down to the cluster's own bottom. Set, the
+     * small map is drawn on the panel target over this rectangle; unset, it
+     * stays on the map's 1088x480 scene as before. A tongue of 0 makes the
+     * layer a plain rectangle the height of slot + extend. */
+    cfg.define("map_slot_rect", "");
+    cfg.define("map_slot_extend", "0");
+    cfg.define("map_slot_tab", "0");
+    cfg.define("map_slot_feather", "40");
     /* Where the cards sit on a bezel that is not the measured one: an M badge
      * in the left dial, the driver-attention camera window in the top centre,
      * both, or neither. Six numbers a preset, the speed card's dx,dy then the
@@ -537,6 +559,41 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
      * none, so a profile that sets one pair only gets the rectangle. */
     if (!p.map_shape.arc())
         p.map_shape.cy = p.map_shape.ry_top = p.map_shape.ry_bottom = p.map_shape.feather = 0;
+    /* The stock slot on the panel, and the tongue that carries the middle of
+     * its bottom edge down to the cluster's bottom. */
+    if (!cfg.str("map_slot_rect").empty()) {
+        const char *swhy = parse_map_rect(cfg.str("map_slot_rect"), &p.map_slot_rect);
+        if (swhy) {
+            *err = std::string("map_slot_rect: ") + swhy;
+            return false;
+        }
+        const MapRect &sr = p.map_slot_rect;
+        if (!sr.set() || (sr.w & 3u) || sr.w < 256 || sr.h < 128) {
+            *err = "map_slot_rect needs a whole rect with W a multiple of 4, at least 256x128";
+            return false;
+        }
+        if (!whole(cfg.str("map_slot_extend"), 0, 400, &v)) {
+            *err = "map_slot_extend must be a whole number from 0 to 400";
+            return false;
+        }
+        p.map_slot_extend = (uint32_t)v;
+        if (!whole(cfg.str("map_slot_tab"), 0, 1920, &v)) {
+            *err = "map_slot_tab must be a whole number from 0 to 1920";
+            return false;
+        }
+        p.map_slot_tab = (uint32_t)v;
+        if (!whole(cfg.str("map_slot_feather"), 0, 400, &v)) {
+            *err = "map_slot_feather must be a whole number from 0 to 400";
+            return false;
+        }
+        p.map_slot_feather = (uint32_t)v ? (uint32_t)v : 40;
+        if (p.map_slot_tab && p.map_slot_tab > sr.w)
+            p.map_slot_tab = sr.w;
+        /* A tongue narrower than its own feather could not dissolve; keep it
+         * wide enough to be seen. */
+        if (p.map_slot_tab && p.map_slot_tab / 2 <= p.map_slot_feather)
+            p.map_slot_tab = 2 * p.map_slot_feather + 8;
+    }
     /* The overspeed rim. Defaults come from the profile parser's own values,
      * so a profile written before this existed keeps the effect on and waits
      * for a limit rather than turning it off. */
@@ -778,17 +835,29 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         if (!card.hud)
             continue;
         long hud_num = 0;
-        const char *hud_keys[] = {"_hud_w", "_hud_h", "_hud_gap"};
-        uint32_t *hud_dst[] = {&card.hud_w, &card.hud_h, &card.hud_gap};
-        const long hud_maxes[] = {1024, 512, 200};
-        const long hud_mins[] = {64, 32, 0};
-        for (unsigned i = 0; i < 3; i++) {
+        const char *hud_keys[] = {"_hud_w", "_hud_h", "_hud_gap", "_hud_anchor", "_hud_cap"};
+        uint32_t *hud_dst[] = {&card.hud_w, &card.hud_h, &card.hud_gap, &card.hud_anchor, &card.hud_cap};
+        const long hud_maxes[] = {1024, 512, 200, 3, 200};
+        const long hud_mins[] = {64, 32, 0, 0, 0};
+        for (unsigned i = 0; i < 5; i++) {
             const std::string k = key + hud_keys[i];
             if (!whole(cfg.str(k.c_str()), hud_mins[i], hud_maxes[i], &hud_num)) {
                 *err = k + " is out of range";
                 return false;
             }
             *hud_dst[i] = (uint32_t)hud_num;
+        }
+        /* The nudge away from that corner, signed: the card has to be able to
+         * line up with the factory speed readout beside the map. */
+        const char *nudge_keys[] = {"_hud_dx", "_hud_dy"};
+        int32_t *nudge_dst[] = {&card.hud_dx, &card.hud_dy};
+        for (unsigned i = 0; i < 2; i++) {
+            const std::string k = key + nudge_keys[i];
+            if (!whole(cfg.str(k.c_str()), -512, 512, &hud_num)) {
+                *err = k + " is out of range";
+                return false;
+            }
+            *nudge_dst[i] = (int32_t)hud_num;
         }
         if ((card.hud_w & 3u) || (card.hud_h & 1u)) {
             *err = key + "_hud_w needs a multiple of 4 and _hud_h an even number";
@@ -1069,8 +1138,31 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
             ip.enabled = false;
     }
 
-    if (mode == FullViewMode::Stock) {
-        p.target = "map";
+    /* The stock slot filled on the panel target. Stock, central and centre
+     * all put the picture in the same 1088x480 slot and differ only in how it
+     * fills it, so all three take this path when the profile names the slot;
+     * the panel is the only target whose scene can carry the slot's bottom
+     * edge past the slot and down to the cluster's own bottom. The slot's
+     * cards keep their map_rects -- those were measured in the slot's own
+     * pixels -- and MapFeed adds this plan's origin to them (slot_mode). */
+    if (profile_.map_slot_rect.set() &&
+        (mode == FullViewMode::Stock || mode == FullViewMode::Central || mode == FullViewMode::Center)) {
+        const MapRect &s = profile_.map_slot_rect;
+        p.target = "panel";
+        p.slot_mode = true;
+        p.rect = MapRect{s.x, s.y, s.w, s.h + profile_.map_slot_extend};
+        p.map_shape.slot_h = s.h;
+        p.map_shape.tab_half = profile_.map_slot_tab ? profile_.map_slot_tab / 2 : 0;
+        p.map_shape.slot_feather = profile_.map_slot_feather ? profile_.map_slot_feather : 40;
+        p.map_shape.cy = p.map_shape.ry_top = p.map_shape.ry_bottom = p.map_shape.feather = 0;
+        p.map_shape.fade_top = p.map_shape.fade_bottom = 0;
+        p.corner_radius = 0;
+        p.speed_pod = profile_.speed_pod;
+        p.guidance_pod = profile_.guidance_pod;
+        p.trip_pod = profile_.trip_pod;
+        return p;
+    }
+    if (mode == FullViewMode::Stock) {        p.target = "map";
         p.rect = MapRect();
         /* The cards still belong on this target. Stock draws the map itself
          * from MapFeed's own quad, but the cards are separate overlay layers

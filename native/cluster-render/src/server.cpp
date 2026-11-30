@@ -536,7 +536,7 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
             {"corner_rx", 0, 1000, (double)vp.corner_rx},   {"corner_ry", 0, 1000, (double)vp.corner_ry},
             {"shape_trx", 0, 1000, (double)vp.shape_trx},   {"shape_try", 0, 1000, (double)vp.shape_try},
             {"shape_brx", 0, 1000, (double)vp.shape_brx},   {"shape_bry", 0, 1000, (double)vp.shape_bry},
-            {"shape_arch", 0, 401, (double)vp.shape_arch},
+            {"shape_arch", 0, 402, (double)vp.shape_arch},
             {"shape_fade_top", 0, 480, (double)vp.shape_fade_top},
             {"shape_fade_bottom", 0, 480, (double)vp.shape_fade_bottom},
             {"shape_feather_top", 0, 1000, (double)vp.shape_feather_top},

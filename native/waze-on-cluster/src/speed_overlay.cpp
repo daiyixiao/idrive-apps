@@ -1466,7 +1466,9 @@ static void trip_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
     /* cap: the readings. ucap: the unit, one step down so it reads as a unit
      * rather than as a fourth digit. A dash stands in for a missing reading
      * and takes the same room the reading would have. */
-    uint32_t cap = std::max<uint32_t>(18u, h * 39 / 100);
+    uint32_t cap = spec.cap ? spec.cap : std::max<uint32_t>(18u, h * 39 / 100);
+    if (cap > h)
+        cap = h;
     uint32_t ucap = 0, num_w = 0, unit_w = 0, clock_w = 0, dash_w = 0;
     uint32_t left_w = 0, content_w = 0;
     auto layout = [&]() {
