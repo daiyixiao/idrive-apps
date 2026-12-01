@@ -631,7 +631,7 @@ int main()
           "stock carries the three cards onto the small map");
     check(g08_stock.guidance_pod.map_rect.x == 384 && g08_stock.guidance_pod.map_rect.y == 4 &&
               g08_stock.guidance_pod.map_rect.w == 320 && g08_stock.guidance_pod.map_rect.h == 96 &&
-              g08_stock.trip_pod.map_rect.x == 324 && g08_stock.trip_pod.map_rect.y == 414 &&
+              g08_stock.trip_pod.map_rect.x == 324 && g08_stock.trip_pod.map_rect.y == 518 &&
               g08_stock.trip_pod.map_rect.w == 440 && g08_stock.trip_pod.map_rect.h == 56,
           "the small map cards use their own rects (turn under the attention camera, trip on the bottom edge)");
 
@@ -877,12 +877,14 @@ int main()
         const FullViewPlan sp = g08_slot.plan(1920, 720, 1632, 720);
         check(sp.slot_mode && sp.rect.h == 600 && sp.map_shape.slot_h == 480 && sp.map_shape.tab_half == 408,
               "G08's slot is the same pocket");
-        /* The HUD cards: the turn card halved on the map's top right, the
-         * arrival card outside the map on the HUD's own bottom right. */
+        /* The HUD cards: the turn card 148x112 on the map's top right (tall
+         * enough for the arrow over the name), the arrival strip 360x56 just
+         * below the map's bottom right, 32 px up from the anchor. */
         check(sp.guidance_pod.hud && sp.guidance_pod.hud_anchor == 0 &&
-                  sp.guidance_pod.hud_w == 160 && sp.guidance_pod.hud_h == 48 && sp.trip_pod.hud &&
-                  sp.trip_pod.hud_anchor == 3 && sp.trip_pod.hud_cap == 20,
-              "the turn card halved on the map, the arrival card on the HUD's bottom right");
+                  sp.guidance_pod.hud_w == 148 && sp.guidance_pod.hud_h == 112 && sp.trip_pod.hud &&
+                  sp.trip_pod.hud_anchor == 3 && sp.trip_pod.hud_w == 360 && sp.trip_pod.hud_h == 56 &&
+                  sp.trip_pod.hud_dy == -32 && sp.trip_pod.hud_cap == 20,
+              "the turn card tall on the map, the arrival strip below its bottom right");
     }
     check(!centre.profile().map_shape.arc(), "a platform without the pairs keeps the plain rectangle");
     /* A slot with no tongue is a plain rectangle; a tongue that could not
