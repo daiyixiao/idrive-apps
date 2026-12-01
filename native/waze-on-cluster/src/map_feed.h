@@ -329,8 +329,13 @@ private:
      * layer made again where it goes, or none while hidden. */
     void set_host(const cr::Host &h);
     bool hosted() const { return !host_.into.empty(); }
-    /* The target the layer is on: the host's, or the feed's own. */
-    const std::string &drawn_target() const { return hosted() ? host_.into : cfg_.target; }
+    /* The target the layer is on: the host's, or the feed's own -- except
+     * for the small map a profile carries on the panel's stock slot. That
+     * one is drawn on the panel, because a map-target layer's scene is
+     * 1088x480 and stops at the slot's last row, while the slot's rect is in
+     * panel pixels (416,120 1088x600): sent to the map it would be cut off at
+     * 1088 wide, a small square in the corner. */
+    const std::string &drawn_target() const { return hosted() ? host_.into : target_; }
     /* A layer that scales: the scaled frame to the renderer, and the newest
      * frame to the worker once the frame rate allows (offer and poll). */
     void send_pending(int64_t now_ms);
@@ -348,6 +353,10 @@ private:
     void show_when_sent();
 
     FeedConfig cfg_;
+    /* The target this feed actually draws on: cfg_.target, or "panel" when
+     * the small map is carried on the panel's stock slot (see
+     * drawn_target()). Fixed when the layer is made. */
+    std::string target_;
     cr::Client client_;
     cr::Host host_;   /* the feed's target's host, from the renderer's events */
     uint32_t layer_ = 0;

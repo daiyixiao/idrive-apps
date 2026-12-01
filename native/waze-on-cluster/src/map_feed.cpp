@@ -235,7 +235,8 @@ void mask_speed_window(std::vector<uint8_t> *px, uint32_t w, uint32_t h, const M
 }
 
 MapFeed::MapFeed(const FeedConfig &cfg)
-    : cfg_(cfg), client_("waze-on-cluster", cfg.socket), placed_x_(cfg.hud_offset_x), placed_y_(cfg.hud_offset_y)
+    : cfg_(cfg), target_(cfg.target), client_("waze-on-cluster", cfg.socket), placed_x_(cfg.hud_offset_x),
+      placed_y_(cfg.hud_offset_y)
 {
     client_.on_ready = [this] {
         connected_ = true;
@@ -416,6 +417,21 @@ void MapFeed::make_layer()
         log_error("render: %s", refused_.c_str());
         return;
     }
+    /* The stock slot is drawn on the panel. A map-target layer's scene is
+     * 1088x480 and stops at the slot's last row, while the slot's rect is in
+     * panel pixels (416,120 1088x600): sent to the map it was cut off at the
+     * 1088-wide edge and the picture showed as a square in the corner.
+     * probe is only asked which target the plan wants -- it decides from the
+     * profile's slot rect and the mode, and the numbers it returns are the
+     * profile's, not the probe scene's. */
+    const FullViewPlan probe = cfg_.fullview.plan(tw, th, cfg_.video.w, cfg_.video.h);
+    const bool slot = cfg_.target == "map" && probe.enabled && probe.slot_mode && probe.target == "panel";
+    target_ = slot ? std::string("panel") : cfg_.target;
+    if (slot && !target_size(client_.targets, target_, &tw, &th)) {
+        refused_ = "the cluster renderer has no target " + target_;
+        log_error("render: %s", refused_.c_str());
+        return;
+    }
     show_due_ = false;
     refused_.clear();
     layer_state_ = "stalled";
@@ -428,11 +444,11 @@ void MapFeed::make_layer()
     /* The map area: all of the map slot's scene, the centred 1088x480 of a
      * whole-panel one, a fitted centre on the HUD. */
     crk::QuadRect q = quad(tw, th);
-    if (cfg_.rect.set() && cfg_.rect.fits(tw, th))
+    if (!slot && cfg_.rect.set() && cfg_.rect.fits(tw, th))
         q = crk::QuadRect{cfg_.rect.x, cfg_.rect.y, cfg_.rect.w, cfg_.rect.h};
-    else if (cfg_.rect.set())
+    else if (!slot && cfg_.rect.set())
         log_warn("render: map_rect %u,%u,%u,%u is outside %s (%ux%u); the map area instead", cfg_.rect.x,
-                 cfg_.rect.y, cfg_.rect.w, cfg_.rect.h, cfg_.target.c_str(), tw, th);
+                 cfg_.rect.y, cfg_.rect.w, cfg_.rect.h, target_.c_str(), tw, th);
     /* The HUD, shown smaller than the decoded frame: the frame is scaled to
      * the size it is shown at (a multiple of 4 wide and high, as the
      * renderer and packed motion need), drawn 1:1 centred where the quad
@@ -453,7 +469,7 @@ void MapFeed::make_layer()
                  cfg_.res_compat ? cfg_.res_compat->declared_h() : 0,
                  cfg_.res_compat ? cfg_.res_compat->sps_w() : 0,
                  cfg_.res_compat ? cfg_.res_compat->sps_h() : 0,
-                 cfg_.target.c_str());
+                 target_.c_str());
     }
     /* The profile's silhouette mask, read before the layer is made: it
      * decides whether the parametric clip is sent at all. A mask that cannot
@@ -589,7 +605,7 @@ void MapFeed::make_layer()
         if (!host_crop(MapRect{q.x, q.y, q.w, q.h}, cfg_.video.w, cfg_.video.h,
                        MapRect{(uint32_t)host_.src_x, (uint32_t)host_.src_y, host_.src_w, host_.src_h},
                        MapRect{(uint32_t)host_.x, (uint32_t)host_.y, host_.w, host_.h}, &crop, &place)) {
-            refused_ = "the host's part of " + cfg_.target + " misses the map";
+            refused_ = "the host's part of " + target_ + " misses the map";
             log_error("render: %s", refused_.c_str());
             return;
         }
@@ -765,7 +781,7 @@ void MapFeed::make_band(unsigned i)
     bvo.stall_ms = cfg_.video.stall_ms;
     bvo.fit = 0;              /* the rect is the strip's own shape */
     cr::LayerOptions blo;
-    blo.target = cfg_.target;
+    blo.target = target_;
     blo.klass = "overlay";
     blo.contend = false;
     /* The map's own setting, not a veto: a layer with guide_hold 0 keeps the
@@ -787,7 +803,7 @@ void MapFeed::make_band(unsigned i)
         std::vector<uint8_t> edge;
         band_edge_mask(&edge, band.w, band.h, band.feather);
         cr::AssetOptions ao;
-        ao.target = cfg_.target;
+        ao.target = target_;
         ao.r8 = true;
         ao.w = band.w;
         ao.h = band.h;
@@ -808,7 +824,7 @@ void MapFeed::make_band(unsigned i)
     log_info("render: road band %u asked for, source rows %u..%u cols %u..%u -> %ux%u at %d,%d on %s, %u fps", i + 1,
              band.src_y, band.src_y + band.src_h - 1, band.src_x,
              band.src_x + (band.src_w ? band.src_w : cfg_.video.w) - 1, band.w, band.h, band.x, band.y,
-             cfg_.target.c_str(), band.fps);
+             target_.c_str(), band.fps);
 }
 
 void MapFeed::make_mask(const crk::QuadRect &q, const FullViewPlan &fv)
@@ -816,7 +832,7 @@ void MapFeed::make_mask(const crk::QuadRect &q, const FullViewPlan &fv)
     if (mask_px_.empty())
         return;   /* make_layer() reports why */
     cr::AssetOptions ao;
-    ao.target = cfg_.target;
+    ao.target = target_;
     ao.r8 = true;
     ao.w = fv.shape_mask_w;
     ao.h = fv.shape_mask_h;
@@ -973,7 +989,7 @@ void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uin
     ps.pod.rect = rect;
     if (!rect.fits(tw, th)) {
         log_warn("render: speed pod rect %u,%u %ux%u is outside %s (%ux%u); left out", rect.x, rect.y,
-                 rect.w, rect.h, cfg_.target.c_str(), tw, th);
+                 rect.w, rect.h, target_.c_str(), tw, th);
         return;
     }
     SpeedOverlaySpec spec;
@@ -1005,7 +1021,7 @@ void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uin
     pvo.stall_ms = cfg_.video.stall_ms;
     pvo.fit = 0;
     cr::LayerOptions plo;
-    plo.target = cfg_.target;
+    plo.target = target_;
     plo.klass = "overlay";
     plo.contend = false;
     plo.guide_hold = cfg_.guide_hold;
@@ -1026,7 +1042,7 @@ void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uin
      * last reading's silhouette behind when the number changed. */
     if (speed_overlay_draw(nullptr, 0, 0, ps.window, spec, &ps.atlas, &ps.alpha)) {
         cr::AssetOptions ao;
-        ao.target = cfg_.target;
+        ao.target = target_;
         ao.r8 = true;
         ao.w = rect.w;
         ao.h = rect.h;
@@ -1043,7 +1059,7 @@ void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uin
         }
     }
     log_info("render: speed pod %ux%u at %u,%u on %s, %u fps, map rows %u..%u cols %u..%u", rect.w,
-             rect.h, rect.x, rect.y, cfg_.target.c_str(), pod.fps, ps.window.y,
+             rect.h, rect.x, rect.y, target_.c_str(), pod.fps, ps.window.y,
              ps.window.y + ps.window.h, ps.window.x, ps.window.x + ps.window.w);
 }
 
@@ -1223,7 +1239,7 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
         pvo.stall_ms = cfg_.video.stall_ms;
         pvo.fit = 0;
         cr::LayerOptions plo;
-        plo.target = cfg_.target;
+        plo.target = target_;
         plo.klass = "overlay";
         plo.contend = false;
         plo.guide_hold = cfg_.guide_hold;
@@ -1244,7 +1260,7 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
          * mask: a mask that followed them would freeze the last reading. */
         if (guidance_overlay_draw(nullptr, 0, 0, ps.window, spec, &ps.atlas, &ps.alpha)) {
             cr::AssetOptions ao;
-            ao.target = cfg_.target;
+            ao.target = target_;
             ao.r8 = true;
             ao.w = rect.w;
             ao.h = rect.h;
@@ -1341,7 +1357,7 @@ void MapFeed::make_info_pod(unsigned i, const FullViewPlan &fv, const crk::QuadR
     pvo.stall_ms = cfg_.video.stall_ms;
     pvo.fit = 0;
     cr::LayerOptions plo;
-    plo.target = cfg_.target;
+    plo.target = target_;
     plo.klass = "overlay";
     plo.contend = false;
     plo.guide_hold = cfg_.guide_hold;
@@ -1361,7 +1377,7 @@ void MapFeed::make_info_pod(unsigned i, const FullViewPlan &fv, const crk::QuadR
      * live in the Y/U/V planes, so a changing turn never leaves a ghost. */
     if (info_overlay_draw(nullptr, 0, 0, ps.under, ps.card, spec, &ps.atlas, &ps.alpha)) {
         cr::AssetOptions ao;
-        ao.target = cfg_.target;
+        ao.target = target_;
         ao.r8 = true;
         ao.w = spec.w;
         ao.h = spec.h;
@@ -1411,7 +1427,7 @@ void MapFeed::ask_info_pods(int64_t now_ms)
         /* The map's quad is needed for `under`; it does not change between
          * make_layer() and this retry, so rebuild it from the same target. */
         uint32_t tw = 0, th = 0;
-        if (!target_size(client_.targets, cfg_.target, &tw, &th))
+        if (!target_size(client_.targets, target_, &tw, &th))
             continue;
         const crk::QuadRect q = quad(tw, th);
         const FullViewPlan fv = cfg_.fullview.plan(tw, th, cfg_.video.w, cfg_.video.h);
@@ -2042,7 +2058,7 @@ bool MapFeed::latest(std::vector<uint8_t> *out) const
 
 bool MapFeed::disabled() const
 {
-    auto d = client_.disabled.find(cfg_.target);
+    auto d = client_.disabled.find(target_);
     return client_.connected() && d != client_.disabled.end() && d->second;
 }
 
@@ -2173,7 +2189,7 @@ FeedStatus MapFeed::status(const std::string &decode, const std::string &stream)
     s.upload_cap_kb = cap_kb_;
     s.upload_reason = budget_reason_;
     s.guide_hold = cfg_.guide_hold;
-    auto g = client_.guide_disabled.find(cfg_.target);
+    auto g = client_.guide_disabled.find(target_);
     s.guide_disabled = client_.connected() && g != client_.guide_disabled.end() && g->second;
     s.disabled = disabled();
     s.resolution_compat = cfg_.res_compat ? cfg_.res_compat->describe() : std::string();

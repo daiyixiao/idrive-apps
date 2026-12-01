@@ -737,6 +737,38 @@ static void road_band()
         bpump(1500, &f1);
     }
 
+    /* The stock slot. Its rect is in panel pixels (416,120 1088x600), so the
+     * layer has to be made on the panel: sent to the map -- whose scene is
+     * 1088x480 -- it was cut off at the right edge and the map showed as a
+     * square in the corner for the whole first drive. The panel graph having
+     * a picture is what tells the two apart; the rect alone does not, because
+     * the quad comes from the plan either way. */
+    {
+        const std::string slot_conf = "/tmp/woc-slot-" + std::to_string(getpid()) + ".conf";
+        std::ofstream out(slot_conf);
+        out << "car_code = SLOT\ncompatibility = verified\n"
+               "map_slot_rect = 416,120,1088,480\nmap_slot_extend = 120\n"
+               "map_slot_tab = 560\nmap_slot_feather = 40\n";
+        out.close();
+        FullViewEngine slot_engine;
+        const bool slot_loaded = slot_engine.load_profile(slot_conf, &err) && slot_engine.set_mode("stock", &err);
+        ok("slot: the profile loads", slot_loaded);
+        feeds.set_fullview(slot_engine, &err);
+        bpump(1500, &f1);
+        const crs::Layer *sv = nullptr;
+        for (const crs::Layer *x : b.svc->compositor().layers())
+            if (std::string(x->kind()) == "video" && x->params.rect.w == 1088 && x->params.rect.h == 600)
+                sv = x;
+        const crs::VideoLayer *svv = sv ? static_cast<const crs::VideoLayer *>(sv) : nullptr;
+        bool with = false;
+        ok("slot: the map covers the slot on the panel, 416,120 1088x600",
+           svv && svv->params.rect.x == 416 && svv->params.rect.y == 120 && b.drawing("panel", f1, &with) &&
+               svv->video().shape_arch == 402);
+        ::unlink(slot_conf.c_str());
+        feeds.set_fullview(FullViewEngine(), &err);
+        bpump(1500, &f1);
+    }
+
     ok("bands: the panel mode taken", feeds.set_fullview(fv, &err) && feeds.status("decode").target == "panel");
     bpump(1500, &f1);
     ok("bands: the map and its three strips, each with the rows of its own",
