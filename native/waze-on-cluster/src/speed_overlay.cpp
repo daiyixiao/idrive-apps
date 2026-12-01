@@ -1346,8 +1346,17 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
      * the arrow and the name finally read as one instruction instead of a
      * number with a caption squeezed beside it. */
     const uint32_t road_room = w > 2 * pad ? w - 2 * pad : w;
+    const uint32_t lead = 4;                    /* reading to name */
+    const uint32_t road_h = 32 * cn_s;
+    /* The Han face has one seat, 32 px, and the reading takes 42 % of the
+     * card's height: a card that cannot hold both plus the 8 px inset has no
+     * room for the name line. The halved 160x48 HUD card drew the name at
+     * its full 32 px anyway and clipped half the ink, which read as text
+     * twice too big in a card half the size. Drop the name there -- the
+     * instruction alone still fits. */
     std::string road;
-    if (!spec.data.road.empty() && run_drawable(spec.data.road.c_str()))
+    if (!spec.data.road.empty() && h >= dh + lead + road_h + 8 &&
+        run_drawable(spec.data.road.c_str()))
         road = clip_run(spec.data.road, lcap, cn_s, road_room);
 
     /* The arrow is the instruction; the reading is its caption. BMW's HUD
@@ -1355,8 +1364,6 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
      * ours read as a bullet point beside the number. It takes 7/5 of the cap
      * and as much of the card as the name leaves it -- the square 84x84 icon
      * sets its own width, so a taller arrow is also a wider slot. */
-    const uint32_t lead = 4;                    /* reading to name */
-    const uint32_t road_h = 32 * cn_s;
     const uint32_t below = road.empty() ? 0 : lead + road_h;
     const uint32_t room = h > below + 8 ? h - below - 8 : h;   /* 4 px inset */
     const uint32_t icon_h = std::min<uint32_t>(dh * 7 / 5, std::max<uint32_t>(dh, room));

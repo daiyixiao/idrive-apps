@@ -913,13 +913,14 @@ MapRect shifted_rect(const MapRect &r, int dx, int dy, uint32_t tw, uint32_t th)
     return MapRect{(uint32_t)x, (uint32_t)y, r.w, r.h};
 }
 
-/* A card's place on the HUD. Its size is the card's own (hud_w x hud_h) and
+/ * A card's place on the HUD. Its size is the card's own (hud_w x hud_h) and
  * does not follow the map's quad, so the app's HUD width setting slides the
  * picture under a card that keeps its size. The anchor picks one of the four
- * corners that matter there -- the map's top or bottom right, the HUD's own
- * top or bottom right -- hud_gap inside it, and dx/dy nudge from there; that
- * is how the arrival card lines up with the factory speed readout beside the
- * map. Held inside the HUD, and never against the map's own size. */
+ * corners that matter there -- the map's top or bottom right inside the
+ * picture, or just below its bottom right, outside it -- hud_gap inside or
+ * under it, and dx/dy nudge from there; that is how the arrival card rides
+ * with the map's own right edge without ever covering its pixels. Held
+ * inside the HUD, and never against the map's own size. */
 MapRect hud_card_rect(const GuidancePod &pod, uint32_t tw, uint32_t th, const crk::QuadRect &q)
 {
     uint32_t w = pod.hud_w, h = pod.hud_h;
@@ -942,9 +943,14 @@ MapRect hud_card_rect(const GuidancePod &pod, uint32_t tw, uint32_t th, const cr
         x = (long)tw - (long)w - gap;
         y = gap;
         break;
-    default:  /* the HUD's own bottom right: where the speed reads out */
-        x = (long)tw - (long)w - gap;
-        y = (long)th - (long)h - gap;
+    default:  /* just below the map, right-aligned with its right edge:
+                 outside the picture, but in the band the map's own layer
+                 already composites over. The HUD frame's own bottom right
+                 (where this anchor used to land) is where BMW draws its own
+                 speed readout, and an overlay yields to it -- the car took
+                 the card in 2.0.57 and never showed it. */
+        x = (long)q.x + (long)q.w - (long)w;
+        y = (long)q.y + (long)q.h + gap;
         break;
     }
     x += pod.hud_dx;
