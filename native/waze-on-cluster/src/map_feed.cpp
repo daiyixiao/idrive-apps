@@ -913,7 +913,7 @@ MapRect shifted_rect(const MapRect &r, int dx, int dy, uint32_t tw, uint32_t th)
     return MapRect{(uint32_t)x, (uint32_t)y, r.w, r.h};
 }
 
-/ * A card's place on the HUD. Its size is the card's own (hud_w x hud_h) and
+/* A card's place on the HUD. Its size is the card's own (hud_w x hud_h) and
  * does not follow the map's quad, so the app's HUD width setting slides the
  * picture under a card that keeps its size. The anchor picks one of the four
  * corners that matter there -- the map's top or bottom right inside the
