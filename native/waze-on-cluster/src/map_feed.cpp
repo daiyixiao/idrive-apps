@@ -487,7 +487,7 @@ void MapFeed::make_layer()
         /* Panel modes draw inside the cluster's own silhouette: broad top
          * shoulders, tight bottom corners, flat edges (shape_mask.h). A
          * profile without one falls back to a rounded rectangle. */
-        if (fv.enabled && fv.target == "panel") {
+        if (fv.enabled && fv.target == "panel" && cfg_.target != "hud") {
             /* Always pass the legacy radii: a profile that configures only
              * one of the two silhouette arcs still gets rounded corners on
              * the other pair instead of a hard square edge. */
@@ -669,8 +669,11 @@ void MapFeed::make_layer()
                  "(cy %u, ry %u/%u, feather %u, quad %ux%u)",
                  fv.map_shape.cy, fv.map_shape.ry_top, fv.map_shape.ry_bottom, fv.map_shape.feather, q.w, q.h);
     /* The slot on the panel: the layer's own size, the slot's height inside
-     * it, and how wide the tongue is that reaches the cluster's bottom. */
-    if (layer_ && fv.enabled && fv.slot_mode && !masked)
+     * it, and how wide the tongue is that reaches the cluster's bottom. Only
+     * the panel's feed takes this shape -- plan() moves the target of every
+     * feed in slot mode, so without the check the HUD's own 440x192 picture
+     * would be cut with a 480-row slot and a 560 px tongue. */
+    if (layer_ && fv.enabled && fv.slot_mode && !masked && cfg_.target != "hud")
         log_info("render: stock slot on the panel (quad %ux%u at %u,%u, slot %u rows, tongue %u wide, feather %u)",
                  q.w, q.h, q.x, q.y, fv.map_shape.slot_h, fv.map_shape.tab_half * 2, fv.map_shape.slot_feather);
     /* A layer made while the test picture is on is shown from the start:
