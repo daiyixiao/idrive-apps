@@ -381,6 +381,10 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("layout_m", "0,0,0,0,0,0");
     cfg.define("layout_camera", "0,0,0,0,0,0");
     cfg.define("layout_both", "0,0,0,0,0,0");
+    cfg.define("map_layout_none", "0,0,0,0,0,0");
+    cfg.define("map_layout_m", "0,0,0,0,0,0");
+    cfg.define("map_layout_camera", "0,0,0,0,0,0");
+    cfg.define("map_layout_both", "0,0,0,0,0,0");
     for (unsigned i = 0; i < kMaxInfoPods; i++) {
         cfg.define(pod_key(i).c_str(), "0");
         cfg.define(pod_key(i, "_rect").c_str(), "");
@@ -872,6 +876,12 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         const char *why = parse_pod_shift(cfg.str(key.c_str()), &p.layout.presets[i]);
         if (why) {
             *err = key + ": " + why;
+            return false;
+        }
+        const std::string mkey = std::string("map_layout_") + kLayoutPresetNames[i];
+        const char *mwhy = parse_pod_shift(cfg.str(mkey.c_str()), &p.layout.map_presets[i]);
+        if (mwhy) {
+            *err = mkey + ": " + mwhy;
             return false;
         }
     }

@@ -321,8 +321,9 @@ public:
                 }
             }
             if (changed) {
-                const PodShift s = layout_->shift();
-                feeds_->set_pod_shift(s);
+                const PodShift s = layout_->shift(false);
+                const PodShift ms = layout_->shift(true);
+                feeds_->set_pod_shift(s, ms);
                 feeds_->set_pod_switch(layout_->cards);
                 log_info("layout: preset %s, cards at speed %+d,%+d turn %+d,%+d trip %+d,%+d; on %d%d%d",
                          layout_->preset.c_str(), s.speed_dx, s.speed_dy, s.turn_dx, s.turn_dy, s.trip_dx,
@@ -569,7 +570,7 @@ int serve(Config cfg)
     /* The cards' places, as the profile has them: the layout file and the
      * app's commands move them from here. */
     PodLayout layout = fc.fullview.profile().layout;
-    feed.set_pod_shift(layout.shift());
+    feed.set_pod_shift(layout.shift(false), layout.shift(true));
     feed.set_pod_switch(layout.cards);
     Server server(&feed, &guide, &layout);
     Control control(&server);
@@ -670,8 +671,9 @@ int serve(Config cfg)
                     PodLayout next = layout;
                     if (apply_pod_layout_text(text, &next, &lerr)) {
                         layout = next;
-                        const PodShift s = layout.shift();
-                        feed.set_pod_shift(s);
+                        const PodShift s = layout.shift(false);
+                        const PodShift ms = layout.shift(true);
+                        feed.set_pod_shift(s, ms);
                         feed.set_pod_switch(layout.cards);
                         log_info("layout: %s: preset %s, cards at speed %+d,%+d turn %+d,%+d trip %+d,%+d; "
                                  "on %d%d%d",

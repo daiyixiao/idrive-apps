@@ -108,6 +108,12 @@ const MODE_WORDS = {
 };
 const CAPTURE_NAME = 'wocCapture';
 const CAPTURE_STATUS = 'wocCaptureStatus';
+const NAV_CARDS_NAME = 'wocNavCards';
+const NAV_HUD_NAME = 'wocNavHud';
+const CARDS_STATE = 'ST_OnlineApps_WazeClusterCards';
+const CARDS_TITLE_NAME = 'wocCardsTitle';
+const HUD_STATE = 'ST_OnlineApps_WazeClusterHud';
+const HUD_TITLE_NAME = 'wocHudTitle';
 const LOGS_NAME = 'wocLogs';
 const LOGS_STATE = 'ST_OnlineApps_WazeClusterLogs';
 const LOGS_SAVE = 'wocLogsSave';
@@ -138,12 +144,15 @@ class WazeClusterApp extends OnlineApp {
     constructor() {
         super();
         this._state = null;
+        this._cardsState = null;
+        this._hudState = null;
+        this._logsState = null;
         this._components = {};
         this._actionById = {};
         this._lastPress = {};
         this._written = {};
         this._visible = false;
-        this._pages = { main: false, logs: false };
+        this._pages = { main: false, cards: false, hud: false, logs: false };
         this._shownPage = 'main';   /* the page last shown, which shows again when the app does */
         this._hideTimer = null;
         this._qr = { url: undefined, file: null, chain: Promise.resolve() };
@@ -225,9 +234,11 @@ class WazeClusterApp extends OnlineApp {
     _setupRhmi() {
         const rhmi = this.rhmiApplication;
         this._state = rhmi.getByName(STATE_NAME);
+        this._cardsState = rhmi.getByName(CARDS_STATE);
+        this._hudState = rhmi.getByName(HUD_STATE);
         this._logsState = rhmi.getByName(LOGS_STATE);
-        if (!this._state || !this._logsState) {
-            return Promise.reject(new Error(`uiDescription has no ${STATE_NAME} or ${LOGS_STATE}`));
+        if (!this._state || !this._cardsState || !this._hudState || !this._logsState) {
+            return Promise.reject(new Error(`uiDescription lacks one of ${STATE_NAME}, ${CARDS_STATE}, ${HUD_STATE}, ${LOGS_STATE}`));
         }
         const names = [STATUS_NAME, RESTART_STATUS_NAME, WIFI_NAME, WIFI_HINT_NAME, RESTART_NAME, GUIDE_NAME,
             HEAD_GENERAL_NAME, HEAD_HUD_NAME, SHOW_ON_NAME, PROFILE_NAME, HUD_NAME, HUD_KEEP_NAME, HUD_SIZE_NAME, HUD_POS_NAME,
@@ -238,6 +249,7 @@ class WazeClusterApp extends OnlineApp {
                 Object.values(CARD_ON_NAMES),
                 Object.values(CARD_MOVE_NAMES),
                 [HUD_CENTRE_NAME, CAPTURE_NAME, CAPTURE_STATUS,
+                NAV_CARDS_NAME, NAV_HUD_NAME, CARDS_TITLE_NAME, HUD_TITLE_NAME,
                 LOGS_NAME, LOGS_SAVE, LOGS_STATUS, LOGS_QR, LOGS_URL], LOGS_ROW_NAMES);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
         const missing = names.filter((name) => !this._components[name]);
@@ -323,6 +335,10 @@ class WazeClusterApp extends OnlineApp {
             });
         });
         this._bind(CAPTURE_NAME, () => this._control.capture());
+        this._bind(NAV_CARDS_NAME, () => Promise.resolve(rhmi.openState(CARDS_STATE))
+            .catch((err) => logger.warn(`openState ${CARDS_STATE} failed: ${err && err.message}`)));
+        this._bind(NAV_HUD_NAME, () => Promise.resolve(rhmi.openState(HUD_STATE))
+            .catch((err) => logger.warn(`openState ${HUD_STATE} failed: ${err && err.message}`)));
         this._bind(LOGS_NAME, () => Promise.resolve(rhmi.openState(LOGS_STATE))
             .catch((err) => logger.warn(`openState ${LOGS_STATE} failed: ${err && err.message}`)));
         this._bind(LOGS_SAVE, () => this._logs.save());
@@ -356,9 +372,16 @@ class WazeClusterApp extends OnlineApp {
             this._renderLogs();
         });
         this._state.on('visible', (event) => this._pageVisible('main', isTrue(event && event.visible)));
+        this._cardsState.on('visible', (event) => this._pageVisible('cards', isTrue(event && event.visible)));
+        this._hudState.on('visible', (event) => this._pageVisible('hud', isTrue(event && event.visible)));
         this._logsState.on('visible', (event) => this._pageVisible('logs', isTrue(event && event.visible)));
         this._removeStaleQr();
-        return Promise.all([this._state.updateResources(), this._logsState.updateResources()]).then(() => {
+        return Promise.all([
+            this._state.updateResources(),
+            this._cardsState.updateResources(),
+            this._hudState.updateResources(),
+            this._logsState.updateResources()
+        ]).then(() => {
             logger.info(`page ready: ${names.length} components found`);
             this._render();
             this._renderLogs();
@@ -477,7 +500,7 @@ class WazeClusterApp extends OnlineApp {
         if (visible) {
             this._sawForeground = true;
             this._setVisible(true);
-        } else if (!this._pages.main && !this._pages.logs) {
+        } else if (!this._pages.main && !this._pages.cards && !this._pages.hud && !this._pages.logs) {
             this._hideTimer = setTimeout(() => {
                 this._hideTimer = null;
                 this._setVisible(false);
@@ -487,7 +510,7 @@ class WazeClusterApp extends OnlineApp {
 
     _setVisible(visible) {
         if (!visible) {
-            this._pages = { main: false, logs: false };
+            this._pages = { main: false, cards: false, hud: false, logs: false };
             this._logs.close();
         }
         if (this._shutdownPromise || this._visible === visible) {
@@ -582,7 +605,9 @@ class WazeClusterApp extends OnlineApp {
             return;
         }
         const c = this._control;
-        [[HEAD_GENERAL_NAME, t('General')], [LOGS_NAME, t('Logs')], [HEAD_HUD_NAME, t('HUD')],
+        [[HEAD_GENERAL_NAME, t('General')], [NAV_CARDS_NAME, t('Cards')], [NAV_HUD_NAME, t('HUD')],
+            [CARDS_TITLE_NAME, t('Cards')], [HUD_TITLE_NAME, t('HUD')],
+            [LOGS_NAME, t('Logs')], [HEAD_HUD_NAME, t('HUD')],
             [HUD_MOVE_NAMES.left, t('Move left')], [HUD_MOVE_NAMES.right, t('Move right')], [HUD_MOVE_NAMES.up, t('Move up')],
             [HUD_MOVE_NAMES.down, t('Move down')], [HUD_CENTRE_NAME, t('Centre')],
             [CARD_MOVE_NAMES.left, t('Move left')], [CARD_MOVE_NAMES.right, t('Move right')],
@@ -627,6 +652,7 @@ class WazeClusterApp extends OnlineApp {
         /* the size slider and the place buttons: greyed while the HUD is off
          * or disabled (the HMI greys no label) */
         const adjust = c.canChangeHudSize();
+        this._setEnabled(NAV_HUD_NAME, adjust || c.canKeepHud());
         this._writeCell(HUD_SIZE_NAME, 'TextDescription', c.hudSizeText(), 'Text', 0);
         if (c.hudSizeStep() !== null) {
             this._writeCell(HUD_SIZE_NAME, 'Value', c.hudSizeStep(), 'SInt', 0);

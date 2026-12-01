@@ -208,7 +208,7 @@ public:
      * re-sampled at the new place by the next frame the card draws, which is
      * within 1/fps of a second. Held inside the target: a shift that would
      * take a card off it stops at its edge. */
-    void set_pod_shift(const PodShift &shift);
+    void set_pod_shift(const PodShift &shift, const PodShift &map_shift = PodShift());
     const PodShift &pod_shift() const { return shift_; }
     /* Take a card off the glass, or put it back, while the service runs
      * (pod_layout.h). The layer is kept, so a card that is switched off and
@@ -430,6 +430,9 @@ private:
     /* The layout file's shift from the profile's rects (set_pod_shift):
      * kept, so a card made after a shift starts at the shifted place. */
     PodShift shift_;
+    PodShift map_shift_;
+    bool small_map_ = false;
+    const PodShift &active_shift() const { return small_map_ ? map_shift_ : shift_; }
     /* Which cards are drawn at all (set_pod_switch). Every show_* asks it
      * last, so a switch thrown while the map is up hides or shows the card
      * without the map's own visibility being touched. */

@@ -529,7 +529,10 @@ void MapFeed::make_layer()
             if (fv.map_shape.slot() && !masked) {
                 vo.shape_arch = 402;
                 vo.shape_trx = fv.map_shape.slot_h;
-                vo.shape_try = 0;
+                /* u_shape.y is the pocket's half width again (shape_mask.h's
+                 * cluster_slot reads it): the profile's map_slot_tab full
+                 * width, 0 falling back to the shader's own 408. */
+                vo.shape_try = fv.map_shape.tab_half;
                 vo.shape_brx = fv.map_shape.slot_feather;
                 vo.shape_bry = 0;
                 vo.shape_fade_top = vo.shape_fade_bottom = 0;
@@ -993,7 +996,9 @@ void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uin
     ps.cover = (fv.fit == 1);
     ps.tw = tw;
     ps.th = th;
-    rect = shifted_rect(rect, shift_.speed_dx, shift_.speed_dy, tw, th);
+    small_map_ = small_map;
+    const PodShift &sh = active_shift();
+    rect = shifted_rect(rect, sh.speed_dx, sh.speed_dy, tw, th);
     ps.pod = pod;
     ps.pod.rect = rect;
     if (!rect.fits(tw, th)) {
@@ -1089,8 +1094,9 @@ void MapFeed::show_pod(bool want)
  * change costs one frame a card instead of a rebuild and an install. */
 void MapFeed::apply_pod_shift()
 {
+    const PodShift &sh = active_shift();
     if (pod_.layer && pod_.base.set()) {
-        const MapRect r = shifted_rect(pod_.base, shift_.speed_dx, shift_.speed_dy, pod_.tw, pod_.th);
+        const MapRect r = shifted_rect(pod_.base, sh.speed_dx, sh.speed_dy, pod_.tw, pod_.th);
         pod_.pod.rect = r;
         pod_.window = speed_cover_window((int32_t)pod_.q.x, (int32_t)pod_.q.y, pod_.q.w, pod_.q.h,
                                          cfg_.video.w, cfg_.video.h, (int32_t)r.x, (int32_t)r.y, r.w, r.h,
@@ -1108,8 +1114,8 @@ void MapFeed::apply_pod_shift()
             break;
         if (!gs.layer || !gs.base.set())
             continue;
-        const int dx = c == 0 ? shift_.turn_dx : shift_.trip_dx;
-        const int dy = c == 0 ? shift_.turn_dy : shift_.trip_dy;
+        const int dx = c == 0 ? sh.turn_dx : sh.trip_dx;
+        const int dy = c == 0 ? sh.turn_dy : sh.trip_dy;
         const MapRect r = shifted_rect(gs.base, dx, dy, gs.tw, gs.th);
         gs.pod.rect = r;
         gs.window = speed_cover_window((int32_t)gs.q.x, (int32_t)gs.q.y, gs.q.w, gs.q.h, cfg_.video.w,
@@ -1121,16 +1127,20 @@ void MapFeed::apply_pod_shift()
     }
 }
 
-void MapFeed::set_pod_shift(const PodShift &shift)
+void MapFeed::set_pod_shift(const PodShift &shift, const PodShift &map_shift)
 {
-    if (shift_.same(shift))
+    if (shift_.same(shift) && map_shift_.same(map_shift))
         return;
-    const bool moved = shift_.any() || shift.any();
+    const bool moved = shift_.any() || shift.any() || map_shift_.any() || map_shift.any();
     shift_ = shift;
+    map_shift_ = map_shift;
     apply_pod_shift();
-    if (moved)
-        log_info("render: cards shifted speed %+d,%+d turn %+d,%+d trip %+d,%+d", shift.speed_dx,
-                 shift.speed_dy, shift.turn_dx, shift.turn_dy, shift.trip_dx, shift.trip_dy);
+    if (moved) {
+        const PodShift &sh = active_shift();
+        log_info("render: cards shifted (%s) speed %+d,%+d turn %+d,%+d trip %+d,%+d",
+                 small_map_ ? "map" : "panel", sh.speed_dx, sh.speed_dy, sh.turn_dx, sh.turn_dy,
+                 sh.trip_dx, sh.trip_dy);
+    }
 }
 
 void MapFeed::set_pod_switch(const PodSwitch &sw)
@@ -1161,16 +1171,31 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
      * the cards keep their map_rects and pick up the slot's origin. */
     const bool small_map = cfg_.target == "map" || fv.slot_mode;
     const bool on_hud = cfg_.target == "hud";
+    if (!on_hud)
+        small_map_ = small_map;
+    const PodShift &sh = active_shift();
     for (unsigned c = 0; c < kGuidanceCards; c++) {
         GuidancePodSlot &ps = guidance_[c];
         const GuidancePod &pod = *pods[c];
         const char *name = c == 0 ? "turn" : "trip";
         ps.pod = pod;
-        /* Plate-less on the HUD, and the slot knows it: the drawing path
-         * below skips a card while the map is scaled, which a plate-less one
-         * does not need -- it samples no part of the frame. */
-        if (on_hud)
-            ps.pod.plate = false;
+        /* On the HUD, cards anchored outside the map (hud_anchor >= 2, e.g.
+         * the bottom arrival strip) stay plate-less on the HUD's black canvas;
+         * cards anchored inside the map (hud_anchor <= 1, the turn card) keep
+         * a soft dark translucent rounded pill so they read cleanly over busy
+         * map tiles without sampling the scaled video frame. */
+        if (on_hud) {
+            const bool on_map = pod.hud_anchor <= 1;
+            ps.pod.plate = on_map ? pod.plate : false;
+            if (on_map && ps.pod.plate) {
+                ps.pod.blur = 0;
+                ps.pod.liquid = false;
+                if (ps.pod.alpha > 192)
+                    ps.pod.alpha = 185;
+                if (ps.pod.feather > 12)
+                    ps.pod.feather = 12;
+            }
+        }
         if (ps.layer || !layer_ || !pod.enabled)
             continue;
         /* On the HUD a card is drawn only if the profile put it there: the
@@ -1206,8 +1231,8 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
          * quad -- so the layout's pixel offsets, which belong to the panel's
          * measured rects, do not apply to it. */
         if (!on_hud)
-            rect = shifted_rect(rect, c == 0 ? shift_.turn_dx : shift_.trip_dx,
-                                c == 0 ? shift_.turn_dy : shift_.trip_dy, tw, th);
+            rect = shifted_rect(rect, c == 0 ? sh.turn_dx : sh.trip_dx,
+                                c == 0 ? sh.turn_dy : sh.trip_dy, tw, th);
         ps.pod.rect = rect;
         if (!rect.fits(tw, th)) {
             log_warn("render: %s card rect %u,%u %ux%u is outside %s (%ux%u); left out", name,
@@ -1217,14 +1242,11 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
         GuidanceOverlaySpec spec;
         spec.w = rect.w;
         spec.h = rect.h;
-        spec.blur = pod.blur;
-        spec.feather = pod.feather;
-        spec.alpha = (uint8_t)pod.alpha;
-        spec.liquid = pod.liquid;
-        /* Plate-less on the HUD: the card sits over the HUD's black back-
-         * ground, not over the map's pixels, and there is no frame under it
-         * to blur. The reading carries its own halo instead. */
-        spec.plate = on_hud ? false : pod.plate;
+        spec.blur = ps.pod.blur;
+        spec.feather = ps.pod.feather;
+        spec.alpha = (uint8_t)ps.pod.alpha;
+        spec.liquid = ps.pod.liquid;
+        spec.plate = ps.pod.plate;
         spec.kind = pod.kind;
         /* The head-up card's reading is its own size, a step or two under
          * what the same card gets on the panel. */
@@ -1875,8 +1897,9 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
         /* A plate-less card reads nothing from the frame, so a map the HUD
          * scales does not hold it back; a glass one would be sampling a
          * picture that is not at the size its window was cut for. */
-        if (gs.layer && gs.pod.enabled && client_.connected() && (!scaling_ || !gs.pod.plate) && !test_on_ &&
-            sending() && atlas->size() == whole &&
+        const bool hud_pill = cfg_.target == "hud" && gs.pod.plate;
+        if (gs.layer && gs.pod.enabled && client_.connected() && (!scaling_ || !gs.pod.plate || hud_pill) &&
+            !test_on_ && sending() && atlas->size() == whole &&
             (gs.last_ms == 0 ||
              now_ms - gs.last_ms >= (int64_t)(1000 / (gs.pod.fps ? gs.pod.fps : 1)))) {
             GuidanceOverlaySpec spec;
@@ -1888,12 +1911,17 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
             spec.liquid = gs.pod.liquid;
             spec.plate = gs.pod.plate;
             spec.kind = gs.pod.kind;
+            if (cfg_.target == "hud")
+                spec.cap = gs.pod.hud_cap;
             spec.data = GuidanceStore::instance().get(now_ms);
             gs.card_active = spec.data.active(gs.pod.kind);
             gs.last_ms = now_ms;
+            const uint8_t *src_ptr = (scaling_ && hud_pill) ? nullptr : atlas->data();
+            const uint32_t src_w = src_ptr ? cfg_.video.w : 0;
+            const uint32_t src_h = src_ptr ? cfg_.video.h : 0;
             if (!gs.card_active) {
                 show_guidance_slot(c, false);
-            } else if (guidance_overlay_draw(atlas->data(), cfg_.video.w, cfg_.video.h, gs.window,
+            } else if (guidance_overlay_draw(src_ptr, src_w, src_h, gs.window,
                                              spec, &gs.atlas,
                                              spec.plate ? nullptr : &gs.alpha)) {
                 /* Plate-less cards carry their reading in the mask, so the

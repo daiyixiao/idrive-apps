@@ -1305,6 +1305,64 @@ bool guidance_spec_valid(const GuidanceOverlaySpec &spec)
 static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8_t> *mask)
 {
     const uint32_t w = spec.w, h = spec.h;
+
+    /* Compact vertical BMW-HUD layout (inspired by JustAnotherPU/waze-hud
+     * render_hud): large centred maneuver arrow on top (~60 % of height) and
+     * centred distance + unit underneath (~24 % of height). Used for the HUD
+     * turn card (e.g. 148x112) so it matches native Waze/BMW HUD proportions
+     * instead of cramming arrow + digits horizontally into a narrow strip. */
+    if (w <= 200 && h >= 96) {
+        int value = spec.data.distance_m;
+        const char *unit = "m";
+        bool decimal = false;
+        if (value >= 1000) {
+            value = (value + 50) / 100;
+            unit = "km";
+            decimal = (value >= 10);
+        }
+        char num[16] = "";
+        if (value >= 0) {
+            if (decimal)
+                std::snprintf(num, sizeof num, "%d.%d", value / 10, value % 10);
+            else
+                std::snprintf(num, sizeof num, "%d", value);
+        }
+        const uint32_t pad_y = std::max<uint32_t>(6u, h / 16);
+        const uint32_t gap_y = std::max<uint32_t>(4u, h / 22);
+        uint32_t dh = spec.cap ? spec.cap : std::max<uint32_t>(18u, h * 23 / 100);
+        uint32_t ucap = std::max<uint32_t>(12u, dh * 4 / 5);
+        uint32_t ugap = std::max<uint32_t>(3u, dh / 6);
+        const uint32_t max_w = w > 16 ? w - 16 : w;
+        while (value >= 0 && dh > 14 &&
+               text_width(num, dh) + ugap + text_width(unit, ucap) > max_w) {
+            dh--;
+            ucap = std::max<uint32_t>(11u, dh * 4 / 5);
+        }
+        const uint32_t text_h = value >= 0 ? dh : 0;
+        const uint32_t avail_h = h > (2 * pad_y + text_h + (text_h ? gap_y : 0))
+                                     ? h - 2 * pad_y - text_h - (text_h ? gap_y : 0)
+                                     : h / 2;
+        const uint32_t icon_h = std::min<uint32_t>(avail_h, max_w);
+        const uint32_t total_h = icon_h + (text_h ? gap_y + text_h : 0);
+        const uint32_t y_top = total_h < h ? (h - total_h) / 2 : 0;
+
+        if (spec.data.turn > kTurnNone) {
+            const int icon = maneuver_icon_index(spec.data.turn);
+            if (icon >= 0)
+                put_maneuver_icon(mask, w, h, (double)w * 0.5,
+                                  (double)y_top + (double)icon_h * 0.5, (double)icon_h, icon);
+        }
+        if (value >= 0) {
+            const uint32_t nw = text_width(num, dh);
+            const uint32_t uw = text_width(unit, ucap);
+            const uint32_t line_w = nw + ugap + uw;
+            const uint32_t x0 = line_w < w ? (w - line_w) / 2 : 0;
+            const uint32_t y_num = y_top + icon_h + gap_y;
+            put_text(mask, w, h, num, x0, y_num, dh);
+            put_text(mask, w, h, unit, x0 + nw + ugap, y_num + dh - ucap, ucap);
+        }
+        return;
+    }
     const uint32_t pad = std::max<uint32_t>(10u, w / 36);
     /* The reading is Arial Bold, as on the trip strip and the speed pod: one
      * family for every number on the cluster. `dh` is its cap height. */

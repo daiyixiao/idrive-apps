@@ -83,7 +83,7 @@ public:
     void set_guide_hold(bool hold);
     /* Where the cluster's cards sit (MapFeed::set_pod_shift), kept in the
      * feed's config so a cluster feed made later starts there. */
-    void set_pod_shift(const PodShift &shift);
+    void set_pod_shift(const PodShift &shift, const PodShift &map_shift = PodShift());
     /* Which cards are drawn at all (MapFeed::set_pod_switch), kept for the
      * same reason. */
     void set_pod_switch(const PodSwitch &sw);
@@ -131,6 +131,7 @@ private:
     bool hud_test_ = false;   /* the test picture on the HUD */
     /* Where the cards sit, kept for a cluster feed made later. */
     PodShift shift_;
+    PodShift map_shift_;
     /* Which cards are drawn at all, kept the same way. */
     PodSwitch sw_;
 };

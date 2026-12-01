@@ -242,13 +242,18 @@
 "    float x = v_uv.x * W;\n" \
 "    float y = v_uv.y * H;\n" \
 "    float slot_h = clamp(u_shape.x, 1.0, H);\n" \
+"    /* u_shape.y carries the effective half-width of the central pocket (0 -> 408 px,\n" \
+"       so on a 416..1504 quad centred at x=960 the right edge stops at x=1368, cleanly\n" \
+"       clearing the stock gear readout black backing block at x=1372..1568). */\n" \
+"    float half_w = u_shape.y > 1.0 ? min(u_shape.y, W * 0.5) : min(408.0, W * 0.5);\n" \
 "    float f = clamp(u_shape.z, 1.0, 400.0);\n" \
-"    /* The top edge stays exactly on y = 0 and the bottom edge is pushed\n" \
-"       3 f past the quad's last row, so this rectangle governs the top and\n" \
-"       the sides only; the bottom is the ramp's alone. */\n" \
-"    vec2 db = abs(vec2(x - W * 0.5, y - (H * 0.5 + 1.5 * f)))\n" \
-"            - vec2(W * 0.5, H * 0.5 + 1.5 * f);\n" \
-"    float d = length(max(db, vec2(0.0))) + min(max(db.x, db.y), 0.0);\n" \
+"    float r = min(120.0, half_w * 0.45);\n" \
+"    /* Rounded central pocket with wide smoothstep feather on top and sides; bottom\n" \
+"       edge is pushed past H so the continuous bottom ramp governs y in slot_h..H. */\n" \
+"    vec2 p = vec2(x - W * 0.5, y - (H * 0.5 + 1.5 * f));\n" \
+"    vec2 b = vec2(half_w, H * 0.5 + 1.5 * f) - vec2(r);\n" \
+"    vec2 q = abs(p) - b;\n" \
+"    float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;\n" \
 "    float side = clamp(1.0 - smoothstep(-f, 0.0, d), 0.0, 1.0);\n" \
 "    float ramp = clamp(H - slot_h, 0.0, H);\n" \
 "    float bot = ramp > 0.5 ? 1.0 - smoothstep(H - ramp, H, y) : 1.0;\n" \

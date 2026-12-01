@@ -854,8 +854,8 @@ int main()
         check(id7.load_profile(source_root() + "vehicles/ID7.conf", &err), "ID7 loads: " + err);
         const FullViewProfile &pr = id7.profile();
         check(pr.map_slot_rect.x == 416 && pr.map_slot_rect.y == 120 && pr.map_slot_rect.w == 1088 &&
-                  pr.map_slot_rect.h == 480 && pr.map_slot_extend == 120 && pr.map_slot_tab == 0 &&
-                  pr.map_slot_feather == 40,
+                  pr.map_slot_rect.h == 480 && pr.map_slot_extend == 120 && pr.map_slot_tab == 816 &&
+                  pr.map_slot_feather == 100,
               "ID7 names the stock slot: " + std::to_string(pr.map_slot_rect.x) + "," +
                   std::to_string(pr.map_slot_rect.y) + " " + std::to_string(pr.map_slot_rect.w) + "x" +
                   std::to_string(pr.map_slot_rect.h) + " +" + std::to_string(pr.map_slot_extend));
@@ -865,9 +865,9 @@ int main()
         check(slot.slot_mode && slot.target == "panel" && slot.rect.x == 416 && slot.rect.y == 120 &&
                   slot.rect.w == 1088 && slot.rect.h == 600,
               "the slot is drawn on the panel, its bottom on the cluster's own");
-        check(slot.map_shape.slot() && slot.map_shape.slot_h == 480 && slot.map_shape.tab_half == 0 &&
-                  slot.map_shape.slot_feather == 40,
-              "the plan carries the ramp's start (the slot's height) and the feather, no tongue");
+        check(slot.map_shape.slot() && slot.map_shape.slot_h == 480 && slot.map_shape.tab_half == 408 &&
+                  slot.map_shape.slot_feather == 100,
+              "the plan carries the ramp's start, the pocket's half width and the feather");
     }
     {
         FullViewEngine g08_slot;
@@ -875,8 +875,8 @@ int main()
                   g08_slot.set_mode("stock", &err),
               "G08 takes the slot as well: " + err);
         const FullViewPlan sp = g08_slot.plan(1920, 720, 1632, 720);
-        check(sp.slot_mode && sp.rect.h == 600 && sp.map_shape.slot_h == 480 && sp.map_shape.tab_half == 0,
-              "G08's slot is the same rectangle");
+        check(sp.slot_mode && sp.rect.h == 600 && sp.map_shape.slot_h == 480 && sp.map_shape.tab_half == 408,
+              "G08's slot is the same pocket");
         /* The HUD cards: the turn card halved on the map's top right, the
          * arrival card outside the map on the HUD's own bottom right. */
         check(sp.guidance_pod.hud && sp.guidance_pod.hud_anchor == 0 &&

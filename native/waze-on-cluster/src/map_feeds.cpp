@@ -76,7 +76,7 @@ void MapFeeds::follow()
          * KOMBI shows its own content again */
         if (cluster_on_) {
             cluster_.reset(new MapFeed(base_));
-            cluster_->set_pod_shift(shift_);
+            cluster_->set_pod_shift(shift_, map_shift_);
             cluster_->set_pod_switch(sw_);
             cluster_->set_stream(live_, frozen_, picture_);
             if (hud_ && hud_->latest(&copy_))
@@ -179,11 +179,12 @@ void MapFeeds::set_cluster(bool on)
     follow();
 }
 
-void MapFeeds::set_pod_shift(const PodShift &shift)
+void MapFeeds::set_pod_shift(const PodShift &shift, const PodShift &map_shift)
 {
     shift_ = shift;
+    map_shift_ = map_shift;
     if (cluster_)
-        cluster_->set_pod_shift(shift);
+        cluster_->set_pod_shift(shift, map_shift);
 }
 
 void MapFeeds::set_pod_switch(const PodSwitch &sw)

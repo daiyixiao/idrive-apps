@@ -119,6 +119,18 @@ bool apply_pod_layout_text(const std::string &text, PodLayout *in, std::string *
             }
             continue;
         }
+        if (key.compare(0, 11, "map_layout_") == 0) {
+            const unsigned idx = PodLayout::index_of(key.substr(11));
+            if (idx >= kLayoutPresets)
+                continue;
+            const char *e = parse_pod_shift(value, &work.map_presets[idx]);
+            if (e) {
+                if (err)
+                    *err = "line " + std::to_string(line_no) + ": " + key + " " + e;
+                return false;
+            }
+            continue;
+        }
         if (key.compare(0, 7, "layout_") == 0) {
             const unsigned idx = PodLayout::index_of(key.substr(7));
             if (idx >= kLayoutPresets)

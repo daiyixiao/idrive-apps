@@ -54,15 +54,17 @@ const unsigned kLayoutPresets = 4;
 extern const char *const kLayoutPresetNames[kLayoutPresets];   /* none, m, camera, both */
 
 struct PodLayout {
-    std::string preset = "none";         /* which of presets[] is in force */
-    PodShift presets[kLayoutPresets];    /* in kLayoutPresetNames order */
-    PodShift adjust;                     /* on top of the preset, every time */
-    PodSwitch cards;                     /* which cards are drawn at all */
+    std::string preset = "none";          /* which of presets[] is in force */
+    PodShift presets[kLayoutPresets];     /* full-panel presets, in kLayoutPresetNames order */
+    PodShift map_presets[kLayoutPresets]; /* small-map presets, in kLayoutPresetNames order */
+    PodShift adjust;                      /* on top of the preset, every time */
+    PodSwitch cards;                      /* which cards are drawn at all */
 
     /* The preset in force plus the adjustment: what the cards move by. */
-    PodShift shift() const
+    PodShift shift(bool small_map = false) const
     {
-        PodShift out = presets[index_of(preset)];
+        const unsigned idx = index_of(preset);
+        PodShift out = small_map ? map_presets[idx] : presets[idx];
         out.speed_dx += adjust.speed_dx;
         out.speed_dy += adjust.speed_dy;
         out.turn_dx += adjust.turn_dx;
