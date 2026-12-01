@@ -626,7 +626,7 @@ int main()
     const FullViewPlan g08_stock = g08_map.plan(1920, 720, 1632, 720);
     check(g08_stock.enabled && g08_stock.target == "panel" && g08_stock.slot_mode && g08_stock.rect.x == 416 &&
               g08_stock.rect.y == 120 && g08_stock.rect.w == 1088 && g08_stock.rect.h == 600,
-          "stock fills the stock slot on the panel, tongue and all");
+          "stock fills the stock slot on the panel, one continuous bottom ramp");
     check(g08_stock.guidance_pod.enabled && g08_stock.trip_pod.enabled && g08_stock.speed_pod.enabled,
           "stock carries the three cards onto the small map");
     check(g08_stock.guidance_pod.map_rect.x == 384 && g08_stock.guidance_pod.map_rect.y == 4 &&

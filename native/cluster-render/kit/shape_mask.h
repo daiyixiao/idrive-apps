@@ -220,34 +220,39 @@
 "    float botA = u_fade.y > 0.5 ? 1.0 - smoothstep(H - u_fade.y, H, y) : 1.0;\n" \
 "    return topA * botA;\n" \
 "}\n" \
-"/* u_arch == 402: the stock navigation slot filled on the panel, with a\n" \
-"   tongue that carries the middle of its bottom edge down to the cluster's\n" \
-"   own bottom. The map target's scene is only 1088x480, so a slot whose\n" \
-"   bottom keeps going past its own last row can only be drawn here, on the\n" \
-"   panel; the sides stay clear and the KOMBI's gauges read through them.\n" \
-"     u_shape = (slot_h, tab_half, feather, 0), quad px\n" \
-"   slot_h is the slot's height inside this quad, tab_half the tongue's half\n" \
-"   width (0: no tongue, a plain rectangle slot_h tall), feather the dissolve\n" \
-"   on every edge. The tongue's own bottom is pushed past the quad's last row\n" \
-"   on purpose, so it has no ramp down there and the picture reaches the\n" \
-"   cluster's edge. */\n" \
+"/* u_arch == 402: the stock navigation slot filled on the panel, its bottom\n" \
+"   dissolving on its way down. The map target's scene is only 1088x480, so a\n" \
+"   slot whose picture runs past its own last row can only be drawn here, on\n" \
+"   the panel; the sides stay clear and the KOMBI's own gauges read through\n" \
+"   them.\n" \
+"     u_shape = (slot_h, unused, feather, 0), quad px\n" \
+"   slot_h is where the bottom ramp starts, feather the dissolve on the top\n" \
+"   and side edges. The first cut of this shape had a tongue -- a 560 px\n" \
+"   wide strip that carried the middle of the bottom edge down to the\n" \
+"   cluster's bottom -- but the tongue's own top edge sat exactly on the\n" \
+"   slot's bottom edge, and both edges are alpha zero there: the picture\n" \
+"   faded out across the whole bottom row, then the tongue faded back in\n" \
+"   under it, a transparent seam and a floating block. On the car that read\n" \
+"   as a map cut in two. There is no contour at the bottom now: the picture\n" \
+"   runs to the quad's last row and fades out over the H - slot_h px above\n" \
+"   it, one continuous ramp, no seam. */\n" \
 "float cluster_slot() {\n" \
 "    float W = 2.0 * max(u_corners.x, 1.0);\n" \
 "    float H = 2.0 * max(u_corners.y, 1.0);\n" \
 "    float x = v_uv.x * W;\n" \
 "    float y = v_uv.y * H;\n" \
 "    float slot_h = clamp(u_shape.x, 1.0, H);\n" \
-"    float tab = clamp(u_shape.y, 0.0, W * 0.5);\n" \
 "    float f = clamp(u_shape.z, 1.0, 400.0);\n" \
-"    vec2 db = abs(vec2(x - W * 0.5, y - slot_h * 0.5)) - vec2(W * 0.5, slot_h * 0.5);\n" \
+"    /* The top edge stays exactly on y = 0 and the bottom edge is pushed\n" \
+"       3 f past the quad's last row, so this rectangle governs the top and\n" \
+"       the sides only; the bottom is the ramp's alone. */\n" \
+"    vec2 db = abs(vec2(x - W * 0.5, y - (H * 0.5 + 1.5 * f)))\n" \
+"            - vec2(W * 0.5, H * 0.5 + 1.5 * f);\n" \
 "    float d = length(max(db, vec2(0.0))) + min(max(db.x, db.y), 0.0);\n" \
-"    if (tab > 0.5 && H > slot_h) {\n" \
-"        float th = (H - slot_h) * 0.5 + 2.0 + f;\n" \
-"        vec2 dt = abs(vec2(x - W * 0.5, y - (slot_h + th))) - vec2(tab, th);\n" \
-"        float d2 = length(max(dt, vec2(0.0))) + min(max(dt.x, dt.y), 0.0);\n" \
-"        d = min(d, d2);\n" \
-"    }\n" \
-"    return clamp(1.0 - smoothstep(-f, 0.0, d), 0.0, 1.0);\n" \
+"    float side = clamp(1.0 - smoothstep(-f, 0.0, d), 0.0, 1.0);\n" \
+"    float ramp = clamp(H - slot_h, 0.0, H);\n" \
+"    float bot = ramp > 0.5 ? 1.0 - smoothstep(H - ramp, H, y) : 1.0;\n" \
+"    return side * bot;\n" \
 "}\n" \
 "float cluster_mask(vec3 f) {\n" \
 "    if (u_arch > 401.5) return cluster_slot();\n" \

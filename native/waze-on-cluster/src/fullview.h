@@ -118,11 +118,14 @@ struct MapShape {
     uint32_t fade_top = 0, fade_bottom = 0;
     uint32_t cy = 0, ry_top = 0, ry_bottom = 0, feather = 0;
     /* The slot shape (arch 402). The map covers the stock navigation slot
-     * whole, its four edges dissolve into the bezel by `slot_feather` px, and
-     * a tongue `tab_half` half-wide runs from the slot's bottom edge down to
-     * the cluster's own bottom -- the middle of the slot keeps the map all
-     * the way down while the sides uncover the KOMBI. `slot_h` is the slot's
-     * height inside the layer's own quad, in quad px. */
+     * whole, its top and side edges dissolve into the bezel by `slot_feather`
+     * px, and from `slot_h` down the picture runs to the layer's own last row,
+     * fading out over those rows (the profile's map_slot_extend). The first
+     * cut carried the middle of the bottom edge down on a tongue instead;
+     * its top edge sat on the slot's bottom edge and both were alpha zero
+     * there, so the map read as cut in two. `tab_half` is kept only so old
+     * profiles parse; the shader no longer reads it. `slot_h` is the ramp's
+     * start inside the layer's own quad, in quad px. */
     uint32_t slot_h = 0, tab_half = 0, slot_feather = 0;
     bool arc() const { return ry_top && ry_bottom; }
     bool slot() const { return slot_h && slot_feather; }

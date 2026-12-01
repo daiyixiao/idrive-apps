@@ -518,15 +518,18 @@ void MapFeed::make_layer()
                 r = q.h / 2;
             vo.corner_rx = vo.corner_ry = r;
             /* The stock slot filled on the panel (arch 402, shape_mask.h's
-             * cluster_slot): the slot whole, its edges dissolved, and the
-             * middle of its bottom edge carried on down to the cluster's own
-             * bottom. It is the one shape whose numbers live in map_shape
-             * rather than shape, because the profile writes them for the
-             * small map and plan() only moves the layer's target. */
+             * cluster_slot): the slot whole, its top and side edges
+             * dissolved, and the bottom one continuous ramp over the extend
+             * rows the layer reaches below the slot. It is the one shape
+             * whose numbers live in map_shape rather than shape, because the
+             * profile writes them for the small map and plan() only moves
+             * the layer's target. u_shape.y is unused since the tongue went
+             * away -- it was the tongue's half width, and the tongue is what
+             * cut the map in two. */
             if (fv.map_shape.slot() && !masked) {
                 vo.shape_arch = 402;
                 vo.shape_trx = fv.map_shape.slot_h;
-                vo.shape_try = fv.map_shape.tab_half;
+                vo.shape_try = 0;
                 vo.shape_brx = fv.map_shape.slot_feather;
                 vo.shape_bry = 0;
                 vo.shape_fade_top = vo.shape_fade_bottom = 0;
