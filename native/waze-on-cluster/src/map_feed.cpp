@@ -529,10 +529,7 @@ void MapFeed::make_layer()
             if (fv.map_shape.slot() && !masked) {
                 vo.shape_arch = 402;
                 vo.shape_trx = fv.map_shape.slot_h;
-                /* u_shape.y is the pocket's half width again (shape_mask.h's
-                 * cluster_slot reads it): the profile's map_slot_tab full
-                 * width, 0 falling back to the shader's own 408. */
-                vo.shape_try = fv.map_shape.tab_half;
+                vo.shape_try = 0;
                 vo.shape_brx = fv.map_shape.slot_feather;
                 vo.shape_bry = 0;
                 vo.shape_fade_top = vo.shape_fade_bottom = 0;
