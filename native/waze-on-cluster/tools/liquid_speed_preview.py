@@ -15,7 +15,7 @@ from contour_preview import arc_alpha, dials, oem_overlay
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROFILE = os.path.join(HERE, "..", "vehicles", "G08.conf")
-OUT = r"D:\BMWAPPS\FullMapOnClusterNew\_liquid_speed_preview.png"
+OUT = r"D:\BMWAPPDEV\FullMapOnClusterNew\_liquid_speed_preview.png"
 
 
 def base_panel():
