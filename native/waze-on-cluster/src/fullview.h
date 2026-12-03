@@ -207,6 +207,7 @@ struct SpeedPod {
     uint32_t fps = 5;           /* refresh cap */
     bool unit = true;           /* small km/h beside the digits */
     bool liquid = false;        /* liquid glass: capsule, lens rim, specular */
+    bool plate = true;          /* 1: glass backdrop, 0: floating halo-only tech digits */
 };
 
 /* The PMG guidance card. Same glass as the speed pod, but its content is
@@ -258,6 +259,19 @@ struct GuidancePod {
      * card parked on the map's label band is drawn plate-less instead. */
     bool plate = true;
     int kind = 0;               /* 0: top turn card, 1: bottom arrival card */
+};
+
+/* The right-dial OEM BC (on-board computer) glass card, fullscreen only:
+ * cycles Trip / TPMS / Media / Off via the steering column BC stalk button. */
+struct BcPod {
+    bool enabled = false;
+    MapRect rect;
+    uint32_t blur = 20;
+    uint32_t feather = 14;
+    uint32_t alpha = 214;
+    uint32_t fps = 1;
+    bool liquid = true;
+    bool plate = true;
 };
 
 /* The phone's maneuver card and its arrival-time bar, lifted out of the
@@ -331,7 +345,8 @@ struct FullViewProfile {
     MapRect map_slot_rect;
     uint32_t map_slot_extend = 0;
     uint32_t map_slot_tab = 0;
-    uint32_t map_slot_feather = 40;    /* The stock silhouette as an 8-bit alpha mask beside the profile, bound
+    uint32_t map_slot_feather = 40;
+    bool map_cards_on_panel = false;    /* The stock silhouette as an 8-bit alpha mask beside the profile, bound
      * as the map layer's own alpha: outside it the map is transparent and
      * the stock KOMBI scene shows through, with a soft feathered edge
      * instead of the parametric rounded rectangle. Empty: no mask. */
@@ -360,6 +375,7 @@ struct FullViewProfile {
     SpeedPod speed_pod;         /* the self-drawn liquid-glass speed */
     GuidancePod guidance_pod;    /* top: arrow + distance + the road */
     GuidancePod trip_pod;        /* top right: what is left, and when we arrive */
+    BcPod bc_pod;               /* right dial: OEM BC (Trip/TPMS/Media) */
     InfoPods info_pods;         /* maneuver card and arrival time, as glass */
     /* Where the three cards sit on this bezel: a preset per dash variant and
      * the one in force. The rects above are the measured place; a preset
@@ -383,6 +399,7 @@ struct FullViewPlan {
      * then place themselves with their map_rects plus this plan's origin,
      * because those rects were measured in the 1088x480 slot's own pixels. */
     bool slot_mode = false;
+    bool map_cards_on_panel = false;
     std::string shape_mask;         /* r8 silhouette mask, absolute path; empty: none */
     uint32_t shape_mask_w = 0, shape_mask_h = 0;
     MapRect speed_window;           /* mask-local window over the factory speed; unset: none */
@@ -394,6 +411,7 @@ struct FullViewPlan {
     SpeedPod speed_pod;                /* the self-drawn liquid-glass speed */
     GuidancePod guidance_pod;           /* top: arrow, distance, road */
     GuidancePod trip_pod;               /* top right: remaining and arrival */
+    BcPod bc_pod;                       /* right dial: OEM BC (Trip/TPMS/Media) */
     InfoPods info_pods;                /* maneuver card and arrival time, as glass */
     std::string warning;
 };

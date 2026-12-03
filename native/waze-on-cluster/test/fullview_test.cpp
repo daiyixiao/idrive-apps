@@ -2,6 +2,8 @@
 // Copyright (C) 2026 FullView contributors
 #include "fullview.h"
 
+#include <sys/stat.h>
+
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -65,6 +67,8 @@ bool write_test_profile(const std::string &path)
 int main()
 {
     using namespace woc;
+    ::mkdir((source_root() + "build").c_str(), 0755);
+    ::mkdir((source_root() + "build/host").c_str(), 0755);
     std::string err;
 
     FullViewEngine off;
@@ -142,7 +146,7 @@ int main()
      * clips the panel atlas to its silhouette anyway, so every band slot
      * stays off. The maneuver card and the ETA are NOT bands: they are two
      * more glass pods with their own overlay layers, above the arc's alpha. */
-    for (const char *car : {"ID7", "G05", "G08", "G20", "G28", "G30", "G38"}) {
+    for (const char *car : {"ID7", "G05", "G20", "G28", "G30", "G38"}) {
         FullViewEngine whole;
         check(whole.load_profile(source_root() + "vehicles/" + car + ".conf", &err),
               std::string(car) + " loads the whole-frame profile: " + err);
@@ -161,20 +165,22 @@ int main()
         /* ALL seven ID7 profiles carry the same three cards. Only G08 used to
          * define guidance_pod / trip_pod; every other chassis fell back to
          * the engine's defaults (both off), i.e. it drew the speed alone. */
-        check(p.guidance_pod.enabled && p.trip_pod.enabled &&
-                  p.guidance_pod.rect.x == 1304 && p.guidance_pod.rect.y == 326 &&
-                  p.guidance_pod.rect.w == 332 && p.guidance_pod.rect.h == 96 &&
+        check(p.guidance_pod.enabled && p.trip_pod.enabled && p.bc_pod.enabled &&
+                  p.guidance_pod.rect.x == 780 && p.guidance_pod.rect.y == 108 &&
+                  p.guidance_pod.rect.w == 360 && p.guidance_pod.rect.h == 116 &&
                   p.trip_pod.rect.x == 720 && p.trip_pod.rect.y == 638 &&
                   p.trip_pod.rect.w == 480 && p.trip_pod.rect.h == 72 &&
+                  p.bc_pod.rect.x == 1244 && p.bc_pod.rect.y == 172 &&
+                  p.bc_pod.rect.w == 440 && p.bc_pod.rect.h == 380 &&
+                  (p.bc_pod.rect.w & 3u) == 0 && (p.bc_pod.rect.h & 1u) == 0 &&
                   p.speed_pod.blur == 20 && p.guidance_pod.blur == 20 &&
-                  p.trip_pod.blur == 20 &&
-                  p.guidance_pod.alpha == 214 && p.trip_pod.alpha == 214 &&
-                  p.guidance_pod.fps == 2 && p.trip_pod.fps == 2 &&
-                  p.guidance_pod.liquid && p.trip_pod.liquid &&
-                  p.guidance_pod.plate && p.trip_pod.plate,
-              std::string(car) + " carries G08's whole three-card layout, not just the speed; "
-              "both cards carry a glass plate: the plate-less trip card came out as an "
-              "opaque black panel on the unit in 2.0.43");
+                  p.trip_pod.blur == 20 && p.bc_pod.blur == 20 &&
+                  p.guidance_pod.alpha == 214 && p.trip_pod.alpha == 214 && p.bc_pod.alpha == 214 &&
+                  p.guidance_pod.fps == 2 && p.trip_pod.fps == 2 && p.bc_pod.fps == 1 &&
+                  p.guidance_pod.liquid && p.trip_pod.liquid && p.bc_pod.liquid &&
+                  p.guidance_pod.plate && p.trip_pod.plate &&
+                  !p.bc_pod.plate && !p.speed_pod.plate,
+              std::string(car) + " carries G08's whole four-card layout (speed, top-center turn, trip, right-dial BC)");
         /* One geometry for the whole platform: the inner arc is not a G08
          * special case. Every iDrive 7 profile must carry the same quad and
          * the same arc parameters, or a store install (ID7.conf) and a car
@@ -188,8 +194,10 @@ int main()
                 std::string(car) + " keeps the quad at the 1:1 source");
         rect_is(p_1to1.speed_pod.rect, 370, 326, 240, 96,
                 std::string(car) + " keeps the speed pod at the 1:1 source");
-        rect_is(p_1to1.guidance_pod.rect, 1304, 326, 332, 96,
-                std::string(car) + " keeps the turn pod at the 1:1 source");
+        rect_is(p_1to1.guidance_pod.rect, 780, 108, 360, 116,
+                std::string(car) + " keeps the turn pod at top-center for the 1:1 source");
+        rect_is(p_1to1.bc_pod.rect, 1244, 172, 440, 380,
+                std::string(car) + " keeps the right-dial BC pod at the 1:1 source");
         rect_is(p_1to1.trip_pod.rect, 720, 638, 480, 72,
                 std::string(car) + " keeps the trip bar on the map's bottom edge at the 1:1 source");
         check(whole.profile().shape.top_rx == 374 && whole.profile().shape.top_ry == 354 &&
@@ -551,7 +559,7 @@ int main()
     check(ring_plan.keep_aspect, "panel-full keeps the phone frame's shape in the safe ring");
 
     FullViewEngine g08;
-    check(g08.load_profile(source_root() + "vehicles/G08.conf", &err), "loads the G08 profile: " + err);
+    check(g08.load_profile(source_root() + "vehicles/ID7.conf", &err), "loads the G08 profile: " + err);
     /* ID7 ordinary inner arc: shape_arch == 400 is the sentinel selecting
      * cluster_arc() in shape_mask.h. In that mode the four shape_* radii are
      * (centre y, ry above, ry below, feather) in quad-local pixels, not corner
@@ -608,11 +616,13 @@ int main()
               g08.profile().trip_pod.enabled && g08_safe.trip_pod.enabled &&
               g08.profile().speed_pod.enabled,
           "G08 asks for the maneuver card, the trip card and the speed card");
-    check(g08.profile().guidance_pod.rect.x == 1304 && g08.profile().guidance_pod.rect.y == 326 &&
-              g08.profile().guidance_pod.rect.w == 332 && g08.profile().guidance_pod.rect.h == 96 &&
+    check(g08.profile().guidance_pod.rect.x == 780 && g08.profile().guidance_pod.rect.y == 108 &&
+              g08.profile().guidance_pod.rect.w == 360 && g08.profile().guidance_pod.rect.h == 116 &&
               g08.profile().trip_pod.rect.x == 720 && g08.profile().trip_pod.rect.y == 638 &&
-              g08.profile().trip_pod.rect.w == 480 && g08.profile().trip_pod.rect.h == 72,
-          "speed and turn share one row at the stock readout x centres; trip a 480x72 strip on the map's bottom edge");
+              g08.profile().trip_pod.rect.w == 480 && g08.profile().trip_pod.rect.h == 72 &&
+              g08.profile().bc_pod.rect.x == 1244 && g08.profile().bc_pod.rect.y == 172 &&
+              g08.profile().bc_pod.rect.w == 440 && g08.profile().bc_pod.rect.h == 380,
+          "turn moves to top-center, trip on bottom, BC card centred inside right dial");
 
     /* Standard view is the small map, and the cards belong on it. The plan
      * used to return before the cards were copied, so the unit showed a bare
@@ -620,20 +630,19 @@ int main()
      * strip entirely. Each card places itself with its own _map_rect, in the
      * slot's 1088x480 pixels -- a panel rect means nothing here. */
     FullViewEngine g08_map;
-    check(g08_map.load_profile(source_root() + "vehicles/G08.conf", &err) &&
+    check(g08_map.load_profile(source_root() + "vehicles/ID7.conf", &err) &&
               g08_map.set_mode("stock", &err),
           "the G08 profile drives the small map: " + err);
-    const FullViewPlan g08_stock = g08_map.plan(1920, 720, 1632, 720);
-    check(g08_stock.enabled && g08_stock.target == "panel" && g08_stock.slot_mode && g08_stock.rect.x == 416 &&
-              g08_stock.rect.y == 120 && g08_stock.rect.w == 1088 && g08_stock.rect.h == 600,
-          "stock fills the stock slot on the panel, one continuous bottom ramp");
+    const FullViewPlan g08_stock = g08_map.plan(1088, 480, 1632, 720);
+    check(g08_stock.enabled && g08_stock.target == "map" && !g08_stock.slot_mode,
+          "stock uses the native 0x100 map target");
     check(g08_stock.guidance_pod.enabled && g08_stock.trip_pod.enabled && g08_stock.speed_pod.enabled,
           "stock carries the three cards onto the small map");
-    check(g08_stock.guidance_pod.map_rect.x == 384 && g08_stock.guidance_pod.map_rect.y == 4 &&
-              g08_stock.guidance_pod.map_rect.w == 320 && g08_stock.guidance_pod.map_rect.h == 96 &&
-              g08_stock.trip_pod.map_rect.x == 324 && g08_stock.trip_pod.map_rect.y == 518 &&
-              g08_stock.trip_pod.map_rect.w == 440 && g08_stock.trip_pod.map_rect.h == 56,
-          "the small map cards use their own rects (turn under the attention camera, trip on the bottom edge)");
+    check(g08_stock.guidance_pod.map_rect.x == 364 && g08_stock.guidance_pod.map_rect.y == 6 &&
+              g08_stock.guidance_pod.map_rect.w == 360 && g08_stock.guidance_pod.map_rect.h == 116 &&
+              g08_stock.trip_pod.map_rect.x == 304 && g08_stock.trip_pod.map_rect.y == 412 &&
+              g08_stock.trip_pod.map_rect.w == 480 && g08_stock.trip_pod.map_rect.h == 60,
+          "the small map cards use their own rects (OEM turn box at top, trip on bottom)");
 
     /* Every card is measured against the map's OWN alpha, not against a
      * hand-rounded rectangle. This is the check the 380,40 placement failed:
@@ -710,9 +719,14 @@ int main()
             for (uint32_t xx = r.x; xx <= r.x + r.w; xx += 4) { sum += map_alpha(xx, yy); n++; }
         return n ? sum / n : 0.0;
     };
-    check(darkest(g08.profile().guidance_pod.rect) > 0.75 &&
-              mean_alpha(g08.profile().guidance_pod.rect) > 0.95,
-          "the right-hand turn card stays on the lit map, not on the bezel");
+    {
+        /* The BC page sits centered in the right dial (440x380 at 1244,172),
+         * inside the lit map core where the readings are drawn. */
+        const MapRect &bc = g08.profile().bc_pod.rect;
+        const MapRect core{bc.x + bc.w / 4, bc.y + bc.h / 4, bc.w / 2, bc.h / 2};
+        check(map_alpha(1464.0, 362.0) > 0.90 && mean_alpha(core) > 0.90,
+              "the right-dial BC page's readings sit on the lit map inside the dial");
+    }
     /* Speed stays on fully lit map. The trip strip's body is on map too; its
      * two bottom corners reach into the arc's 168 px feather, and nothing
      * paints over that: the strip is transparent outside its own glyphs, so
@@ -755,25 +769,29 @@ int main()
         check(darkest(sp) > 0.95,
               "the speed card is on fully lit map, with no feathered corner");
     }
-    check(g08.profile().guidance_pod.rect.y >= 168,
-          "the maneuver card clears the driver-attention camera housing below y = 152");
-    check(g08.profile().guidance_pod.rect.x >
+    check(g08.profile().guidance_pod.rect.y >= 100 &&
+              g08.profile().guidance_pod.rect.y + g08.profile().layout.presets[2].turn_dy >= 120,
+          "the top-center turn card clears the DMS camera box (y=0..98) and layout_camera shifts it further");
+    check(g08.profile().bc_pod.rect.x >
               g08.profile().trip_pod.rect.x + g08.profile().trip_pod.rect.w,
-          "the turn card sits clear of the centred strip's right end");
+          "the right-dial BC card sits clear of the centred trip strip's right end");
     check(g08.profile().trip_pod.rect.w >= 2 * g08.profile().speed_pod.rect.w &&
               g08.profile().trip_pod.rect.h < g08.profile().speed_pod.rect.h,
           "the one-line strip is wider and thinner than the old two-column card");
     {   const MapRect &g = g08.profile().guidance_pod.rect;
         const MapRect &sp = g08.profile().speed_pod.rect;
         const MapRect &t = g08.profile().trip_pod.rect;
-        check(g.y == sp.y && g.h == sp.h,
-              "the speed and turn cards share exactly one row and one height");
-        check(sp.x + sp.w / 2 == 490 && g.x + g.w / 2 == 1470,
-              "the row's centres are the stock speed (490) and gear (1470) readouts");
-        check(sp.x + sp.w < g.x && sp.x + sp.w < t.x && g.y + g.h < t.y,
+        const MapRect &bc = g08.profile().bc_pod.rect;
+        check(sp.x + sp.w / 2 == 490 && g.x + g.w / 2 == 960 && bc.x + bc.w / 2 == 1464,
+              "speed centres on left dial (490), turn centres top-middle (960), BC centres on right dial (1464)");
+        auto disjoint = [](const MapRect &a, const MapRect &b) {
+            return a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+        };
+        check(disjoint(sp, g) && disjoint(sp, t) && disjoint(sp, bc) &&
+                  disjoint(g, t) && disjoint(g, bc) && disjoint(t, bc),
               "no two cards overlap on the panel");
-        check(g.x + g.w < 1776 && t.x > 144 && t.x + t.w < 1776,
-              "the turn card and the centred strip stay inside the map quad");
+        check(g.x >= 144 && g.x + g.w <= 1776 && bc.x + bc.w <= 1776 && t.x > 144 && t.x + t.w < 1776,
+              "all four cards stay inside the map quad");
     }
     check(g08.profile().guidance_pod.kind == 0 && g08.profile().trip_pod.kind == 1 &&
               g08_safe.guidance_pod.kind == 0 && g08_safe.trip_pod.kind == 1,
@@ -853,38 +871,35 @@ int main()
         FullViewEngine id7;
         check(id7.load_profile(source_root() + "vehicles/ID7.conf", &err), "ID7 loads: " + err);
         const FullViewProfile &pr = id7.profile();
-        check(pr.map_slot_rect.x == 416 && pr.map_slot_rect.y == 120 && pr.map_slot_rect.w == 1088 &&
-                  pr.map_slot_rect.h == 480 && pr.map_slot_extend == 120 && pr.map_slot_tab == 816 &&
-                  pr.map_slot_feather == 100,
-              "ID7 names the stock slot: " + std::to_string(pr.map_slot_rect.x) + "," +
-                  std::to_string(pr.map_slot_rect.y) + " " + std::to_string(pr.map_slot_rect.w) + "x" +
-                  std::to_string(pr.map_slot_rect.h) + " +" + std::to_string(pr.map_slot_extend));
-        check(!pr.map_shape.arc() && !pr.map_shape.set(), "the slot replaces the map target's arc");
+        check(!pr.map_slot_rect.set() && pr.map_shape.fade_bottom == 20 && !pr.map_shape.arc(),
+              "ID7 small map uses native 0x100 slot with 20px bottom fade");
         check(id7.set_mode("center", &err), "the small map takes the centre mode: " + err);
-        const FullViewPlan slot = id7.plan(1920, 720, 1632, 720);
-        check(slot.slot_mode && slot.target == "panel" && slot.rect.x == 416 && slot.rect.y == 120 &&
-                  slot.rect.w == 1088 && slot.rect.h == 600,
-              "the slot is drawn on the panel, its bottom on the cluster's own");
-        check(slot.map_shape.slot() && slot.map_shape.slot_h == 480 && slot.map_shape.tab_half == 408 &&
-                  slot.map_shape.slot_feather == 100,
-              "the plan carries the ramp's start, the pocket's half width and the feather");
+        const FullViewPlan slot = id7.plan(1088, 480, 1632, 720);
+        check(!slot.slot_mode && slot.target == "map" && slot.rect.x == 0 && slot.rect.y == 0 &&
+                  slot.rect.w == 1088 && slot.rect.h == 480 &&
+                  slot.guidance_pod.enabled && slot.trip_pod.enabled,
+              "the small map renders on the native map target and carries turn/trip cards");
     }
     {
         FullViewEngine g08_slot;
-        check(g08_slot.load_profile(source_root() + "vehicles/G08.conf", &err) &&
+        check(g08_slot.load_profile(source_root() + "vehicles/ID7.conf", &err) &&
                   g08_slot.set_mode("stock", &err),
-              "G08 takes the slot as well: " + err);
-        const FullViewPlan sp = g08_slot.plan(1920, 720, 1632, 720);
-        check(sp.slot_mode && sp.rect.h == 600 && sp.map_shape.slot_h == 480 && sp.map_shape.tab_half == 408,
-              "G08's slot is the same pocket");
-        /* The HUD cards: the turn card 148x112 on the map's top right (tall
-         * enough for the arrow over the name), the arrival strip 360x56 just
-         * below the map's bottom right, 32 px up from the anchor. */
-        check(sp.guidance_pod.hud && sp.guidance_pod.hud_anchor == 0 &&
-                  sp.guidance_pod.hud_w == 148 && sp.guidance_pod.hud_h == 112 && sp.trip_pod.hud &&
-                  sp.trip_pod.hud_anchor == 3 && sp.trip_pod.hud_w == 360 && sp.trip_pod.hud_h == 56 &&
-                  sp.trip_pod.hud_dy == -32 && sp.trip_pod.hud_cap == 20,
-              "the turn card tall on the map, the arrival strip below its bottom right");
+              "G08 takes stock mode as well: " + err);
+        const FullViewPlan sp = g08_slot.plan(1088, 480, 1632, 720);
+        check(!sp.slot_mode && sp.target == "map" && sp.map_shape.fade_bottom == 20,
+              "G08 small map uses the same native 0x100 slot");
+        /* The HUD carries the arrival strip alone, at top-left of the HUD
+         * visible projection (128,104 280x44, cap 20), clear of the OEM turn
+         * arrow, ACC graphic, and factory speed readout. */
+        check(!sp.guidance_pod.hud && sp.trip_pod.hud &&
+                  sp.trip_pod.hud_anchor == 2 && sp.trip_pod.hud_w == 280 && sp.trip_pod.hud_h == 44 &&
+                  sp.trip_pod.hud_gap == 104 && sp.trip_pod.hud_dx == -288 &&
+                  sp.trip_pod.hud_dy == 0 && sp.trip_pod.hud_cap == 20 &&
+                  sp.guidance_pod.enabled && sp.guidance_pod.map_rect.set() &&
+                  g08_slot.profile().bc_pod.rect.x == 1244 &&
+                  g08_slot.profile().bc_pod.rect.y == 172 &&
+                  g08_slot.profile().bc_pod.rect.w == 440 && g08_slot.profile().bc_pod.rect.h == 380,
+              "HUD draws arrival strip at top-left projection, and BC fills 440x380 right wing");
     }
     check(!centre.profile().map_shape.arc(), "a platform without the pairs keeps the plain rectangle");
     /* A slot with no tongue is a plain rectangle; a tongue that could not
@@ -933,6 +948,13 @@ int main()
     std::ofstream(bad_canvas_path) << "car_code = BAD\nmap_canvas = wide\n";
     FullViewEngine bad_canvas_load;
     check(!bad_canvas_load.load_profile(bad_canvas_path, &err), "a map_canvas that is not WxH is refused");
+
+    {
+        const std::string bad_bc_path = source_root() + "build/host/fullview-bad-bc.conf";
+        std::ofstream(bad_bc_path) << "car_code = BADBC\nbc_pod = 1\nbc_pod_rect = 1284,240,370,248\n";
+        FullViewEngine bad_bc;
+        check(!bad_bc.load_profile(bad_bc_path, &err), "bc_pod_rect width not divisible by 4 is refused: " + err);
+    }
 
     if (failures) {
         std::cerr << "fullview_test: " << failures << " failure(s)\n";

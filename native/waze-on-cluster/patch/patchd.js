@@ -418,8 +418,9 @@ function saveLater(settings, withProfiles) {
  * driver: the bezel is the same whoever is driving. */
 var LAYOUT_CONF = process.env.WOC_LAYOUT_CONF || path.join(STATE_DIR, 'layout.conf');
 var LAYOUT_PRESETS = ['none', 'm', 'camera', 'both'];
-var LAYOUT_CARDS = ['speed', 'turn', 'trip'];
-var LAYOUT_SHIFT_KEYS = ['speed_pod_dx', 'speed_pod_dy', 'turn_pod_dx', 'turn_pod_dy', 'trip_pod_dx', 'trip_pod_dy'];
+var LAYOUT_CARDS = ['speed', 'turn', 'trip', 'bc'];
+var LAYOUT_SHIFT_KEYS = ['speed_pod_dx', 'speed_pod_dy', 'turn_pod_dx', 'turn_pod_dy', 'trip_pod_dx', 'trip_pod_dy',
+                         'map_turn_pod_dx', 'map_turn_pod_dy', 'map_trip_pod_dx', 'map_trip_pod_dy'];
 var LAYOUT_MAX = 4096;
 /* The write that waits (saveLayout): read by layoutNow, so a reply never
  * reports a press back to its old place. */
@@ -429,7 +430,7 @@ var layoutSave = null;
  * holds: the preset's name, one switch a card, six offsets. */
 function layoutNow() {
     var conf = readConf(LAYOUT_CONF);
-    var out = { layout_preset: 'none', card_speed: 1, card_turn: 1, card_trip: 1 };
+    var out = { layout_preset: 'none', card_speed: 1, card_turn: 1, card_trip: 1, card_bc: 1 };
     LAYOUT_SHIFT_KEYS.forEach(function (k) { out[k] = 0; });
     if (LAYOUT_PRESETS.indexOf(conf.layout_preset) >= 0) out.layout_preset = conf.layout_preset;
     LAYOUT_CARDS.forEach(function (c) {

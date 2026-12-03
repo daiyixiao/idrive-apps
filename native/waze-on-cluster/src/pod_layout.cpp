@@ -146,7 +146,7 @@ bool apply_pod_layout_text(const std::string &text, PodLayout *in, std::string *
         if (key.compare(0, 5, "card_") == 0) {
             const std::string name = key.substr(5);
             bool *flag = name == "speed" ? &work.cards.speed : name == "turn" ? &work.cards.turn
-                         : name == "trip" ? &work.cards.trip : nullptr;
+                         : name == "trip" ? &work.cards.trip : name == "bc" ? &work.cards.bc : nullptr;
             if (!flag)
                 continue;   /* a card from a later version: not ours to judge */
             int v = 0;
@@ -171,6 +171,14 @@ bool apply_pod_layout_text(const std::string &text, PodLayout *in, std::string *
             slot = &work.adjust.trip_dx;
         else if (key == "trip_pod_dy")
             slot = &work.adjust.trip_dy;
+        else if (key == "map_turn_pod_dx")
+            slot = &work.map_adjust.turn_dx;
+        else if (key == "map_turn_pod_dy")
+            slot = &work.map_adjust.turn_dy;
+        else if (key == "map_trip_pod_dx")
+            slot = &work.map_adjust.trip_dx;
+        else if (key == "map_trip_pod_dy")
+            slot = &work.map_adjust.trip_dy;
         if (!slot)
             continue;   /* a key we do not know: left for a later version */
         if (!whole(value, slot)) {

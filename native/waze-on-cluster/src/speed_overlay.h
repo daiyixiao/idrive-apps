@@ -127,6 +127,9 @@ bool speed_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h, cons
                         const SpeedOverlaySpec &spec, std::vector<uint8_t> *atlas,
                         std::vector<uint8_t> *alpha);
 
+/* Atomic RGBA8888 rendering for plate-less speed pod (zero RGB/mask desync). */
+bool speed_overlay_draw_rgba(const SpeedOverlaySpec &spec, std::vector<uint8_t> *rgba);
+
 /* Ten dw x dh alpha glyphs, one per digit, 0..9. Exposed for the host test:
  * the segments must be solid and the corners must not bleed into each other. */
 void speed_seven_segment(uint32_t dw, uint32_t dh, uint32_t thickness, std::vector<uint8_t> glyphs[10]);
@@ -246,10 +249,13 @@ enum GuidanceCardKind {
 struct GuidanceData {
     int turn = kTurnNone;         /* 0: no maneuver reported for this reading */
     int distance_m = -1;          /* to the NEXT TURN; -1: unknown */
+    int next_turn = kTurnNone;    /* follow-up maneuver after the first; 0: none */
+    int next_dist_m = -1;         /* distance of follow-up maneuver; -1: unknown */
     int remain_m = -1;            /* whole route left; -1: unknown */
     int arrival_hh = -1, arrival_mm = -1;  /* clock of arrival, -1: unknown */
     int eta_min = -1;             /* minutes left, -1: unknown */
     std::string road;             /* the street to turn onto, "" when unknown */
+    std::string lanes;            /* compact lane strip: e.g. "L:0,S:1,SR:1,R:0" */
     /* Set by the feed from GuidanceEventList itself: an empty / INVALID view
      * means the route was cancelled or finished. waypoints keep arriving for
      * a while afterwards (travelTime, estimatedArrivalTime) and used to leave
@@ -336,6 +342,7 @@ struct GuidanceOverlaySpec {
      * carries its own value rather than a percentage of a height it shares
      * with the panel's card. */
     uint32_t cap = 0;
+    bool oem_box = false;         /* BMW iDrive 7 0x105 two-column turn box with lanes & next turn */
     GuidanceData data;
 };
 
@@ -353,6 +360,24 @@ void guidance_overlay_content(const GuidanceOverlaySpec &spec, std::vector<uint8
 bool guidance_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h,
                            const SpeedSourceWindow &win, const GuidanceOverlaySpec &spec,
                            std::vector<uint8_t> *atlas, std::vector<uint8_t> *alpha);
+
+/* Atomic RGBA8888 rendering for plate-less guidance/trip strip (zero RGB/mask desync). */
+bool guidance_overlay_draw_rgba(const GuidanceOverlaySpec &spec, std::vector<uint8_t> *rgba);
+
+/* Shared text & liquid-glass compositing helpers for overlay cards (BC card). */
+uint32_t overlay_text_width(const char *text, uint32_t th);
+void overlay_put_text(std::vector<uint8_t> *mask, uint32_t w, uint32_t h, const char *text,
+                      uint32_t x0, uint32_t y0, uint32_t th);
+uint32_t overlay_run_width_scaled(const char *text, uint32_t cap, uint32_t han_em);
+void overlay_put_run_scaled(std::vector<uint8_t> *mask, uint32_t w, uint32_t h, uint32_t x0,
+                            int baseline, uint32_t cap, uint32_t han_em, const char *text);
+std::string overlay_clip_run_scaled(const std::string &text, uint32_t cap, uint32_t han_em, uint32_t room);
+bool overlay_draw_glass_masked(const uint8_t *src, uint32_t src_w, uint32_t src_h,
+                               const SpeedSourceWindow &win, const SpeedOverlaySpec &spec,
+                               const std::vector<uint8_t> &fg,
+                               const std::vector<uint8_t> *fg_u,
+                               const std::vector<uint8_t> *fg_v,
+                               std::vector<uint8_t> *atlas, std::vector<uint8_t> *alpha);
 
 }  // namespace woc
 

@@ -225,7 +225,7 @@
           "rows": [
             {
               "Text": {
-                "value": "Logs",
+                "value": "Cards",
                 "type": "Text"
               }
             }
@@ -247,7 +247,7 @@
           "rows": [
             {
               "Text": {
-                "value": "Logs",
+                "value": "HUD",
                 "type": "Text"
               }
             }
@@ -705,6 +705,12 @@
     "3": {
       "type": "state",
       "name": "ST_OnlineApps_WazeClusterCards",
+      "properties": {
+        "ParentState": {
+          "value": 1,
+          "type": "UInt"
+        }
+      },
       "components": {
         "110": {
           "type": "title",
@@ -1055,6 +1061,12 @@
     "4": {
       "type": "state",
       "name": "ST_OnlineApps_WazeClusterHud",
+      "properties": {
+        "ParentState": {
+          "value": 1,
+          "type": "UInt"
+        }
+      },
       "components": {
         "120": {
           "type": "title",

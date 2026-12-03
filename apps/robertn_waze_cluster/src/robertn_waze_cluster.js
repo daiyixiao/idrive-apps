@@ -316,7 +316,11 @@ class WazeClusterApp extends OnlineApp {
         }));
         this._components[CARD_WHICH_NAME].on('action', (ev) => this._press(CARD_WHICH_NAME, () => {
             delete this._written[`cell:${CARD_WHICH_NAME}:SelectedItem`];
-            this._cardWhich = CARD_NAMES[ev && ev.row] || CARD_NAMES[0];
+            let picked = CARD_NAMES[ev && ev.row] || CARD_NAMES[0];
+            if (this._control.fullviewMode() === 'stock' && picked === 'speed') {
+                picked = 'turn';
+            }
+            this._cardWhich = picked;
             this._render();
         }));
         Object.keys(CARD_MOVE_NAMES).forEach((dir) =>
@@ -678,11 +682,15 @@ class WazeClusterApp extends OnlineApp {
          * box and the buttons are greyed rather than lying. */
         this._write(HEAD_CARDS_NAME, t('Cards'));
         const cards = c.canChangeCards();
+        const isStock = c.fullviewMode() === 'stock';
+        if (isStock && this._cardWhich === 'speed') {
+            this._cardWhich = 'turn';
+        }
         CARD_NAMES.forEach((name) => {
             const box = CARD_ON_NAMES[name];
             this._write(box, t(CARD_NAME_WORDS[name]));
             this._setSelected(box, c.cardOn(name) === true);
-            this._setEnabled(box, cards && c.cardOn(name) !== null);
+            this._setEnabled(box, cards && !(isStock && name === 'speed') && c.cardOn(name) !== null);
         });
         const preset = CARD_PRESETS.indexOf(c.cardPreset());
         this._writeCell(CARD_PRESET_NAME, 'HeaderText', t('Dashboard'), 'Text');

@@ -163,10 +163,132 @@ function limitOf(ev) {
 }
 
 function blank() {
-    return { turn: TURN_NONE, distance_m: -1, remain_m: -1, arrival_hh: -1,
-             arrival_mm: -1, eta_min: -1, road: '', road_rank: 0, last: 0,
+    return { turn: TURN_NONE, distance_m: -1, next_turn: TURN_NONE, next_dist_m: -1,
+             remain_m: -1, arrival_hh: -1,
+             arrival_mm: -1, eta_min: -1, road: '', lanes: '', lane_at: 0, road_rank: 0, last: 0,
              maneuver_at: 0, nx_at: 0, turn_rank: 0, turn_at: 0,
              nav_active: 0, limit_kmh: -1 };
+}
+
+/* Encode lane guidance from BMW SOME/IP (Guidance.currentLaneGuiding or
+ * GuidanceEventList laneChange/laneGuiding events) as a compact comma list:
+ *   "R/S,S/,/L" (active/passive branches per lane) or legacy "S:1,R:0".
+ * Letters: L left, l slight-left, S straight, r slight-right, R right, U uturn.
+ * Max 8 lanes. */
+function laneDirCode(raw) {
+    if (typeof raw !== 'string') return '';
+    var s = raw.toUpperCase();
+    if (!s || s === 'NONE' || s === 'UNDEFINED' || s === 'INVALID') return '';
+    if (/UTURN|U_TURN/.test(s)) return 'U';
+    if (/SLIGHT_LEFT|HALF_LEFT|KEEP_LEFT|BEAR_LEFT/.test(s)) return 'l';
+    if (/SLIGHT_RIGHT|HALF_RIGHT|KEEP_RIGHT|BEAR_RIGHT/.test(s)) return 'r';
+    if (/HARD_LEFT|LEFT/.test(s)) return 'L';
+    if (/HARD_RIGHT|RIGHT/.test(s)) return 'R';
+    if (/STRAIGHT|AHEAD|FORWARD|^ON$/.test(s)) return 'S';
+    return '';
+}
+function laneActive(item) {
+    if (!item || typeof item !== 'object') return 0;
+    var keys = Object.keys(item);
+    for (var i = 0; i < keys.length; i++) {
+        var k = keys[i], v = item[k];
+        if (/recommend|active|select|prefer|highlight|follow|valid/i.test(k)) {
+            if (v === true || v === 1 || v === '1') return 1;
+            if (typeof v === 'string' && /RECOMMEND|ACTIVE|PREFER|YES|TRUE|FOLLOW|OPTIMAL/i.test(v))
+                return 1;
+        }
+        if (/status|type|usage|color|colour/i.test(k) && typeof v === 'string') {
+            if (/RECOMMEND|ACTIVE|PREFER|HIGHLIGHT|OPTIMAL|WHITE/i.test(v)) return 1;
+        }
+    }
+    return 0;
+}
+function extractLaneToken(item) {
+    if (!item || typeof item !== 'object') return '';
+    if (Array.isArray(item.lanes) || Array.isArray(item.rows)) return '';
+    if (item.directionsToFollow !== undefined || item.directionToFollow !== undefined ||
+        item.otherDirections !== undefined) {
+        var act = '', pas = '';
+        var hl = item.isHighlighted !== false;
+        function addDirs(src, isAct) {
+            if (!src) return;
+            var arr = Array.isArray(src) ? src : [src];
+            for (var i = 0; i < arr.length; i++) {
+                var c = laneDirCode(arr[i]);
+                if (!c) continue;
+                if (isAct) {
+                    if (act.indexOf(c) < 0) act += c;
+                } else {
+                    if (act.indexOf(c) < 0 && pas.indexOf(c) < 0) pas += c;
+                }
+            }
+        }
+        addDirs(item.directionsToFollow, hl);
+        addDirs(item.directionToFollow, hl);
+        addDirs(item.otherDirections, false);
+        if (act || pas) return act + '/' + pas;
+        return '';
+    }
+    var codes = '';
+    function collect(x, depth) {
+        if (depth > 4 || x === null || x === undefined) return;
+        if (typeof x === 'string') {
+            var c = laneDirCode(x);
+            if (c && codes.indexOf(c) < 0) codes += c;
+            return;
+        }
+        if (Array.isArray(x)) {
+            for (var i = 0; i < x.length; i++) collect(x[i], depth + 1);
+            return;
+        }
+        if (typeof x === 'object') {
+            var ks = Object.keys(x);
+            for (var j = 0; j < ks.length; j++) {
+                if (/dir|arrow|maneuver|turn|lane|exit|divider/i.test(ks[j]))
+                    collect(x[ks[j]], depth + 1);
+            }
+        }
+    }
+    collect(item, 0);
+    if (!codes) return '';
+    return codes + ':' + laneActive(item);
+}
+function extractLanes(v, depth) {
+    if (!v || typeof v !== 'object' || (depth || 0) > 6) return '';
+    if (Array.isArray(v.rows)) {
+        for (var r = 0; r < v.rows.length; r++) {
+            var row = v.rows[r];
+            if (row && Array.isArray(row.lanes) && row.lanes.length) {
+                var rl = extractLanes(row.lanes, (depth || 0) + 1);
+                if (rl) return rl;
+            }
+        }
+        return '';
+    }
+    if (Array.isArray(v)) {
+        var out = [];
+        for (var i = 0; i < v.length && out.length < 8; i++) {
+            var tok = extractLaneToken(v[i]);
+            if (tok) out.push(tok);
+        }
+        return out.length ? out.join(',') : '';
+    }
+    var ks = Object.keys(v);
+    for (var j = 0; j < ks.length; j++) {
+        var k = ks[j], val = v[k];
+        if (Array.isArray(val) && /lane/i.test(k)) {
+            var got = extractLanes(val, (depth || 0) + 1);
+            if (got) return got;
+        }
+    }
+    for (var m = 0; m < ks.length; m++) {
+        var val2 = v[ks[m]];
+        if (val2 && typeof val2 === 'object') {
+            var sub = extractLanes(val2, (depth || 0) + 1);
+            if (sub) return sub;
+        }
+    }
+    return '';
 }
 
 /* A scratch accumulator: field names tell us which numbers are which. */
@@ -531,11 +653,14 @@ function publish(live, active) {
     var lines = [
         'turn=' + v.turn,
         'distance_m=' + v.distance_m,
+        'next_turn=' + (v.next_turn || 0),
+        'next_dist_m=' + (v.next_dist_m !== undefined ? v.next_dist_m : -1),
         'remain_m=' + v.remain_m,
         'arrival_hh=' + v.arrival_hh,
         'arrival_mm=' + v.arrival_mm,
         'eta_min=' + v.eta_min,
         'road=' + v.road,
+        'lanes=' + (v.lanes || ''),
         'nav_active=' + v.nav_active,
         'limit_kmh=' + v.limit_kmh,
         'updated=' + Math.floor(Date.now() / 1000)
@@ -584,6 +709,15 @@ function main() {
         if (key === 'nextintersection') extractIntersection(v, s);
         else if (key === 'currentroad' || key === 'currentlaneguiding')
             extractDescription(v, s);
+        var lanesChanged = false;
+        if (key === 'currentlaneguiding') {
+            var gl = extractLanes(v, 0);
+            if (gl !== live.lanes) {
+                live.lanes = gl;
+                live.lane_at = gl ? Date.now() : 0;
+                lanesChanged = true;
+            }
+        }
         else extractStructured(v, s);   /* DestinationInfo from either service */
         walk(v, key, s, 0);            /* generic discovery for other shapes */
         /* currentRoad is the road under the car, and off guidance the unit
@@ -602,7 +736,8 @@ function main() {
          * extractor does not recognise yet. Real icon ids are only observable
          * on the unit; without this there is nothing to specialise against. */
         if (!quiet) rawLine(field, v);
-        if (merge(live, s, now)) {
+        if (lanesChanged) live.last = now;
+        if (merge(live, s, now) || (lanesChanged && live.nav_active)) {
             publish(live, true);
             publishedActive = true;
             lastPublished = now;
@@ -660,9 +795,13 @@ function main() {
             return;
         }
         elEmpty = 0;
+        var now = Date.now();
+        live.last = now;
         if (!live.nav_active) {
             live.nav_active = 1;
             publish(live, true);
+            publishedActive = true;
+            lastPublished = now;
             log('route active; guidance cards enabled');
         }
         /* eventsInView is ordered nearest first but includes the road the car
@@ -671,21 +810,52 @@ function main() {
          * alongMainRoad.mainRoadDirection -- that field says STRAIGHT_ON at
          * every moment of the route, so taking it would pin a straight arrow
          * on the card while the HUD shows a right turn. */
-        var pick = null;
+        var pick = null, pick2 = null, laneStr = '';
         for (var i = 0; i < evs.length; i++) {
             var k = Object.keys(evs[i] || {})[0];
+            if (!laneStr) {
+                var el = extractLanes(evs[i], 0);
+                if (el) laneStr = el;
+            }
             if (k === 'alongMainRoad' || k === 'laneChange') continue;
-            pick = evs[i];
-            break;
+            if (!pick) pick = evs[i];
+            else if (!pick2) pick2 = evs[i];
+        }
+        var lanesChanged = false;
+        if (laneStr) {
+            if (laneStr !== live.lanes) lanesChanged = true;
+            live.lanes = laneStr;
+            live.lane_at = Date.now();
+        } else if (live.lanes && live.lane_at && Date.now() - live.lane_at > STALE_MS) {
+            live.lanes = '';
+            live.lane_at = 0;
+            lanesChanged = true;
         }
         if (!pick) pick = evs[0];
         var s = scratch();
         extractEvent(pick, s);
+        var nt = TURN_NONE, nd = -1;
+        if (pick2) {
+            var s2 = scratch();
+            extractEvent(pick2, s2);
+            if (s2.turn > TURN_NONE) nt = s2.turn;
+            var k2 = Object.keys(pick2 || {})[0];
+            var p2 = k2 ? pick2[k2] : null;
+            if (finite(s2.dist) && s2.dist > 0)
+                nd = Math.round(s2.dist * (UNIT_M[s2.unit] || 1));
+            else if (p2 && p2.formattedDistance && finite(p2.formattedDistance.rawDistance) &&
+                     p2.formattedDistance.rawDistance > 1)
+                nd = Math.round(p2.formattedDistance.rawDistance);
+        }
+        var nextChanged = (nt !== live.next_turn || nd !== live.next_dist_m);
+        live.next_turn = nt;
+        live.next_dist_m = nd;
         /* The limit rides along with the maneuver, not instead of it: it is
          * in the same event and costs nothing to read. */
         live.limit_kmh = limitOf(pick);
-        var now = Date.now();
-        if (merge(live, s, now)) {
+        now = Date.now();
+        live.last = now;
+        if (merge(live, s, now) || lanesChanged || nextChanged || (now - lastPublished >= 5000)) {
             publish(live, true);
             publishedActive = true;
             lastPublished = now;
@@ -700,6 +870,8 @@ function main() {
                 now - live.maneuver_at > TURN_TTL_MS) {
             live.turn = 0;
             live.distance_m = -1;
+            live.next_turn = 0;
+            live.next_dist_m = -1;
             live.maneuver_at = 0;
             publish(live, true);
             log('maneuver expired; arrow hidden');
@@ -772,7 +944,7 @@ function main() {
     Promise.all([
         attach('PMG', pmg, pmgFields, ['waypoints']),
         attach('Guidance', guidance, guidanceFields,
-               ['nextIntersection', 'currentRoad', 'finalDestinationInfo'])
+               ['nextIntersection', 'currentRoad', 'currentLaneGuiding', 'finalDestinationInfo'])
     ]).then(function () {
         return attachEventList(events);
     }).then(function () {

@@ -26,7 +26,9 @@ bool same_hud_cards(const FullViewProfile &a, const FullViewProfile &b)
     const GuidancePod *pb[] = {&b.guidance_pod, &b.trip_pod};
     for (unsigned i = 0; i < 2; i++) {
         if (pa[i]->enabled != pb[i]->enabled || pa[i]->hud != pb[i]->hud || pa[i]->hud_w != pb[i]->hud_w ||
-            pa[i]->hud_h != pb[i]->hud_h || pa[i]->hud_gap != pb[i]->hud_gap || pa[i]->plate != pb[i]->plate)
+            pa[i]->hud_h != pb[i]->hud_h || pa[i]->hud_gap != pb[i]->hud_gap || pa[i]->plate != pb[i]->plate ||
+            pa[i]->hud_anchor != pb[i]->hud_anchor || pa[i]->hud_dx != pb[i]->hud_dx ||
+            pa[i]->hud_dy != pb[i]->hud_dy || pa[i]->hud_cap != pb[i]->hud_cap)
             return false;
     }
     return true;
@@ -55,13 +57,26 @@ MapFeeds::MapFeeds(const FeedConfig &base, bool cluster, bool hud, unsigned hud_
 
 void MapFeeds::follow()
 {
+    const bool want_hud_cards_only = !hud_on_ && cluster_on_ && base_.fullview.enabled() &&
+                                     ((base_.fullview.profile().trip_pod.enabled && base_.fullview.profile().trip_pod.hud) ||
+                                      (base_.fullview.profile().guidance_pod.enabled && base_.fullview.profile().guidance_pod.hud));
+    const bool want_hud = hud_on_ || want_hud_cards_only;
+    if (hud_ && (!want_hud || hud_->hud_cards_only() != want_hud_cards_only)) {
+        /* its connection closes: the renderer drops its layer and lets the
+         * HUD's slot go (or recreates it when switching between map+cards and cards-only) */
+        hud_.reset();
+        copy_ = std::vector<uint8_t>();
+        if (!want_hud)
+            log_info("hud: off");
+    }
     /* A feed made while the other is there starts from its newest picture:
      * the HUD's is made first, so it can still take the cluster's. */
-    if (hud_on_ && !hud_) {
+    if (want_hud && !hud_) {
         FeedConfig fc = base_;
         fc.target = "hud";
         fc.rect = MapRect();   /* map_rect is the cluster's */
         fc.video.fps = hud_fps_;
+        fc.hud_cards_only = want_hud_cards_only;
         /* the HUD's frames go exact, into debt, and wait while the HUD's
          * share is in debt: no packing on the renderer's thread for the HUD */
         fc.video.pan_blocks = false;
@@ -69,7 +84,10 @@ void MapFeeds::follow()
         hud_->set_stream(live_, frozen_, picture_);
         hud_->changed(id_);
         hud_->set_test_pattern(hud_test_);
-        log_info("hud: on, at most %u frames a second", hud_fps_);
+        if (want_hud_cards_only)
+            log_info("hud: cards only (arrival strip on stock speed row)");
+        else
+            log_info("hud: on, at most %u frames a second", hud_fps_);
     }
     if (cluster_on_ != !!cluster_) {
         /* off, its connection closes: the renderer drops its layer and the
@@ -79,21 +97,14 @@ void MapFeeds::follow()
             cluster_->set_pod_shift(shift_, map_shift_);
             cluster_->set_pod_switch(sw_);
             cluster_->set_stream(live_, frozen_, picture_);
-            if (hud_ && hud_->latest(&copy_))
+            if (hud_ && !hud_->hud_cards_only() && hud_->latest(&copy_))
                 cluster_->hold(&copy_, id_);
         } else {
-            if (hud_ && hud_->picture_elsewhere() && cluster_->latest(&copy_))
+            if (hud_ && !hud_->hud_cards_only() && hud_->picture_elsewhere() && cluster_->latest(&copy_))
                 hud_->hold(&copy_, id_);
             cluster_.reset();
         }
         log_info("cluster: %s", cluster_on_ ? "on" : "off");
-    }
-    if (!hud_on_ && hud_) {
-        /* its connection closes: the renderer drops its layer and lets the
-         * HUD's slot go */
-        hud_.reset();
-        copy_ = std::vector<uint8_t>();
-        log_info("hud: off");
     }
 }
 
@@ -140,16 +151,25 @@ bool MapFeeds::set_fullview(const FullViewEngine &fullview, std::string *err)
         !(base_.fullview.enabled() != fullview.enabled() && has_hud_card);
     base_.fullview = fullview;
     base_.target = t;
-    if (changed && cluster_)
-        rebuild_cluster();
+    std::vector<uint8_t> saved;
+    const bool had_latest = changed && cluster_ && cluster_->latest(&saved);
+    if (changed && cluster_) {
+        if (hud_ && !hud_->hud_cards_only() && hud_->picture_elsewhere() && had_latest) {
+            copy_ = saved;
+            hud_->hold(&copy_, id_);
+        }
+        cluster_.reset();
+    }
     if (changed && !hud_cards_same)
-        rebuild_hud();
+        hud_.reset();
     /* The panel has a scene id of its own, so the HUD keeps running beside it.
      * A car that refuses the panel's id falls back to the HUD's, and then the
      * two take turns: cluster-render's status.txt names the id each one took. */
     if (hud_on_ && cluster_on_ && t != "map")
         log_info("hud: on beside the %s target; status.txt names the scene id each took", t.c_str());
     follow();
+    if (had_latest && cluster_)
+        cluster_->hold(&saved, id_);
     const std::string target_note = base_.fullview.enabled() ? ", target " + t : "";
     log_info("fullview: %s%s", base_.fullview.status_text().c_str(), target_note.c_str());
     return true;
@@ -159,10 +179,16 @@ void MapFeeds::rebuild_cluster()
 {
     if (!cluster_)
         return;
-    if (hud_ && hud_->picture_elsewhere() && cluster_->latest(&copy_))
+    std::vector<uint8_t> saved;
+    const bool had_latest = cluster_->latest(&saved);
+    if (hud_ && !hud_->hud_cards_only() && hud_->picture_elsewhere() && had_latest) {
+        copy_ = saved;
         hud_->hold(&copy_, id_);
+    }
     cluster_.reset();
     follow();
+    if (had_latest && cluster_)
+        cluster_->hold(&saved, id_);
 }
 
 void MapFeeds::rebuild_hud()
@@ -280,8 +306,14 @@ void MapFeeds::feed_hud(int64_t now_ms)
             hud_->pattern(now_ms);
         return;
     }
-    if (cluster_ && hud_ && hud_->takes_frames() && hud_->wants_picture(now_ms) && cluster_->latest(&copy_))
-        hud_->offer(&copy_, id_, now_ms);
+    if (cluster_ && hud_ && hud_->takes_frames() && hud_->wants_picture(now_ms)) {
+        if (hud_->hud_cards_only()) {
+            copy_.clear();
+            hud_->offer(&copy_, id_, now_ms);
+        } else if (cluster_->latest(&copy_)) {
+            hud_->offer(&copy_, id_, now_ms);
+        }
+    }
 }
 
 int64_t MapFeeds::wake_in_ms(int64_t now_ms) const

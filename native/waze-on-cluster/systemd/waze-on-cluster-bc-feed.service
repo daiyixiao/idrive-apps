@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Read-only SOME/IP BC (on-board computer) & stalk button listener for fullscreen BC card.
+[Unit]
+Description=Waze-on-cluster OEM BC feed (read-only)
+After=local-fs.target
+RequiresMountsFor=/var/opt
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/bin/node /var/opt/waze-on-cluster/current/bc_feed.js
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

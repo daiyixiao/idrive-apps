@@ -40,12 +40,12 @@ struct PodShift {
  * decision made while the service runs, so a card can be taken off the
  * glass -- and put back -- without a rebuild or a restart. */
 struct PodSwitch {
-    bool speed = true, turn = true, trip = true;
+    bool speed = true, turn = true, trip = true, bc = true;
 
-    bool any_off() const { return !speed || !turn || !trip; }
+    bool any_off() const { return !speed || !turn || !trip || !bc; }
     bool same(const PodSwitch &o) const
     {
-        return speed == o.speed && turn == o.turn && trip == o.trip;
+        return speed == o.speed && turn == o.turn && trip == o.trip && bc == o.bc;
     }
 };
 
@@ -57,7 +57,8 @@ struct PodLayout {
     std::string preset = "none";          /* which of presets[] is in force */
     PodShift presets[kLayoutPresets];     /* full-panel presets, in kLayoutPresetNames order */
     PodShift map_presets[kLayoutPresets]; /* small-map presets, in kLayoutPresetNames order */
-    PodShift adjust;                      /* on top of the preset, every time */
+    PodShift adjust;                      /* on top of the full-panel preset */
+    PodShift map_adjust;                  /* on top of the small-map preset */
     PodSwitch cards;                      /* which cards are drawn at all */
 
     /* The preset in force plus the adjustment: what the cards move by. */
@@ -65,12 +66,13 @@ struct PodLayout {
     {
         const unsigned idx = index_of(preset);
         PodShift out = small_map ? map_presets[idx] : presets[idx];
-        out.speed_dx += adjust.speed_dx;
-        out.speed_dy += adjust.speed_dy;
-        out.turn_dx += adjust.turn_dx;
-        out.turn_dy += adjust.turn_dy;
-        out.trip_dx += adjust.trip_dx;
-        out.trip_dy += adjust.trip_dy;
+        const PodShift &adj = small_map ? map_adjust : adjust;
+        out.speed_dx += adj.speed_dx;
+        out.speed_dy += adj.speed_dy;
+        out.turn_dx += adj.turn_dx;
+        out.turn_dy += adj.turn_dy;
+        out.trip_dx += adj.trip_dx;
+        out.trip_dy += adj.trip_dy;
         return out;
     }
     /* kLayoutPresets for a name that is not a preset. */

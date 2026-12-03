@@ -1,33 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""build_on_linux.py — DEPRECATED / DISABLED (2026-11-15).
+"""build_on_linux.py — remote Linux Docker build & test runner.
 
-This remote-240 builder is no longer a supported build path. The ONLY
-supported release build is the git-tracked local WSL2 chain, from the repo
-root:
-
-    bash tools/wsl_build.sh build [all|woc|cr|app]
-
-Running this file now exits immediately, before any SSH connection. It is
-kept for reference / historical reproduction only; set
-WOC_ALLOW_LEGACY_BUILD=1 to bypass the guard in a genuine emergency (it can
-overwrite build/artifact/ with packages from a stale remote tree).
-
-Historical description (unmaintained below):
-The G08's binaries are amd64, so they need no cross toolchain: the repo's
-own Dockerfile (Ubuntu 18.04 amd64, gcc 7.5 / glibc 2.27, the unit's ABI)
-builds them natively. This script mirrors the working tree onto the builder,
-runs `release/tool_artifact.js` for every component asked for, and pulls the
-.tgz files back.
+The head unit's binaries are amd64, built inside the Ubuntu 18.04 image
+declared in native/cluster-render/docker/Dockerfile (gcc 7.5 / glibc 2.27).
+This script mirrors the working tree onto the build server, optionally runs
+unit tests (--test), runs `release/tool_artifact.js` / `tools/build.js`, and
+pulls the .tgz artifacts back into build/artifact/.
 
     python tools/build_on_linux.py                       # cluster-render + waze-on-cluster
-    python tools/build_on_linux.py cluster-render        # one component
-    python tools/build_on_linux.py --all                 # + robertn_waze_cluster
-
-Builder: 192.168.20.240 (Ubuntu 24.04, docker, 28 cores). Override with
-BUILD_HOST / BUILD_USER / BUILD_PASS, or --host/--user/--pass. The builder
-keeps a copy of the tree at BUILD_DIR; only native/, apps/, release/ and
-tools/ are mirrored (build outputs and node_modules are not).
+    python tools/build_on_linux.py --all --test          # test + build all 3 packages
 """
 import argparse
 import io
@@ -44,16 +26,21 @@ APPS = ("robertn_waze_cluster",)
 MIRROR = ("native", "apps", "release", "tools")
 SKIP_DIRS = {"build", "node_modules", "__pycache__", ".git"}
 SKIP_EXT = (".tgz", ".o", ".a", ".so", ".pyc")
+IMAGE_TAG = "cluster-render-build:3699913768"
+IMAGE_ARCHIVE = os.path.normpath(os.path.join(REPO, "..", "wsl", "cluster-render-build-3699913768.tar.gz"))
 
 
 def parse_args():
     ap = argparse.ArgumentParser()
     ap.add_argument("components", nargs="*", default=None)
     ap.add_argument("--all", action="store_true", help="also pack the apps")
-    ap.add_argument("--host", default=os.environ.get("BUILD_HOST", "192.168.20.240"))
+    ap.add_argument("--test", action="store_true", help="run unit tests before building")
+    ap.add_argument("--test-only", action="store_true", help="run unit tests only without packaging")
+    ap.add_argument("--host", default=os.environ.get("BUILD_HOST", "192.168.99.171"))
+    ap.add_argument("--port", type=int, default=int(os.environ.get("BUILD_PORT", "22")))
     ap.add_argument("--user", default=os.environ.get("BUILD_USER", "root"))
     ap.add_argument("--pass", dest="password",
-                    default=os.environ.get("BUILD_PASS", "lhyj2025"))
+                    default=os.environ.get("BUILD_PASS", "lhyj2026"))
     ap.add_argument("--dir", default=os.environ.get("BUILD_DIR", "/root/idrive-apps"))
     ap.add_argument("--out", default=os.path.join(REPO, "build", "artifact"))
     ap.add_argument("--no-clean", action="store_true",
@@ -62,11 +49,11 @@ def parse_args():
     return ap.parse_args()
 
 
-def ssh(host, user, password):
+def ssh(host, port, user, password):
     import paramiko
     c = paramiko.SSHClient()
     c.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    c.connect(host, 22, user, password, timeout=15, banner_timeout=20,
+    c.connect(host, port, user, password, timeout=15, banner_timeout=20,
               auth_timeout=20)
     return c
 
@@ -74,6 +61,7 @@ def ssh(host, user, password):
 def run(c, cmd, timeout=1800, quiet=False):
     chan = c.get_transport().open_session()
     chan.settimeout(timeout)
+    chan.set_combine_stderr(True)
     chan.exec_command(cmd)
     out = b""
     for chunk in iter(lambda: chan.recv(65536), b""):
@@ -139,14 +127,21 @@ def main():
     mirror_tarball(local_tgz)
     print("      %.1f MB" % (os.path.getsize(local_tgz) / 1e6))
 
-    print("[2/5] uploading to %s:%s" % (a.host, a.dir))
-    c = ssh(a.host, a.user, a.password)
+    print("[2/5] uploading to %s:%d:%s" % (a.host, a.port, a.dir))
+    c = ssh(a.host, a.port, a.user, a.password)
     sftp = c.open_sftp()
     run(c, "mkdir -p %s" % a.dir, quiet=True)
     sftp.put(local_tgz, posixpath.join(a.dir, "_mirror.tgz"))
     run(c, "cd %s && tar xzf _mirror.tgz && rm -f _mirror.tgz" % a.dir, quiet=True)
     # The app's own source package lands next to it, not in build/artifact.
     os.remove(local_tgz)
+
+    rc_img, _ = run(c, "docker image inspect %s >/dev/null 2>&1" % IMAGE_TAG, quiet=True)
+    if rc_img != 0 and os.path.isfile(IMAGE_ARCHIVE):
+        print("      loading Docker image %s from %s" % (IMAGE_TAG, IMAGE_ARCHIVE))
+        remote_img = posixpath.join(a.dir, os.path.basename(IMAGE_ARCHIVE))
+        sftp.put(IMAGE_ARCHIVE, remote_img)
+        run(c, "docker load -i %s && rm -f %s" % (remote_img, remote_img))
 
     # A mirror only overwrites sources: the builder's object files stay. After
     # a header change those objects describe the old struct layout while the
@@ -156,10 +151,36 @@ def main():
     # same (the Makefile has no -MMD dependency files).
     if not a.no_clean:
         print("[3/5] clearing the builder's object files")
-        for name in want:
-            if name not in APPS:
-                run(c, "rm -rf %s" % posixpath.join(a.dir, "native", name, "build"),
-                    quiet=True)
+        for name in COMPONENTS:
+            run(c, "rm -rf %s" % posixpath.join(a.dir, "native", name, "build"),
+                quiet=True)
+
+    if a.test or a.test_only:
+        print("[test] running unit tests on %s" % a.host)
+        test_cmds = [
+            ("cluster-render compositor & video_composite",
+             "cd %s/native/cluster-render && docker run --rm --platform linux/amd64 "
+             "--user \"$(id -u):$(id -g)\" -v \"$(pwd):/w/cluster-render\" "
+             "-w /w/cluster-render %s bash -c "
+             "\"make -j2 BUILD=build/x86 CXX=g++ build/x86/host/compositor_test "
+             "build/x86/host/video_composite_test && build/x86/host/compositor_test "
+             "&& build/x86/host/video_composite_test\"" % (a.dir, IMAGE_TAG)),
+            ("waze-on-cluster test-x86", "cd %s && make -C native/waze-on-cluster test-x86" % a.dir),
+            ("waze-on-cluster test-node", "cd %s && make -C native/waze-on-cluster test-node" % a.dir),
+        ]
+        for label, cmd in test_cmds:
+            print("  -> %s" % label)
+            rc, _ = run(c, cmd)
+            if rc != 0:
+                print("!! %s failed (rc=%d)" % (label, rc), file=sys.stderr)
+                sftp.close()
+                c.close()
+                return rc
+        if a.test_only:
+            sftp.close()
+            c.close()
+            print("tests passed")
+            return 0
 
     print("[4/5] building")
     made = []
@@ -181,11 +202,15 @@ def main():
         rc, out = run(c, cmd)
         if rc != 0:
             print("!! %s failed (rc=%d)" % (name, rc), file=sys.stderr)
+            sftp.close()
+            c.close()
             return rc
         if remote is None:
             tail = [l for l in out.splitlines() if l.endswith(".tgz")]
             if not tail:
                 print("!! %s printed no artifact path" % name, file=sys.stderr)
+                sftp.close()
+                c.close()
                 return 1
             remote = tail[-1].strip()
         made.append((name, remote))
@@ -204,12 +229,4 @@ def main():
 
 
 if __name__ == "__main__":
-    # Single-channel guard: never let a stale remote tree publish artifacts.
-    if os.environ.get("WOC_ALLOW_LEGACY_BUILD") != "1":
-        sys.exit(
-            "DEPRECATED: the remote 192.168.20.240 builder is disabled.\n"
-            "Use the only supported build path from the repo root:\n"
-            "    bash tools/wsl_build.sh build [all|woc|cr|app]\n"
-            "Set WOC_ALLOW_LEGACY_BUILD=1 only to reproduce an old package."
-        )
     sys.exit(main())

@@ -39,6 +39,7 @@
 #include <vector>
 
 #include "alt_screen.h"
+#include "bc_overlay.h"
 #include "config.h"
 #include "control.h"
 #include "fullview.h"
@@ -307,6 +308,7 @@ public:
                 {"card_speed", &layout_->cards.speed},
                 {"card_turn", &layout_->cards.turn},
                 {"card_trip", &layout_->cards.trip},
+                {"card_bc", &layout_->cards.bc},
             };
             for (const auto &k : flags) {
                 auto v = msg.find(k.key);
@@ -325,11 +327,52 @@ public:
                 const PodShift ms = layout_->shift(true);
                 feeds_->set_pod_shift(s, ms);
                 feeds_->set_pod_switch(layout_->cards);
-                log_info("layout: preset %s, cards at speed %+d,%+d turn %+d,%+d trip %+d,%+d; on %d%d%d",
+                log_info("layout: preset %s, cards at speed %+d,%+d turn %+d,%+d trip %+d,%+d; on %d%d%d%d",
                          layout_->preset.c_str(), s.speed_dx, s.speed_dy, s.turn_dx, s.turn_dy, s.trip_dx,
                          s.trip_dy, layout_->cards.speed ? 1 : 0, layout_->cards.turn ? 1 : 0,
-                         layout_->cards.trip ? 1 : 0);
+                         layout_->cards.trip ? 1 : 0, layout_->cards.bc ? 1 : 0);
             }
+        } else if (cmd == "bc") {
+            BcData bc = BcStore::instance().get();
+            auto p = msg.find("page");
+            if (p != msg.end())
+                bc.page = bc_page_parse(p->second);
+            auto gi = [&](const char *k, int *dst) {
+                auto it_v = msg.find(k);
+                if (it_v != msg.end())
+                    *dst = (int)std::strtol(it_v->second.c_str(), nullptr, 10);
+            };
+            gi("trip_km_x10", &bc.trip_km_x10);
+            gi("drive_min", &bc.drive_min);
+            gi("fuel_x10", &bc.fuel_x10);
+            gi("elec_x10", &bc.elec_x10);
+            gi("range_km", &bc.range_km);
+            gi("ev_range_km", &bc.ev_range_km);
+            gi("pos_s", &bc.pos_s);
+            gi("dur_s", &bc.dur_s);
+            auto pl = msg.find("playing");
+            if (pl != msg.end())
+                bc.playing = (pl->second == "1" || pl->second == "true");
+            auto ti = msg.find("title");
+            if (ti != msg.end())
+                bc.title = ti->second;
+            auto ar = msg.find("artist");
+            if (ar != msg.end())
+                bc.artist = ar->second;
+            for (int idx = 0; idx < 4; idx++) {
+                char k[24];
+                std::snprintf(k, sizeof k, "tpms_p%d", idx);
+                gi(k, &bc.press_kpa[idx]);
+                std::snprintf(k, sizeof k, "tpms_target%d", idx);
+                gi(k, &bc.target_kpa[idx]);
+                std::snprintf(k, sizeof k, "tpms_t%d", idx);
+                gi(k, &bc.temp_c[idx]);
+                std::snprintf(k, sizeof k, "tpms_w%d", idx);
+                auto wv = msg.find(k);
+                if (wv != msg.end())
+                    bc.warn[idx] = (wv->second == "1" || wv->second == "true");
+            }
+            BcStore::instance().set(bc);
         } else {
             log_warn("control: unknown or malformed command %s", cmd.c_str());
         }
@@ -596,6 +639,7 @@ int serve(Config cfg)
     /* The layout file: looked at once a second, read when its mtime moved. */
     int64_t layout_read_ms = 0;
     time_t layout_mtime = 0;
+    time_t bc_mtime = 0;
     for (;;) {
         std::vector<pollfd> p = {{sig_fd, POLLIN, 0}, {control.listen_fd(), POLLIN, 0}, {control.owner_fd(), POLLIN, 0},
                                  {producer.ready_fd(), POLLIN, 0}};
@@ -625,6 +669,13 @@ int serve(Config cfg)
             int kmh = -1;
             if (speed_read_shared(&kmh))
                 SpeedStore::instance().set(kmh, now);
+            struct stat bc_st;
+            if (stat(kBcSharedPath, &bc_st) == 0 && bc_st.st_mtime != bc_mtime) {
+                bc_mtime = bc_st.st_mtime;
+                BcData bc;
+                if (bc_read_shared(&bc))
+                    BcStore::instance().set(bc);
+            }
         }
         /* Limit, route data and the rim update change slowly and cost more
          * to parse; once a second is plenty. */
@@ -649,6 +700,9 @@ int serve(Config cfg)
                 else if (!gd.nav_active)
                     SpeedStore::instance().set_feed_limit(0);
             }
+            BcData bc;
+            if (bc_read_shared(&bc))
+                BcStore::instance().set(bc);
             /* The rim's strength/rate were frozen at layer creation. Refresh
              * them from the live speed/limit without rebuilding the layer. */
             if (MapFeed *m = feed.cluster())

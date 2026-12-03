@@ -1,7 +1,7 @@
 {
   "id": "waze-on-cluster",
   "kind": "tool",
-  "version": "2.0.60",
+  "version": "2.0.65",
   "license": "GPL-3.0-or-later",
   "title": "Waze on cluster",
   "description": "Runs the Waze on cluster map in the background. It is installed with the Waze on cluster app, which you use to control it.",
@@ -139,11 +139,6 @@
       "mode": "0644"
     },
     {
-      "path": "vehicles/G08.conf",
-      "from": "vehicles/G08.conf",
-      "mode": "0644"
-    },
-    {
       "path": "vehicles/masks/G08-mask-1504x520.r8",
       "from": "vehicles/masks/G08-mask-1504x520.r8",
       "mode": "0644"
@@ -252,6 +247,11 @@
       "path": "pmg_schema.js",
       "from": "patch/pmg_schema.js",
       "mode": "0644"
+    },
+    {
+      "path": "bc_feed.js",
+      "from": "patch/bc_feed.js",
+      "mode": "0644"
     }
   ],
   "units": [
@@ -317,6 +317,10 @@
     {
       "name": "waze-on-cluster-limit.service",
       "from": "systemd/waze-on-cluster-limit.service"
+    },
+    {
+      "name": "waze-on-cluster-bc-feed.service",
+      "from": "systemd/waze-on-cluster-bc-feed.service"
     }
   ],
   "enable": [
@@ -367,6 +371,10 @@
     {
       "unit": "waze-on-cluster-limit.service",
       "target": "multi-user.target"
+    },
+    {
+      "unit": "waze-on-cluster-bc-feed.service",
+      "target": "multi-user.target"
     }
   ],
   "dropins": [
@@ -395,7 +403,8 @@
     "waze-on-cluster-logs-fw",
     "waze-on-cluster-speed",
     "waze-on-cluster-guidance-feed",
-    "waze-on-cluster-limit"
+    "waze-on-cluster-limit",
+    "waze-on-cluster-bc-feed"
   ],
   "crashNames": [
     "aapd"
@@ -408,6 +417,7 @@
     "waze-on-cluster-journal.service",
     "waze-on-cluster-speed.service",
     "waze-on-cluster-guidance-feed.service",
-    "waze-on-cluster-limit.service"
+    "waze-on-cluster-limit.service",
+    "waze-on-cluster-bc-feed.service"
   ]
 }

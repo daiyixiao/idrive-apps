@@ -1254,7 +1254,7 @@ static void even_origin()
 static void limits()
 {
     {
-        CompositorLimits lim;
+        CompositorLimits lim = Rig::two_display_buffers();
         lim.client_videos = 3;
         Rig r(0, lim);
         std::string err;
@@ -1268,11 +1268,11 @@ static void limits()
     {
         Rig r(0);
         std::string err;
-        const int n = 8;
+        const int n = 10;
         int made = 0;
         for (int k = 0; k < n + 1; k++)
             made += r.video(k + 1, r.panel, R(k * 128, 0, 128, 64), 128, 64, &err) != nullptr;
-        ok("the default: eight client videos, sharing one buffer", made == 8 && r.comp->composite(r.panel)->sources() == 8);
+        ok("the default: ten client videos, sharing one buffer", made == 10 && r.comp->composite(r.panel)->sources() == 10);
     }
     {
         Rig r(0);

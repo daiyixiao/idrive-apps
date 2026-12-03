@@ -1187,6 +1187,212 @@ static void hud_trip_card()
     ::unlink(conf.c_str());
 }
 
+static void panel_hud_cards_only_and_bc()
+{
+    Rig b(false, 6000, false, true, true, 10);
+    b.sc.limits.client_videos = 10;
+    b.sc.limits.pixel_bytes = 24u << 20;
+    b.feed.reset();
+    b.start();
+    const std::string conf = "/tmp/woc-p0p2-" + std::to_string(getpid()) + ".conf";
+    std::ofstream out(conf);
+    out << "car_code = P0P2\ncompatibility = verified\n"
+           "safe_rect = 144,0,1632,720\nmap_rect = 144,0,1632,720\nfit = cover\n"
+           "shape_top = 374x354\nshape_bottom = 408x168\nshape_arch = 400\nshape_fade_bottom = 20\n"
+           "trip_pod = 1\ntrip_pod_rect = 720,638,480,72\n"
+           "trip_pod_hud = 1\ntrip_pod_hud_w = 304\ntrip_pod_hud_h = 44\n"
+           "bc_pod = 1\nbc_pod_rect = 1284,240,372,248\nbc_pod_fps = 1\n";
+    out.close();
+
+    std::string err;
+    FullViewEngine fv_panel, fv_stock;
+    ok("p0/p2: profile loads",
+       fv_panel.load_profile(conf, &err) && fv_panel.set_mode("panel-safe", &err) &&
+       fv_stock.load_profile(conf, &err) && fv_stock.set_mode("stock", &err));
+
+    BcStore::instance().set(BcData()); /* kBcOff */
+    FeedConfig bfc;
+    bfc.socket = b.path;
+    bfc.video.level_bits = 0;
+    MapFeeds feeds(bfc, true, false, 10);
+    feeds.set_stream(true, false, Picture::Shown);
+
+    std::vector<uint8_t> spare;
+    const auto pump = [&](int64_t ms, const std::vector<uint8_t> *frame) {
+        for (int64_t t = 0; t < ms; t += 5) {
+            b.now += 5;
+            if (frame && t % 65 == 0) {
+                spare.assign(frame->begin(), frame->end());
+                spare[(size_t)((b.now / 65) % 130 + 60) * 1088] ^= 0x80;
+                feeds.offer(&spare, (uint64_t)b.now, b.now);
+            }
+            for (int round = 0; round < 400; round++) {
+                std::vector<pollfd> fds;
+                const size_t first = b.svc->poll_fds(&fds);
+                const int n = ::poll(fds.data(), fds.size(), 0);
+                b.port.tick(b.now);
+                b.svc->after_poll(fds, first, b.now);
+                const bool pending = (feeds.cluster() && feeds.cluster()->wants_write()) ||
+                                     (feeds.hud_feed() && feeds.hud_feed()->wants_write());
+                feeds.poll(b.now);
+                if (round > 0 && n <= 0 && !pending)
+                    break;
+            }
+        }
+    };
+    const auto find_layer = [&](int target, crs::Klass klass, uint32_t w) -> const crs::Layer * {
+        for (const crs::Layer *x : b.svc->compositor().layers()) {
+            if (std::string(x->kind()) == "video" && x->target() == target && x->params.klass == klass &&
+                (!w || x->params.rect.w == w))
+                return x;
+        }
+        return nullptr;
+    };
+
+    const std::vector<uint8_t> f1 = atlas(1);
+    ok("p0/p2: set_fullview panel-safe", feeds.set_fullview(fv_panel, &err));
+    pump(1200, &f1);
+
+    const crs::Layer *panel_map = find_layer(1, crs::Klass::Content, 1632);
+    const crs::Layer *hud_map = find_layer(2, crs::Klass::Content, 0);
+    const crs::Layer *bc_layer = find_layer(1, crs::Klass::Overlay, 372);
+    ok("p0: panel-safe with hud_cards_only shows panel map without stalling",
+       feeds.status("decode").state == "showing" && panel_map && panel_map->params.visible);
+    ok("p0: hud_cards_only map layer stays non-contending and hidden",
+       feeds.hud_feed() && feeds.hud_feed()->hud_cards_only() &&
+       (!hud_map || (!hud_map->params.visible && !hud_map->params.contend)));
+    const auto *vl = dynamic_cast<const crs::VideoLayer *>(panel_map);
+    ok("p0: panel map carries cluster_arc shape_arch=400 and shape_fade_bottom=20",
+       vl && vl->video().shape_arch == 400 && vl->video().shape_fade_bottom == 20);
+    ok("p2: BC pod layer stays hidden when page == off",
+       bc_layer && !bc_layer->params.visible);
+
+    /* Round-trip stock -> panel-safe and verify immediate recovery + arc preservation. */
+    ok("p0: switch panel-safe -> stock", feeds.set_fullview(fv_stock, &err));
+    pump(400, &f1);
+    ok("p0: switch stock -> panel-safe", feeds.set_fullview(fv_panel, &err));
+    pump(1200, &f1);
+    panel_map = find_layer(1, crs::Klass::Content, 1632);
+    vl = dynamic_cast<const crs::VideoLayer *>(panel_map);
+    ok("p0: panel-safe recovers showing state and inner-arc contour after stock round-trip",
+       feeds.status("decode").state == "showing" && panel_map && panel_map->params.visible &&
+       vl && vl->video().shape_arch == 400 && vl->video().shape_fade_bottom == 20);
+
+    /* Activate BC Trip page -> layer becomes visible; Off -> hidden again. */
+    BcData bc;
+    bc.page = kBcTrip;
+    bc.trip_km_x10 = 256;
+    bc.range_km = 420;
+    BcStore::instance().set(bc);
+    pump(500, &f1);
+    bc_layer = find_layer(1, crs::Klass::Overlay, 372);
+    ok("p2: BC pod becomes visible on Trip page", bc_layer && bc_layer->params.visible);
+
+    bc.page = kBcOff;
+    BcStore::instance().set(bc);
+    pump(300, &f1);
+    bc_layer = find_layer(1, crs::Klass::Overlay, 372);
+    ok("p2: BC pod hides immediately on Off page", bc_layer && !bc_layer->params.visible);
+
+    BcStore::instance().set(BcData());
+    ::unlink(conf.c_str());
+}
+
+static void id7_guidance_visibility_and_crop()
+{
+    Rig b(false, 6000, false, true, true, 10);
+    b.sc.limits.client_videos = 10;
+    b.sc.limits.pixel_bytes = 24u << 20;
+    b.feed.reset();
+    b.start();
+
+    const std::string file = __FILE__;
+    const size_t pos = file.rfind("test/map_feed_test.cpp");
+    const std::string id7_path = (pos == std::string::npos ? std::string() : file.substr(0, pos)) + "vehicles/ID7.conf";
+
+    std::string err;
+    FullViewEngine fv_panel, fv_stock;
+    const bool loaded = fv_panel.load_profile(id7_path, &err) && fv_panel.set_mode("auto", &err) &&
+                        fv_stock.load_profile(id7_path, &err) && fv_stock.set_mode("stock", &err);
+    ok("id7 e2e: ID7.conf loads for panel-safe and stock", loaded);
+    if (!loaded)
+        return;
+
+    GuidanceStore::instance().set_test(3);
+    FeedConfig bfc;
+    bfc.socket = b.path;
+    bfc.video.w = 1632;
+    bfc.video.h = 720;
+    bfc.video.level_bits = 0;
+    MapFeeds feeds(bfc, true, false, 10);
+    feeds.set_stream(true, false, Picture::Shown);
+
+    std::vector<uint8_t> spare;
+    const std::vector<uint8_t> f1632((size_t)1632 * (720 + 360), 96);
+    const auto pump = [&](int64_t ms, bool send_new) {
+        for (int64_t t = 0; t < ms; t += 10) {
+            b.now += 10;
+            if (t % 70 == 0) {
+                if (send_new) {
+                    spare = f1632;
+                    spare[(size_t)((b.now / 70) % 200 + 60) * 1632] ^= 0x80;
+                    feeds.offer(&spare, (uint64_t)b.now, b.now);
+                } else {
+                    feeds.repeat((uint64_t)b.now, b.now);
+                }
+            }
+            for (int round = 0; round < 400; round++) {
+                std::vector<pollfd> fds;
+                const size_t first = b.svc->poll_fds(&fds);
+                const int n = ::poll(fds.data(), fds.size(), 0);
+                b.port.tick(b.now);
+                b.svc->after_poll(fds, first, b.now);
+                const bool pending = (feeds.cluster() && feeds.cluster()->wants_write()) ||
+                                     (feeds.hud_feed() && feeds.hud_feed()->wants_write());
+                feeds.poll(b.now);
+                if (round > 0 && n <= 0 && !pending)
+                    break;
+            }
+        }
+    };
+    const auto find_layer = [&](int target, const char *kind, uint32_t w, uint32_t h) -> const crs::Layer * {
+        for (const crs::Layer *x : b.svc->compositor().layers()) {
+            if (x->target() == target && std::string(x->kind()) == kind &&
+                x->params.klass == crs::Klass::Overlay && x->params.rect.w == w && x->params.rect.h == h)
+                return x;
+        }
+        return nullptr;
+    };
+
+    ok("id7 e2e: set_fullview panel-safe", feeds.set_fullview(fv_panel, &err));
+    pump(1400, true);
+    const crs::Layer *p_turn = find_layer(1, "video", 360, 116);
+    const crs::Layer *p_trip = find_layer(1, "video", 480, 72);
+    const crs::Layer *h_trip = find_layer(2, "image", 280, 44);
+    ok("id7 e2e: panel-safe shows turn, trip, and HUD arrival strip at 128,104",
+       p_turn && p_turn->params.visible &&
+       p_trip && p_trip->params.visible &&
+       h_trip && h_trip->params.visible &&
+       h_trip->params.rect.x == 128 && h_trip->params.rect.y == 104);
+
+    ok("id7 e2e: switch to stock map", feeds.set_fullview(fv_stock, &err));
+    /* Stationary stream (repeat only) AND moving stream must both show turn & trip cards. */
+    pump(1400, false);
+    const crs::Layer *m_turn = find_layer(0, "video", 360, 116);
+    const crs::Layer *m_trip = find_layer(0, "video", 480, 60);
+    h_trip = find_layer(2, "image", 280, 44);
+    ok("id7 e2e: stock stationary repeat shows map turn, map trip, and HUD arrival strip",
+       m_turn && m_turn->params.visible && m_trip && m_trip->params.visible &&
+       h_trip && h_trip->params.visible);
+
+    pump(900, true);
+    ok("id7 e2e: stock bottom-aligned crop-zoom scales frames cleanly",
+       feeds.cluster() && feeds.cluster()->scaled_frames() > 0 &&
+       m_turn && m_turn->params.visible && m_trip && m_trip->params.visible);
+
+    GuidanceStore::instance().set_test(-1);
+}
+
 /* The speed window cut in the silhouette mask: the panel draws over the
  * gauges without taking them over, so the hole is what lets the factory
  * speed show through the map. Clear inside, feathered at its own edge, and
@@ -1524,6 +1730,8 @@ int main()
     band_subrect();
     info_pods();
     hud_trip_card();
+    panel_hud_cards_only_and_bc();
+    id7_guidance_visibility_and_crop();
     mask_window();
     {   /* (its own scope: the names of the rest of main) */
     /* ---- MapFeeds: the cluster, and the HUD's copy when it is on ---- */

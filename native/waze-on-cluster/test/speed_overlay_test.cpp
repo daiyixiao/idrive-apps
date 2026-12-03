@@ -659,6 +659,129 @@ int main()
         check(speed_alert(66, 60, 6, &a), "and releases it just past the grace");
     }
 
+    /* ---- BMW OEM turn box (Standard map 360x116 with lanes + next_turn) --- */
+    {
+        GuidanceOverlaySpec oem;
+        oem.w = 360;
+        oem.h = 116;
+        oem.oem_box = true;
+        oem.kind = kCardTurn;
+        oem.data.nav_active = 1;
+        oem.data.turn = kTurnKeepLeft;
+        oem.data.distance_m = 450;
+        oem.data.next_turn = kTurnRight;
+        oem.data.next_dist_m = 500;
+        oem.data.road = "RENMIN RD";
+        oem.data.lanes = "S/,R/S,/L";
+        std::vector<uint8_t> oem_fg;
+        guidance_overlay_content(oem, &oem_fg);
+        check(oem_fg.size() == (size_t)360 * 116, "OEM turn box matches requested dimensions");
+        check(region(oem_fg, 360, 14, 10, 66, 70) > 100, "OEM turn box draws primary maneuver arrow on left");
+        check(region(oem_fg, 360, 80, 10, 310, 70) > 100, "OEM turn box draws distance and road on right");
+        check(region(oem_fg, 360, 320, 8, 350, 42) > 40, "OEM turn box draws compact next-turn badge");
+        check(region(oem_fg, 360, 60, 84, 300, 114) > 80, "OEM turn box draws bottom multi-branch lane strip");
+
+        /* Fullscreen now uses 360x116 (migrated to top-center) and HUD uses 228x84. */
+        GuidanceOverlaySpec fs = oem;
+        fs.w = 360; fs.h = 116;
+        fs.data.road = "\xe4\xba\xba\xe6\xb0\x91\xe5\x8d\x97\xe8\xb7\xaf RENMIN";
+        std::vector<uint8_t> fs_fg;
+        guidance_overlay_content(fs, &fs_fg);
+        check(region(fs_fg, 360, 10, 6, 76, 78) > 100, "Fullscreen 360x116 OEM box draws enlarged primary arrow");
+        check(region(fs_fg, 360, 82, 6, 316, 78) > 120, "Fullscreen 360x116 OEM box draws enlarged distance and CJK+EN road");
+        check(region(fs_fg, 360, 50, 80, 310, 114) > 80, "Fullscreen 360x116 OEM box draws bottom lane strip");
+
+        /* Next-turn bottom bar (no lanes) + no road name (extra-large distance). */
+        GuidanceOverlaySpec next_only = oem;
+        next_only.w = 360; next_only.h = 116;
+        next_only.data.lanes.clear();
+        next_only.data.road.clear();
+        std::vector<uint8_t> no_fg;
+        guidance_overlay_content(next_only, &no_fg);
+        check(region(no_fg, 360, 82, 8, 340, 82) > 120, "No-road OEM box draws extra-large distance");
+        check(region(no_fg, 360, 110, 84, 250, 114) > 40, "Next-only OEM box draws enlarged bottom follow-up row");
+
+        GuidanceOverlaySpec hud = oem;
+        hud.w = 228; hud.h = 84;
+        hud.data.road = "\xe5\x8c\x97\xe4\xba\xac\xe8\xb7\xaf";
+        std::vector<uint8_t> hud_fg;
+        guidance_overlay_content(hud, &hud_fg);
+        check(region(hud_fg, 228, 6, 4, 58, 55) > 50, "HUD 228x84 OEM box draws enlarged primary arrow");
+        check(region(hud_fg, 228, 56, 4, 200, 55) > 50, "HUD 228x84 OEM box draws enlarged distance and CJK road");
+        check(region(hud_fg, 228, 30, 56, 198, 83) > 40, "HUD 228x84 OEM box draws bottom lane strip");
+        /* Confirm top/bottom edge rows stay clean (no vertical clipping). */
+        int top_ink = 0, bot_ink = 0;
+        for (uint32_t x = 0; x < 228; x++) {
+            if (hud_fg[x] > 32) top_ink++;
+            if (hud_fg[(size_t)83 * 228 + x] > 32) bot_ink++;
+        }
+        check(top_ink == 0 && bot_ink == 0, "HUD 228x84 enlarged layout has zero top/bottom edge clipping");
+    }
+
+    /* ---- Background-free futuristic tech speed digits (speed_pod_plate = 0) ---- */
+    {
+        SpeedOverlaySpec tech;
+        tech.w = 240; tech.h = 96;
+        tech.plate = false;
+        tech.unit = true;
+        tech.kmh = 88;
+        std::vector<uint8_t> tatlas, talpha;
+        check(speed_overlay_draw(nullptr, 0, 0, SpeedSourceWindow(), tech, &tatlas, &talpha),
+              "Tech speed renders without plate or source frame");
+        check(talpha.size() == (size_t)240 * 96 && talpha[0] == 0 &&
+                  talpha[(size_t)95 * 240 + 239] == 0,
+              "Tech speed leaves card background and corners transparent");
+        size_t solid = 0;
+        for (size_t i = 0; i < talpha.size(); i++)
+            if (talpha[i] == 255) solid++;
+        uint8_t max_u = 0;
+        for (uint32_t y = 0; y < 48; y++)
+            for (uint32_t x = 0; x < 120; x++) {
+                const uint8_t u = tatlas[(size_t)(96 + y) * 240 + x];
+                if (u > max_u) max_u = u;
+            }
+        check(solid > 300 && max_u > 150,
+              "Tech speed renders futuristic digits with cyan km/h chroma");
+
+        std::vector<uint8_t> rgba;
+        check(speed_overlay_draw_rgba(tech, &rgba) && rgba.size() == (size_t)240 * 96 * 4,
+              "Tech speed RGBA renders expected byte size");
+        check(rgba[3] == 0 && rgba[((size_t)95 * 240 + 239) * 4 + 3] == 0,
+              "Tech speed RGBA leaves corners transparent");
+        size_t white_px = 0, halo_px = 0, blue_unit_px = 0;
+        for (size_t i = 0; i < (size_t)240 * 96; i++) {
+            const uint8_t *p = &rgba[i * 4];
+            if (p[3] == 255 && p[0] == 255 && p[1] == 255 && p[2] == 255)
+                white_px++;
+            else if (p[3] > 0 && p[3] < 200 && p[2] <= 32)
+                halo_px++;
+            if (p[3] >= 200 && p[2] > p[0] + 20)
+                blue_unit_px++;
+        }
+        check(white_px > 200 && halo_px > 100 && blue_unit_px > 20,
+              "Tech speed RGBA renders crisp white digits, dark halo, and cyan-blue km/h unit");
+
+        GuidanceOverlaySpec hud_trip;
+        hud_trip.w = 280;
+        hud_trip.h = 44;
+        hud_trip.plate = false;
+        hud_trip.kind = kCardTrip;
+        hud_trip.cap = 18;
+        hud_trip.data.nav_active = 1;
+        hud_trip.data.remain_m = 8500;
+        hud_trip.data.arrival_hh = 14;
+        hud_trip.data.arrival_mm = 30;
+        std::vector<uint8_t> hud_rgba;
+        check(guidance_overlay_draw_rgba(hud_trip, &hud_rgba) && hud_rgba.size() == (size_t)280 * 44 * 4,
+              "HUD trip strip RGBA renders expected size");
+        size_t hud_lit = 0;
+        for (size_t i = 0; i < (size_t)280 * 44; i++)
+            if (hud_rgba[i * 4 + 3] == 255 && hud_rgba[i * 4] == 255)
+                hud_lit++;
+        check(hud_rgba[3] == 0 && hud_lit > 100,
+              "HUD trip strip RGBA draws solid white strokes on transparent background");
+    }
+
     printf("speed_overlay_test: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

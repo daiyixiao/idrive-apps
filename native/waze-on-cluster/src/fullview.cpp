@@ -311,6 +311,7 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("speed_pod_fps", "5");
     cfg.define("speed_pod_unit", "1");
     cfg.define("speed_pod_liquid", "0");
+    cfg.define("speed_pod_plate", "1");
     cfg.define("guidance_pod", "0");
     cfg.define("guidance_pod_rect", "");
     cfg.define("guidance_pod_blur", "12");
@@ -361,6 +362,14 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("trip_pod_hud_dx", "0");
     cfg.define("trip_pod_hud_dy", "0");
     cfg.define("trip_pod_hud_cap", "0");
+    cfg.define("bc_pod", "0");
+    cfg.define("bc_pod_rect", "");
+    cfg.define("bc_pod_blur", "20");
+    cfg.define("bc_pod_feather", "14");
+    cfg.define("bc_pod_alpha", "214");
+    cfg.define("bc_pod_fps", "1");
+    cfg.define("bc_pod_liquid", "1");
+    cfg.define("bc_pod_plate", "1");
     /* The stock navigation slot on the panel, and the tongue that carries the
      * middle of its bottom edge down to the cluster's own bottom. Set, the
      * small map is drawn on the panel target over this rectangle; unset, it
@@ -370,6 +379,7 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("map_slot_extend", "0");
     cfg.define("map_slot_tab", "0");
     cfg.define("map_slot_feather", "40");
+    cfg.define("map_cards_on_panel", "0");
     /* Where the cards sit on a bezel that is not the measured one: an M badge
      * in the left dial, the driver-attention camera window in the top centre,
      * both, or neither. Six numbers a preset, the speed card's dx,dy then the
@@ -598,6 +608,11 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         if (p.map_slot_tab && p.map_slot_tab / 2 <= p.map_slot_feather)
             p.map_slot_tab = 2 * p.map_slot_feather + 8;
     }
+    if (!whole(cfg.str("map_cards_on_panel"), 0, 1, &v)) {
+        *err = "map_cards_on_panel must be 0 or 1";
+        return false;
+    }
+    p.map_cards_on_panel = v != 0;
     /* The overspeed rim. Defaults come from the profile parser's own values,
      * so a profile written before this existed keeps the effect on and waits
      * for a limit rather than turning it off. */
@@ -744,12 +759,17 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
         }
         p.speed_pod.font_pct = (uint32_t)font_pct;
 
-        long liquid = 0;
+        long liquid = 0, plate = 1;
         if (!whole(cfg.str("speed_pod_liquid"), 0, 1, &liquid)) {
             *err = "speed_pod_liquid is out of range";
             return false;
         }
+        if (!whole(cfg.str("speed_pod_plate"), 0, 1, &plate)) {
+            *err = "speed_pod_plate is out of range";
+            return false;
+        }
         p.speed_pod.liquid = (liquid == 1);
+        p.speed_pod.plate = (plate == 1);
     }
     /* The PMG guidance cards: three independent overlay layers, stacked down
      * the panel's centre line. The top one draws the next maneuver, the
@@ -867,6 +887,53 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             *err = key + "_hud_w needs a multiple of 4 and _hud_h an even number";
             return false;
         }
+    }
+    /* Right-dial OEM BC (on-board computer) card, fullscreen only. */
+    {
+        long v = 0;
+        if (!whole(cfg.str("bc_pod"), 0, 1, &v)) {
+            *err = "bc_pod must be 0 or 1";
+            return false;
+        }
+        p.bc_pod.enabled = (v == 1);
+    }
+    if (p.bc_pod.enabled) {
+        const char *why = parse_map_rect(cfg.str("bc_pod_rect"), &p.bc_pod.rect);
+        if (why) {
+            *err = std::string("bc_pod_rect: ") + why;
+            return false;
+        }
+        const MapRect &r = p.bc_pod.rect;
+        /* The BC page covers the cluster's right wing, not a small card: the
+         * wing is ~536x520 on a 1920x720 panel, so the height limit is the
+         * panel's own, not a card's. */
+        if (!r.set() || (r.w & 3u) || (r.h & 1u) || r.w < 64 || r.h < 32 || r.w > 1024 || r.h > 720) {
+            *err = "bc_pod_rect needs W a multiple of 4, H even, 64x32..1024x720";
+            return false;
+        }
+        const char *keys[] = {"bc_pod_blur", "bc_pod_feather", "bc_pod_alpha", "bc_pod_fps"};
+        const long mins[] = {0, 0, 1, 1};
+        const long maxes[] = {64, 64, 255, 30};
+        uint32_t *dst[] = {&p.bc_pod.blur, &p.bc_pod.feather, &p.bc_pod.alpha, &p.bc_pod.fps};
+        for (unsigned i = 0; i < 4; i++) {
+            long n = 0;
+            if (!whole(cfg.str(keys[i]), mins[i], maxes[i], &n)) {
+                *err = std::string(keys[i]) + " is out of range";
+                return false;
+            }
+            *dst[i] = (uint32_t)n;
+        }
+        long liquid = 1, plate = 1;
+        if (!whole(cfg.str("bc_pod_liquid"), 0, 1, &liquid)) {
+            *err = "bc_pod_liquid is out of range";
+            return false;
+        }
+        if (!whole(cfg.str("bc_pod_plate"), 0, 1, &plate)) {
+            *err = "bc_pod_plate is out of range";
+            return false;
+        }
+        p.bc_pod.liquid = (liquid == 1);
+        p.bc_pod.plate = (plate == 1);
     }
     /* The card places a dash variant needs. A preset only moves a card, so
      * a bad number is a profile error the car should hear about at start,
@@ -1170,6 +1237,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.speed_pod = profile_.speed_pod;
         p.guidance_pod = profile_.guidance_pod;
         p.trip_pod = profile_.trip_pod;
+        p.map_cards_on_panel = profile_.map_cards_on_panel;
         return p;
     }
     if (mode == FullViewMode::Stock) {        p.target = "map";
@@ -1184,12 +1252,17 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.speed_pod = profile_.speed_pod;
         p.guidance_pod = profile_.guidance_pod;
         p.trip_pod = profile_.trip_pod;
+        p.map_cards_on_panel = profile_.map_cards_on_panel;
         return p;
     }
     if (mode == FullViewMode::Central) {
         p.target = "map";
         const MapRect target{0, 0, tw, th};
         p.rect = fitted(target, tex_w, tex_h, settings_.keep_aspect);
+        p.speed_pod = profile_.speed_pod;
+        p.guidance_pod = profile_.guidance_pod;
+        p.trip_pod = profile_.trip_pod;
+        p.map_cards_on_panel = profile_.map_cards_on_panel;
         return p;
     }
     if (mode == FullViewMode::Center) {
@@ -1202,6 +1275,10 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         SourceCrop auto_c;
         if (auto_crop(tex_w, tex_h, &auto_c))
             p.crop = auto_c;
+        p.speed_pod = profile_.speed_pod;
+        p.guidance_pod = profile_.guidance_pod;
+        p.trip_pod = profile_.trip_pod;
+        p.map_cards_on_panel = profile_.map_cards_on_panel;
         return p;
     }
     if (mode == FullViewMode::PanelFull) {
@@ -1235,6 +1312,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
         p.speed_pod = profile_.speed_pod;
         p.guidance_pod = profile_.guidance_pod;
         p.trip_pod = profile_.trip_pod;
+        p.bc_pod = profile_.bc_pod;
         p.warning = profile_.safe_area.set()
             ? "panel-full fills the cluster's visible area inset one ring; the outer gauge ring stays clear"
             : "panel-full is experimental and can cover the gauges, tell-tales and guidance";
@@ -1278,6 +1356,7 @@ FullViewPlan FullViewEngine::plan(uint32_t tw, uint32_t th, uint32_t tex_w, uint
     p.speed_pod = profile_.speed_pod;
     p.guidance_pod = profile_.guidance_pod;
     p.trip_pod = profile_.trip_pod;
+    p.bc_pod = profile_.bc_pod;
     return p;
 }
 

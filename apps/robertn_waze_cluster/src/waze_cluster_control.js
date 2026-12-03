@@ -159,14 +159,20 @@ const CARD_OFFSET_KEYS = {
     turn: ['turn_pod_dx', 'turn_pod_dy'],
     trip: ['trip_pod_dx', 'trip_pod_dy']
 };
+const MAP_CARD_OFFSET_KEYS = {
+    speed: ['speed_pod_dx', 'speed_pod_dy'],
+    turn: ['map_turn_pod_dx', 'map_turn_pod_dy'],
+    trip: ['map_trip_pod_dx', 'map_trip_pod_dy']
+};
 const CARD_MOVE_PX = 10, CARD_MOVE_MAX = 4096, CARD_ASKED_MS = 1200;
 
 /* The cards as they are with no file and no profile of their own: nothing
  * moved, every card drawn. */
 function layoutDefaults() {
     return {
-        layout_preset: 'none', card_speed: 1, card_turn: 1, card_trip: 1,
-        speed_pod_dx: 0, speed_pod_dy: 0, turn_pod_dx: 0, turn_pod_dy: 0, trip_pod_dx: 0, trip_pod_dy: 0
+        layout_preset: 'none', card_speed: 1, card_turn: 1, card_trip: 1, card_bc: 1,
+        speed_pod_dx: 0, speed_pod_dy: 0, turn_pod_dx: 0, turn_pod_dy: 0, trip_pod_dx: 0, trip_pod_dy: 0,
+        map_turn_pod_dx: 0, map_turn_pod_dy: 0, map_trip_pod_dx: 0, map_trip_pod_dy: 0
     };
 }
 
@@ -626,10 +632,13 @@ class WazeClusterControl extends EventEmitter {
         const l = this._layout(), v = l && l[`card_${name}`];
         return v === 0 || v === 1 ? v === 1 : null;
     }
+    _cardOffsetKeys(name) {
+        return (this.fullviewMode() === 'stock' ? MAP_CARD_OFFSET_KEYS : CARD_OFFSET_KEYS)[name];
+    }
     /* [dx, dy] from the place the profile gives it; null while not said. */
     cardOffset(name) {
-        const l = this._layout(), k = CARD_OFFSET_KEYS[name];
-        return l && typeof l[k[0]] === 'number' && typeof l[k[1]] === 'number' ? [l[k[0]], l[k[1]]] : null;
+        const l = this._layout(), k = this._cardOffsetKeys(name);
+        return l && k && typeof l[k[0]] === 'number' && typeof l[k[1]] === 'number' ? [l[k[0]], l[k[1]]] : null;
     }
     /* All three in one line, so the numbers can be read off the car and put
      * in the profile as a preset's own place. */
@@ -670,14 +679,14 @@ class WazeClusterControl extends EventEmitter {
             return;
         }
         const clamp = (v) => Math.max(-CARD_MOVE_MAX, Math.min(CARD_MOVE_MAX, v));
-        const k = CARD_OFFSET_KEYS[name];
+        const k = this._cardOffsetKeys(name);
         this._sendLayout({ [k[0]]: clamp(at[0] + d[0] * CARD_MOVE_PX), [k[1]]: clamp(at[1] + d[1] * CARD_MOVE_PX) });
     }
     resetCard(name) {
         if (!this.canResetCard(name)) {
             return;
         }
-        const k = CARD_OFFSET_KEYS[name];
+        const k = this._cardOffsetKeys(name);
         this._sendLayout({ [k[0]]: 0, [k[1]]: 0 });
     }
     /* To the render at once (its control socket takes the strings its other

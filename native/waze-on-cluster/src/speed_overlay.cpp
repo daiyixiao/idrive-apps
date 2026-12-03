@@ -710,8 +710,11 @@ void speed_seven_segment(uint32_t dw, uint32_t dh, uint32_t thickness, std::vect
 
 bool speed_spec_valid(const SpeedOverlaySpec &spec)
 {
+    /* The height ceiling is the panel's own, not a card's: the right-dial BC
+     * page is a 520 px tall wing and shares this validation. A speed pod or
+     * a guidance card stays far below it. */
     return spec.w >= 64 && spec.h >= 32 && !(spec.w & 3u) && !(spec.h & 1u) && spec.w <= 1024 &&
-           spec.h <= 512 && spec.blur <= 64 && spec.feather <= std::min(spec.w, spec.h) / 2 &&
+           spec.h <= 720 && spec.blur <= 64 && spec.feather <= std::min(spec.w, spec.h) / 2 &&
            spec.digits >= 1 && spec.digits <= 3 && spec.alpha > 0;
 }
 
@@ -766,10 +769,12 @@ static DrawScratch &draw_scratch()
     return s;
 }
 
-static bool speed_overlay_draw_masked(const uint8_t *src, uint32_t src_w, uint32_t src_h,
-                                     const SpeedSourceWindow &win, const SpeedOverlaySpec &spec,
-                                     const std::vector<uint8_t> &fg,
-                                     std::vector<uint8_t> *atlas, std::vector<uint8_t> *alpha)
+static bool speed_overlay_draw_masked_color(const uint8_t *src, uint32_t src_w, uint32_t src_h,
+                                            const SpeedSourceWindow &win, const SpeedOverlaySpec &spec,
+                                            const std::vector<uint8_t> &fg,
+                                            const std::vector<uint8_t> *fg_u,
+                                            const std::vector<uint8_t> *fg_v,
+                                            std::vector<uint8_t> *atlas, std::vector<uint8_t> *alpha)
 {
     if (!atlas || !speed_spec_valid(spec))
         return false;
@@ -866,6 +871,27 @@ static bool speed_overlay_draw_masked(const uint8_t *src, uint32_t src_w, uint32
         }
         atlas->assign((size_t)w * h + (size_t)w * ch, 128);
         std::memcpy(atlas->data(), yp.data(), yp.size());
+        if (fg_u && fg_v) {
+            for (uint32_t cy = 0; cy < ch; cy++) {
+                uint8_t *ur = atlas->data() + (size_t)(h + cy) * w;
+                uint8_t *vr = ur + cw;
+                for (uint32_t cx = 0; cx < cw; cx++) {
+                    const uint32_t x = cx * 2, y = cy * 2;
+                    size_t best_i = (size_t)y * w + x;
+                    uint8_t best_f = fg[best_i];
+                    for (uint32_t dy = 0; dy < 2; dy++) {
+                        for (uint32_t dx = 0; dx < 2; dx++) {
+                            const size_t idx = (size_t)(y + dy) * w + (x + dx);
+                            if (fg[idx] > best_f) { best_f = fg[idx]; best_i = idx; }
+                        }
+                    }
+                    if (best_f > 0 && best_i < fg_u->size() && best_i < fg_v->size()) {
+                        ur[cx] = (*fg_u)[best_i];
+                        vr[cx] = (*fg_v)[best_i];
+                    }
+                }
+            }
+        }
         return true;
     }
     if (spec.liquid) {
@@ -927,8 +953,10 @@ static bool speed_overlay_draw_masked(const uint8_t *src, uint32_t src_w, uint32
         yp[i] = (uint8_t)(((int)yp[i] * (255 - a) + 250 * a) / 255);
         const size_t ci = (i / w / 2) * cw + (i % w) / 2;
         if (ci < up.size()) {
-            up[ci] = (uint8_t)(((int)up[ci] * (255 - a) + 128 * a) / 255);
-            vp[ci] = (uint8_t)(((int)vp[ci] * (255 - a) + 128 * a) / 255);
+            const int tu = (fg_u && i < fg_u->size()) ? (int)(*fg_u)[i] : 128;
+            const int tv = (fg_v && i < fg_v->size()) ? (int)(*fg_v)[i] : 128;
+            up[ci] = (uint8_t)(((int)up[ci] * (255 - a) + tu * a) / 255);
+            vp[ci] = (uint8_t)(((int)vp[ci] * (255 - a) + tv * a) / 255);
         }
     }
 
@@ -946,9 +974,146 @@ static bool speed_overlay_draw_masked(const uint8_t *src, uint32_t src_w, uint32
     return true;
 }
 
+static bool speed_overlay_draw_masked(const uint8_t *src, uint32_t src_w, uint32_t src_h,
+                                      const SpeedSourceWindow &win, const SpeedOverlaySpec &spec,
+                                      const std::vector<uint8_t> &fg,
+                                      std::vector<uint8_t> *atlas, std::vector<uint8_t> *alpha)
+{
+    return speed_overlay_draw_masked_color(src, src_w, src_h, win, spec, fg, nullptr, nullptr, atlas, alpha);
+}
+
 /* The speed pod's foreground is its seven-segment number. Everything above
  * -- sampling, blur, tint, specular, Fresnel rim, NV12 packing, glass alpha
  * -- is shared with the guidance card below, so the two cannot drift apart. */
+void draw_tech_digit(std::vector<uint8_t> *mask, uint32_t w, uint32_t h,
+                     double x0, double y0, double dw, double dh, double skew, int digit)
+{
+    const uint8_t bits = (digit >= 0 && digit <= 9) ? kSegments[digit] : 0;
+    const double t = std::max(4.0, dh * 0.165);
+    const double b = t * 0.5;
+    const double g = std::max(1.5, dh * 0.032);
+    const double mid_y = dh * 0.5;
+    auto sx = [&](double lx, double ly) {
+        return x0 + lx + (0.5 - ly / dh) * dh * skew;
+    };
+    auto hbar = [&](double ly, double rx0, double rx1) {
+        const Pt p[6] = {
+            {sx(rx0 + b, ly - b), y0 + ly - b},
+            {sx(rx1 - b, ly - b), y0 + ly - b},
+            {sx(rx1,     ly),     y0 + ly},
+            {sx(rx1 - b, ly + b), y0 + ly + b},
+            {sx(rx0 + b, ly + b), y0 + ly + b},
+            {sx(rx0,     ly),     y0 + ly},
+        };
+        fill_poly(mask, w, h, p, 6);
+    };
+    auto vbar = [&](double lx, double ry0, double ry1) {
+        const Pt p[6] = {
+            {sx(lx,     ry0),     y0 + ry0},
+            {sx(lx + b, ry0 + b), y0 + ry0 + b},
+            {sx(lx + b, ry1 - b), y0 + ry1 - b},
+            {sx(lx,     ry1),     y0 + ry1},
+            {sx(lx - b, ry1 - b), y0 + ry1 - b},
+            {sx(lx - b, ry0 + b), y0 + ry0 + b},
+        };
+        fill_poly(mask, w, h, p, 6);
+    };
+    if (bits & 0x01) hbar(b, b + g, dw - b - g);                    /* a */
+    if (bits & 0x02) vbar(dw - b, b + g, mid_y - g * 0.7);          /* b */
+    if (bits & 0x04) vbar(dw - b, mid_y + g * 0.7, dh - b - g);     /* c */
+    if (bits & 0x08) hbar(dh - b, b + g, dw - b - g);               /* d */
+    if (bits & 0x10) vbar(b, mid_y + g * 0.7, dh - b - g);          /* e */
+    if (bits & 0x20) vbar(b, b + g, mid_y - g * 0.7);               /* f */
+    if (bits & 0x40) hbar(mid_y, b + g, dw - b - g);                /* g */
+}
+
+void draw_tech_digits(std::vector<uint8_t> *mask, std::vector<uint8_t> *fg_u,
+                      std::vector<uint8_t> *fg_v, const SpeedOverlaySpec &spec)
+{
+    const uint32_t w = spec.w, h = spec.h;
+    const size_t n_px = (size_t)w * h;
+    mask->assign(n_px, 0);
+    fg_u->assign(n_px, 128);
+    fg_v->assign(n_px, 128);
+    if (w < 16 || h < 16)
+        return;
+
+    int value = spec.kmh;
+    char buf[8] = "";
+    if (value >= 0) {
+        if (value > 999) value = 999;
+        std::snprintf(buf, sizeof buf, "%d", value);
+    }
+    const uint32_t n = buf[0] ? (uint32_t)std::strlen(buf) : 2u;
+    const double skew = 0.19;
+    const uint32_t pad = std::max<uint32_t>(8u, w / 22);
+    uint32_t dh = (uint32_t)(h * spec.font_pct / 100);
+    if (dh > h - 8) dh = h - 8;
+    if (dh < 16) return;
+
+    uint32_t dw = 0, dgap = 0, ucap = 0, ugap = 0, unit_w = 0, lean_w = 0, total = 0;
+    auto measure = [&]() {
+        dw = std::max<uint32_t>(12u, dh * 56 / 100);
+        dgap = std::max<uint32_t>(4u, dh / 9);
+        lean_w = (uint32_t)(dh * skew + 2.0);
+        ucap = std::max<uint32_t>(12u, dh * 24 / 100);
+        ugap = std::max<uint32_t>(6u, dh / 7);
+        unit_w = spec.unit ? text_width("km/h", ucap) : 0;
+        total = n * dw + (n > 1 ? (n - 1) * dgap : 0) + lean_w + (spec.unit ? ugap + unit_w : 0);
+    };
+    measure();
+    while (total + 2 * pad > w && dh > 16) {
+        dh--;
+        measure();
+    }
+
+    const uint32_t y0 = dh < h ? (h - dh) / 2 : 0;
+    const uint32_t x0 = total < w ? (w - total) / 2 + lean_w / 2 : lean_w / 2;
+
+    if (value < 0) {
+        const double t = std::max(4.0, (double)dh * 0.13);
+        const double b = t * 0.5;
+        const double ly = (double)y0 + (double)dh * 0.5;
+        for (uint32_t i = 0; i < 2; i++) {
+            const double rx = (double)x0 + i * (dw + dgap);
+            const Pt p[4] = {
+                {rx + 4.0, ly - b},
+                {rx + dw - 2.0, ly - b},
+                {rx + dw - 6.0, ly + b},
+                {rx, ly + b},
+            };
+            fill_poly(mask, w, h, p, 4);
+        }
+        std::fill(fg_u->begin(), fg_u->end(), 138);
+        std::fill(fg_v->begin(), fg_v->end(), 122);
+        return;
+    }
+
+    for (uint32_t i = 0; i < n; i++) {
+        const double dx = (double)x0 + (double)i * (dw + dgap);
+        draw_tech_digit(mask, w, h, dx, (double)y0, (double)dw, (double)dh, skew, buf[i] - '0');
+    }
+    /* Cool futuristic ice-white tint on speed digits */
+    std::fill(fg_u->begin(), fg_u->end(), 140);
+    std::fill(fg_v->begin(), fg_v->end(), 120);
+
+    if (spec.unit) {
+        const uint32_t ux = x0 + n * dw + (n > 1 ? (n - 1) * dgap : 0) + ugap;
+        const uint32_t uy = y0 + dh - ucap;
+        put_text(mask, w, h, "km/h", ux, uy, ucap);
+        /* BMW electric cyan-blue accent on unit */
+        const uint32_t uy0 = uy > 2 ? uy - 2 : 0;
+        const uint32_t uy1 = std::min(h, uy + ucap + 4);
+        const uint32_t ux0 = ux > 2 ? ux - 2 : 0;
+        for (uint32_t y = uy0; y < uy1; y++) {
+            for (uint32_t x = ux0; x < w; x++) {
+                (*fg_u)[(size_t)y * w + x] = 172;
+                (*fg_v)[(size_t)y * w + x] = 100;
+            }
+        }
+    }
+}
+
 bool speed_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h, const SpeedSourceWindow &win,
                         const SpeedOverlaySpec &spec, std::vector<uint8_t> *atlas,
                         std::vector<uint8_t> *alpha)
@@ -956,8 +1121,49 @@ bool speed_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h, cons
     if (!speed_spec_valid(spec))
         return false;
     std::vector<uint8_t> fg;
+    if (!spec.plate) {
+        std::vector<uint8_t> fg_u, fg_v;
+        draw_tech_digits(&fg, &fg_u, &fg_v, spec);
+        return speed_overlay_draw_masked_color(src, src_w, src_h, win, spec, fg, &fg_u, &fg_v, atlas, alpha);
+    }
     draw_digits(&fg, spec);
     return speed_overlay_draw_masked(src, src_w, src_h, win, spec, fg, atlas, alpha);
+}
+
+bool speed_overlay_draw_rgba(const SpeedOverlaySpec &spec, std::vector<uint8_t> *rgba)
+{
+    if (!rgba || !speed_spec_valid(spec))
+        return false;
+    const uint32_t w = spec.w, h = spec.h;
+    const size_t n_px = (size_t)w * h;
+    std::vector<uint8_t> fg, fg_u, fg_v;
+    draw_tech_digits(&fg, &fg_u, &fg_v, spec);
+    const uint32_t halo_r = std::max<uint32_t>(1u, h / 36);
+    std::vector<uint8_t> halo(n_px, 0);
+    blur_pass(fg.data(), halo.data(), w, h, halo_r);
+    rgba->assign(n_px * 4, 0);
+    for (size_t i = 0; i < n_px; i++) {
+        const uint8_t f = fg[i];
+        const uint8_t ha = (uint8_t)((int)halo[i] * 165 / 255);
+        if (!f && !ha)
+            continue;
+        const bool is_unit = fg_u[i] > 155;
+        const uint8_t fr = is_unit ? 185 : 255;
+        const uint8_t fg_c = is_unit ? 218 : 255;
+        const uint8_t fb = is_unit ? 245 : 255;
+        const uint8_t fa = is_unit && f > 128 ? (uint8_t)std::min<int>(245, f) : f;
+        const double sa = (double)fa / 255.0;
+        const double ba = (double)ha / 255.0;
+        const double oa = sa + ba * (1.0 - sa);
+        uint8_t *p = &(*rgba)[i * 4];
+        if (oa <= 1e-6)
+            continue;
+        p[0] = (uint8_t)std::min(255, (int)((fr * sa + 8.0 * ba * (1.0 - sa)) / oa + 0.5));
+        p[1] = (uint8_t)std::min(255, (int)((fg_c * sa + 14.0 * ba * (1.0 - sa)) / oa + 0.5));
+        p[2] = (uint8_t)std::min(255, (int)((fb * sa + 24.0 * ba * (1.0 - sa)) / oa + 0.5));
+        p[3] = (uint8_t)std::min(255, (int)(oa * 255.0 + 0.5));
+    }
+    return true;
 }
 
 /* ---- PMG guidance card ------------------------------------------------- */
@@ -1066,6 +1272,64 @@ void put_han(std::vector<uint8_t> *mask, uint32_t w, uint32_t h, uint32_t x0,
     }
 }
 
+/* Downscaled 32x32 Han glyph via box average, for compact HUD cards where 32 px labels overpower small digits. */
+static void put_han_scaled(std::vector<uint8_t> *mask, uint32_t w, uint32_t h, uint32_t x0,
+                           int baseline, uint32_t dst_em, const uint32_t *bits)
+{
+    if (dst_em == 0)
+        return;
+    const int top = baseline - (int)((kCnInkTop * dst_em + 16) / 32);
+    for (uint32_t dy = 0; dy < dst_em; dy++) {
+        const int yy = top + (int)dy;
+        if (yy < 0 || yy >= (int)h)
+            continue;
+        uint32_t sy0 = (dy * 32) / dst_em;
+        uint32_t sy1 = ((dy + 1) * 32 + dst_em - 1) / dst_em;
+        if (sy1 <= sy0) sy1 = sy0 + 1;
+        if (sy1 > 32) sy1 = 32;
+        for (uint32_t dx = 0; dx < dst_em; dx++) {
+            const int xx = (int)x0 + (int)dx;
+            if (xx < 0 || xx >= (int)w)
+                continue;
+            uint32_t sx0 = (dx * 32) / dst_em;
+            uint32_t sx1 = ((dx + 1) * 32 + dst_em - 1) / dst_em;
+            if (sx1 <= sx0) sx1 = sx0 + 1;
+            if (sx1 > 32) sx1 = 32;
+            uint32_t sum = 0, cnt = 0;
+            for (uint32_t sy = sy0; sy < sy1; sy++) {
+                const uint32_t r = bits[sy];
+                for (uint32_t sx = sx0; sx < sx1; sx++) {
+                    if (r & (1u << (31 - sx)))
+                        sum += 255;
+                    cnt++;
+                }
+            }
+            const uint8_t alpha = (uint8_t)(sum / cnt);
+            if (alpha > 0) {
+                uint8_t &dst = (*mask)[(size_t)yy * w + xx];
+                if (alpha > dst)
+                    dst = alpha;
+            }
+        }
+    }
+}
+
+static void put_han_pair_scaled(std::vector<uint8_t> *mask, uint32_t w, uint32_t h, uint32_t x0,
+                                int baseline, uint32_t dst_em, const char *text)
+{
+    uint32_t pen = x0;
+    for (size_t i = 0; text[i];) {
+        const uint32_t cp = utf8_next(text, &i);
+        if (cp == 0)
+            continue;
+        const uint32_t *g = cn_glyph(cp);
+        if (!g)
+            continue;
+        put_han_scaled(mask, w, h, pen, baseline, dst_em, g);
+        pen += dst_em + 2;
+    }
+}
+
 /* Width of a mixed run: Latin set to `cap`, Han to `cn_s` pixels an em. A road
  * name is usually all Han, but "G4201 Chengdu bypass" is real output, so the two
  * faces have to share one pen. */
@@ -1147,6 +1411,79 @@ std::string clip_run(const std::string &text, uint32_t cap, uint32_t cn_s, uint3
     return out;
 }
 
+static uint32_t run_width_scaled(const char *text, uint32_t cap, uint32_t han_em)
+{
+    const uint32_t c = std::max<uint32_t>(cap, 4u);
+    const double ls = (double)c / (double)kLabelCapH;
+    uint32_t x = 0;
+    for (size_t i = 0; text[i];) {
+        const uint32_t cp = utf8_next(text, &i);
+        if (cp == 0)
+            continue;
+        if (cp < 0x80) {
+            int ci = (int)cp - kLabelFirst;
+            if (ci < 0 || ci >= kLabelCount)
+                ci = 0;
+            x += (uint32_t)(kLabelAdv[ci] * ls + 0.5);
+        } else if (cn_glyph(cp)) {
+            x += han_em + 2;
+        }
+    }
+    return x;
+}
+
+static void put_run_scaled(std::vector<uint8_t> *mask, uint32_t w, uint32_t h, uint32_t x0,
+                           int baseline, uint32_t cap, uint32_t han_em, const char *text)
+{
+    const uint32_t c = std::max<uint32_t>(cap, 4u);
+    const double ls = (double)c / (double)kLabelCapH;
+    const uint32_t y_lat = (uint32_t)std::max(baseline - (int)c, 0);
+    uint32_t pen = x0;
+    for (size_t i = 0; text[i];) {
+        const uint32_t cp = utf8_next(text, &i);
+        if (cp == 0)
+            continue;
+        if (cp < 0x80) {
+            int ci = (int)cp - kLabelFirst;
+            if (ci < 0 || ci >= kLabelCount)
+                ci = 0;
+            if (cp != ' ') {
+                const char one[2] = {(char)cp, 0};
+                put_text(mask, w, h, one, pen, y_lat, c);
+            }
+            pen += (uint32_t)(kLabelAdv[ci] * ls + 0.5);
+        } else {
+            const uint32_t *g = cn_glyph(cp);
+            if (!g)
+                continue;
+            put_han_scaled(mask, w, h, pen, baseline, han_em, g);
+            pen += han_em + 2;
+        }
+    }
+}
+
+static std::string clip_run_scaled(const std::string &text, uint32_t cap, uint32_t han_em, uint32_t room)
+{
+    if (run_width_scaled(text.c_str(), cap, han_em) <= room)
+        return text;
+    const char *s = text.c_str();
+    std::string out;
+    size_t i = 0;
+    while (s[i]) {
+        const size_t from = i;
+        const uint32_t cp = utf8_next(s, &i);
+        if (cp == 0)
+            continue;
+        const std::string next = out + text.substr(from, i - from);
+        if (run_width_scaled(next.c_str(), cap, han_em) > room)
+            break;
+        out = next;
+    }
+    while (!out.empty() && out[out.size() - 1] == ' ')
+        out.pop_back();
+    return out;
+}
+
 /* Is there anything here either face can draw? A name that decoded to nothing
  * would print as a blank line and read as a card that lost a field. */
 bool run_drawable(const char *text)
@@ -1171,45 +1508,42 @@ bool run_drawable(const char *text)
  * the roundabout and the destination flag. An unknown turn draws nothing
  * rather than a made-up straight arrow. The index order is the one the
  * generator bakes: straight, slight right, right, hard right, U-turn,
- * hard left, left, slight left, roundabout, destination. */
+ * hard left, left, slight left, keep right, keep left, roundabout, exit,
+ * merge, destination. */
 static int maneuver_icon_index(int turn)
 {
     switch (turn) {
     case kTurnStraight:                       return 0;
-    case kTurnSlightRight:
-    case kTurnKeepRight:
-    case kTurnMerge:                          return 1;
-    case kTurnRight:
-    case kTurnExit:                           return 2;
+    case kTurnSlightRight:                    return 1;
+    case kTurnRight:                          return 2;
     case kTurnHardRight:                      return 3;
     case kTurnUturn:                          return 4;
     case kTurnHardLeft:                       return 5;
     case kTurnLeft:                           return 6;
-    case kTurnSlightLeft:
-    case kTurnKeepLeft:                       return 7;
-    case kTurnRoundabout:                     return 8;
-    case kTurnArrive:                         return 9;
+    case kTurnSlightLeft:                     return 7;
+    case kTurnKeepRight:                      return 8;
+    case kTurnKeepLeft:                       return 9;
+    case kTurnRoundabout:                     return 10;
+    case kTurnExit:                           return 11;
+    case kTurnMerge:                          return 12;
+    case kTurnArrive:                         return 13;
     default:                                  return -1;
     }
 }
 
-/* One 4-bit alpha sample, clamped at the edge. */
+/* One 4-bit alpha sample, clamped at the edge. Filter out low-alpha inactive
+ * straight-road context lines (~102) so only the crisp active turn arrow renders. */
 static double icon_alpha(int idx, int x, int y)
 {
     if (x < 0 || y < 0 || x >= (int)kManeuverIconW || y >= (int)kManeuverIconH)
         return 0.0;
     const uint8_t b = kManeuverIcons[idx][(size_t)y * kManeuverIconRow + (size_t)x / 2];
     const int n = (x & 1) ? (b & 0x0F) : (b >> 4);
-    return n * 17.0;
+    if (n <= 7)
+        return 0.0;
+    return (n - 7) * (255.0 / 8.0);
 }
 
-/* The 84x84 cells are a shared canvas, not a shared silhouette: the right
- * turn fills 43x50 of it and the roundabout 60x81, so scaling the cell to a
- * 56 px slot drew a 33 px arrow on a card whose number was 40 px tall -- the
- * instruction came out smaller than its own caption. Each icon's ink box is
- * measured once and the icon is scaled by that box instead, so `target_h` is
- * the height the arrow is actually drawn at and every maneuver reads the
- * same size. */
 struct IconInk { int x0 = 0, y0 = 0, x1 = (int)kManeuverIconW - 1, y1 = (int)kManeuverIconH - 1; };
 
 static const IconInk &maneuver_ink(int idx)
@@ -1229,32 +1563,26 @@ static const IconInk &maneuver_ink(int idx)
                 if (y < y0) y0 = y;
                 if (y > y1) y1 = y;
             }
-        if (any) { box[idx].x0 = x0; box[idx].y0 = y0; box[idx].x1 = x1; box[idx].y1 = y1; }
+        if (any)
+            box[idx] = IconInk{x0, y0, x1, y1};
         have[idx] = true;
     }
     return box[idx];
 }
 
-/* The width the icon will occupy when drawn `target_h` tall: the layout has
- * to reserve the slot before the arrow exists, and a square reservation for
- * a 43:50 silhouette would leave a gap on one side and crowd the reading on
- * the other. */
 static uint32_t maneuver_icon_width(int idx, uint32_t target_h)
 {
-    if (idx < 0 || idx >= (int)kManeuverIconCount)
+    if (idx < 0 || idx >= (int)kManeuverIconCount || target_h < 4u)
         return target_h;
     const IconInk &b = maneuver_ink(idx);
-    const int ih = b.y1 - b.y0 + 1, iw = b.x1 - b.x0 + 1;
-    return ih > 0 ? (uint32_t)((double)target_h * iw / ih + 0.5) : target_h;
+    const double scale = (double)target_h / (double)(b.y1 - b.y0 + 1);
+    return std::max<uint32_t>(4u, (uint32_t)((double)(b.x1 - b.x0 + 1) * scale + 0.5));
 }
 
-/* Scale the icon's ink box to `target_h`, centred on (cx,cy), with bilinear
- * alpha. Writing max() rather than a blend keeps two overlapping glyphs from
- * punching a hole in each other; the content is a coverage mask, not colour. */
 static void put_maneuver_icon(std::vector<uint8_t> *mask, uint32_t w, uint32_t h,
                               double cx, double cy, double target_h, int idx)
 {
-    if (idx < 0 || idx >= (int)kManeuverIconCount || target_h < 4.0)
+    if (!mask || idx < 0 || idx >= (int)kManeuverIconCount || target_h < 4.0)
         return;
     const IconInk &b = maneuver_ink(idx);
     const double scale = target_h / (double)(b.y1 - b.y0 + 1);
@@ -1278,7 +1606,7 @@ static void put_maneuver_icon(std::vector<uint8_t> *mask, uint32_t w, uint32_t h
                              icon_alpha(idx, ix + 1, iy + 1) * fx       * fy;
             if (a <= 0.5) continue;
             const uint8_t v = (uint8_t)std::min(255.0, a + 0.5);
-            uint8_t &dst = (*mask)[(size_t)y * w + x];
+            uint8_t &dst = (*mask)[(size_t)y * w + (size_t)x];
             if (v > dst) dst = v;
         }
     }
@@ -1302,15 +1630,317 @@ bool guidance_spec_valid(const GuidanceOverlaySpec &spec)
  * Left aligned on an inset, not centred: a card whose text slides sideways
  * as the number gets shorter reads as an animation, not an instrument. The
  * three digit slots are reserved so the unit and the road never move. */
+/* Draws a compact horizontal row of BMW-style lane guidance arrows centred in
+ * [y_top .. y_top + strip_h). Format: comma-separated "<dirs>:<0|1>" tokens
+ * (L left, l slight-left, S straight, r slight-right, R right, U uturn; :1
+ * recommended bright white, :0 inactive dimmed grey). Returns true if drawn. */
+static bool draw_lane_strip(std::vector<uint8_t> *mask, uint32_t w, uint32_t h,
+                            uint32_t y_top, uint32_t strip_h, const std::string &lanes,
+                            uint32_t pad_x = 8)
+{
+    if (!mask || lanes.empty() || strip_h < 12 || y_top + strip_h > h)
+        return false;
+    struct LaneItem {
+        std::string act;
+        std::string pas;
+        bool rec = false;
+    };
+    std::vector<LaneItem> items;
+    size_t pos = 0;
+    while (pos < lanes.size() && items.size() < 8) {
+        size_t comma = lanes.find(',', pos);
+        std::string tok = lanes.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
+        pos = comma == std::string::npos ? lanes.size() : comma + 1;
+        if (tok.empty()) continue;
+        LaneItem li;
+        size_t slash = tok.find('/');
+        if (slash != std::string::npos) {
+            li.act = tok.substr(0, slash);
+            li.pas = tok.substr(slash + 1);
+            li.rec = !li.act.empty();
+        } else {
+            size_t colon = tok.find(':');
+            std::string dirs = colon == std::string::npos ? tok : tok.substr(0, colon);
+            li.rec = (colon != std::string::npos && colon + 1 < tok.size() && tok[colon + 1] == '1');
+            if (li.rec) li.act = dirs;
+            else li.pas = dirs;
+        }
+        if (!li.act.empty() || !li.pas.empty())
+            items.push_back(li);
+    }
+    if (items.empty())
+        return false;
+
+    const uint32_t n = (uint32_t)items.size();
+    pad_x = std::max<uint32_t>(8u, pad_x);
+    const uint32_t avail_w = w > 2 * pad_x ? w - 2 * pad_x : w;
+    const uint32_t cell_w = std::min<uint32_t>(std::max<uint32_t>(18u, strip_h), avail_w / n);
+    if (cell_w < 10)
+        return false;
+    const uint32_t total_w = cell_w * n;
+    const uint32_t x0 = total_w < w ? (w - total_w) / 2 : 0;
+
+    auto blend_px = [&](int px, int py, uint8_t a) {
+        if (px < 0 || py < 0 || px >= (int)w || py >= (int)h) return;
+        uint8_t &d = (*mask)[(size_t)py * w + (size_t)px];
+        if (a > d) d = a;
+    };
+    auto draw_seg = [&](double ax, double ay, double bx, double by, double rad, uint8_t lum) {
+        const int x_lo = std::max(0, (int)std::floor(std::min(ax, bx) - rad - 1.0));
+        const int x_hi = std::min((int)w - 1, (int)std::ceil(std::max(ax, bx) + rad + 1.0));
+        const int y_lo = std::max(0, (int)std::floor(std::min(ay, by) - rad - 1.0));
+        const int y_hi = std::min((int)h - 1, (int)std::ceil(std::max(ay, by) + rad + 1.0));
+        const double dx = bx - ax, dy = by - ay;
+        const double l2 = dx * dx + dy * dy;
+        for (int py = y_lo; py <= y_hi; py++) {
+            for (int px = x_lo; px <= x_hi; px++) {
+                double t = l2 > 1e-6 ? ((px + 0.5 - ax) * dx + (py + 0.5 - ay) * dy) / l2 : 0.0;
+                t = std::max(0.0, std::min(1.0, t));
+                const double dist = std::hypot(px + 0.5 - (ax + t * dx), py + 0.5 - (ay + t * dy));
+                if (dist < rad + 0.75) {
+                    const double cov = std::max(0.0, std::min(1.0, (rad + 0.75 - dist) / 1.5));
+                    blend_px(px, py, (uint8_t)(cov * lum));
+                }
+            }
+        }
+    };
+
+    const bool has_bar = strip_h >= 18;
+    const double cy_bot = (double)(y_top + strip_h - (has_bar ? 6 : 2));
+    const double cy_top = (double)(y_top + 2);
+    const double arr_h = std::max(8.0, cy_bot - cy_top);
+    const double cy_mid = cy_top + arr_h * 0.48;
+    const double stroke = std::max(2.0, arr_h * 0.145);
+    const double head = std::max(4.5, arr_h * 0.34);
+
+    auto draw_branches = [&](double cx, double span, const std::string &dirs, uint8_t lum) {
+        for (char c : dirs) {
+            if (c == 'S') {
+                draw_seg(cx, cy_mid, cx, cy_top, stroke, lum);
+                draw_seg(cx, cy_top, cx - head * 0.75, cy_top + head, stroke, lum);
+                draw_seg(cx, cy_top, cx + head * 0.75, cy_top + head, stroke, lum);
+            } else if (c == 'L' || c == 'l') {
+                const double tx = cx - span;
+                const double ty = (c == 'l') ? cy_top + 1.0 : cy_mid - span * 0.35;
+                draw_seg(cx, cy_mid, tx, ty, stroke, lum);
+                draw_seg(tx, ty, tx + head * 0.9, ty - head * 0.35, stroke, lum);
+                draw_seg(tx, ty, tx + head * 0.35, ty + head * 0.9, stroke, lum);
+            } else if (c == 'R' || c == 'r') {
+                const double tx = cx + span;
+                const double ty = (c == 'r') ? cy_top + 1.0 : cy_mid - span * 0.35;
+                draw_seg(cx, cy_mid, tx, ty, stroke, lum);
+                draw_seg(tx, ty, tx - head * 0.9, ty - head * 0.35, stroke, lum);
+                draw_seg(tx, ty, tx - head * 0.35, ty + head * 0.9, stroke, lum);
+            } else if (c == 'U') {
+                const double ux = cx - span * 0.85;
+                draw_seg(cx, cy_mid, cx, cy_top + 2.0, stroke, lum);
+                draw_seg(cx, cy_top + 2.0, ux, cy_top + 2.0, stroke, lum);
+                draw_seg(ux, cy_top + 2.0, ux, cy_mid + 2.0, stroke, lum);
+                draw_seg(ux, cy_mid + 2.0, ux - head * 0.6, cy_mid - head * 0.5, stroke, lum);
+                draw_seg(ux, cy_mid + 2.0, ux + head * 0.6, cy_mid - head * 0.5, stroke, lum);
+            }
+        }
+    };
+
+    for (uint32_t i = 0; i < n; i++) {
+        const double cx = (double)(x0 + i * cell_w) + (double)cell_w * 0.5;
+        const double span = std::min((double)cell_w * 0.36, arr_h * 0.38);
+
+        /* Subtle vertical lane divider between adjacent lanes */
+        if (i > 0) {
+            const double dx = (double)(x0 + i * cell_w);
+            for (uint32_t py = y_top + 2; py + 4 < y_top + strip_h; py += 5)
+                blend_px((int)dx, (int)py, 84);
+        }
+
+        /* Common stem from bottom up to split point, then passive & active branches */
+        draw_seg(cx, cy_bot, cx, cy_mid, stroke, items[i].rec ? 255 : 132);
+        draw_branches(cx, span, items[i].pas, 132);
+        draw_branches(cx, span, items[i].act, 255);
+        /* BMW OEM recommended lane underline bar */
+        if (has_bar && items[i].rec) {
+            const double bx0 = (double)(x0 + i * cell_w) + 3.0;
+            const double bx1 = (double)(x0 + (i + 1) * cell_w) - 3.0;
+            const double by = (double)(y_top + strip_h) - 2.5;
+            if (bx1 > bx0)
+                draw_seg(bx0, by, bx1, by, 1.1, 255);
+        }
+    }
+    return true;
+}
+
 static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8_t> *mask)
 {
     const uint32_t w = spec.w, h = spec.h;
 
+    /* BMW iDrive 7 OEM 0x105 Turn Box: two-column header (large maneuver arrow
+     * on the left; distance + scaled road name stacked on the right) above a
+     * separated bottom bar for lane guidance or follow-up maneuver. Sized
+     * proportionally so HUD (228x84), Fullscreen (332x96), and Standard map
+     * (360x116) all follow the exact same OEM layout. */
+    if (spec.oem_box) {
+        auto fmt_dist = [](int dist_m, char *buf, size_t nbuf, const char **u) {
+            int val = dist_m;
+            *u = "m";
+            bool dec = false;
+            if (val >= 1000) {
+                val = (val + 50) / 100;
+                *u = "km";
+                dec = (val >= 10);
+            }
+            if (val < 0) buf[0] = 0;
+            else if (dec) std::snprintf(buf, nbuf, "%d.%d", val / 10, val % 10);
+            else std::snprintf(buf, nbuf, "%d", val);
+        };
+        auto clamp_u32 = [](uint32_t v, uint32_t lo, uint32_t hi) {
+            return std::max<uint32_t>(lo, std::min<uint32_t>(hi, v));
+        };
+        const bool has_lanes = !spec.data.lanes.empty();
+        const bool has_next = spec.data.next_turn > kTurnNone;
+        /* Keep every glyph and maneuver arrow comfortably inside the opaque
+         * glass core (clear of corner/edge feather fade) with generous spacing. */
+        const uint32_t pad_x = spec.plate ? std::max<uint32_t>(spec.feather + 8u, 18u)
+                                          : clamp_u32(w / 24, 10u, 16u);
+        const uint32_t top_pad = spec.plate ? std::max<uint32_t>(spec.feather + 4u, 14u) : 6u;
+        const uint32_t bot_pad = spec.plate ? std::max<uint32_t>(spec.feather + 2u, 12u) : 6u;
+        const uint32_t bot_h = has_lanes
+                                   ? (spec.plate ? clamp_u32(h * 26 / 100, 24u, 34u)
+                                                 : clamp_u32(h * 30 / 100, 28u, 38u))
+                                   : (has_next ? clamp_u32(h * 22 / 100, 20u, 26u) : 0u);
+        const uint32_t div_gap = bot_h ? std::max<uint32_t>(5u, h / 22) : 0u;
+        const uint32_t used_v = top_pad + bot_pad + bot_h + div_gap;
+        const uint32_t main_h = h > used_v + 24u ? h - used_v : (h > top_pad + bot_pad ? h - top_pad - bot_pad : h * 2 / 3);
+
+        const uint32_t max_icon_w = std::min<uint32_t>(68u, w * (spec.plate ? 20u : 22u) / 100u);
+        uint32_t icon_h = std::min<uint32_t>(std::min<uint32_t>(64u, w * (spec.plate ? 18u : 20u) / 100u),
+                                             main_h > 4u ? main_h - 4u : main_h);
+        const uint32_t col_gap = clamp_u32(w / 24, 14u, 18u);
+        const int icon = maneuver_icon_index(spec.data.turn);
+        uint32_t icon_w = (spec.data.turn > kTurnNone && icon >= 0) ? maneuver_icon_width(icon, icon_h) : icon_h;
+        if (spec.data.turn > kTurnNone && icon >= 0 && icon_w > max_icon_w && icon_w > 0) {
+            icon_h = std::max<uint32_t>(16u, icon_h * max_icon_w / icon_w);
+            icon_w = maneuver_icon_width(icon, icon_h);
+        }
+
+        const uint32_t min_rx = pad_x + icon_w + col_gap;
+        const bool has_road_in = !spec.data.road.empty() && run_drawable(spec.data.road.c_str());
+        uint32_t dh = spec.cap
+                          ? clamp_u32(spec.cap, 18u, main_h > 4u ? main_h - 4u : main_h)
+                          : (has_road_in ? clamp_u32(main_h * 45 / 100, 22u, 38u)
+                                         : clamp_u32(main_h * 56 / 100, 26u, 46u));
+        uint32_t ucap = std::max<uint32_t>(15u, dh * 5 / 7);
+        uint32_t ugap = std::max<uint32_t>(3u, dh / 7);
+        uint32_t han_em = clamp_u32(main_h * 34 / 100, 18u, 28u);
+        uint32_t lcap = std::max<uint32_t>(15u, han_em * 4 / 5);
+        const uint32_t line_gap = std::max<uint32_t>(3u, main_h / 18);
+        uint32_t road_ink_h = (uint32_t)((kCnInkTop * han_em + 16) / 32);
+        if (has_road_in) {
+            while (dh + line_gap + road_ink_h + 2 > main_h && (dh > 20u || han_em > 16u)) {
+                if (dh > 20u) {
+                    dh--;
+                    ucap = std::max<uint32_t>(15u, dh * 5 / 7);
+                    ugap = std::max<uint32_t>(3u, dh / 7);
+                }
+                if (dh + line_gap + road_ink_h + 2 > main_h && han_em > 16u) {
+                    han_em--;
+                    lcap = std::max<uint32_t>(15u, han_em * 4 / 5);
+                    road_ink_h = (uint32_t)((kCnInkTop * han_em + 16) / 32);
+                }
+            }
+        }
+        const int badge_icon = (has_lanes && has_next) ? maneuver_icon_index(spec.data.next_turn) : -1;
+        const uint32_t badge_sz = clamp_u32(dh * 4 / 5, 18u, 26u);
+        const uint32_t badge_iw = badge_icon >= 0 ? maneuver_icon_width(badge_icon, badge_sz) : 0u;
+        const uint32_t badge_w = badge_iw ? (badge_iw + 4u) : 0u;
+        const uint32_t rw = w > min_rx + pad_x + badge_w ? w - min_rx - pad_x - badge_w : 32u;
+
+        char num[16] = "";
+        const char *unit = "m";
+        fmt_dist(spec.data.distance_m, num, sizeof num, &unit);
+        while (num[0] && dh > 18u &&
+               text_width(num, dh) + ugap + text_width(unit, ucap) > rw) {
+            dh--;
+            ucap = std::max<uint32_t>(14u, dh * 5 / 7);
+            ugap = std::max<uint32_t>(2u, dh / 7);
+        }
+        std::string road;
+        if (has_road_in)
+            road = clip_run_scaled(spec.data.road, lcap, han_em, w > min_rx + pad_x ? w - min_rx - pad_x : rw);
+
+        /* Horizontally centre the whole [arrow + distance/road] block inside the card. */
+        const uint32_t dist_w = num[0] ? (text_width(num, dh) + ugap + text_width(unit, ucap)) : 24u;
+        const uint32_t road_w = road.empty() ? 0u : run_width_scaled(road.c_str(), lcap, han_em);
+        const uint32_t text_col_w = std::max(dist_w, road_w);
+        const uint32_t block_w = icon_w + col_gap + text_col_w + badge_w;
+        const uint32_t inner_w = w > 2u * pad_x ? w - 2u * pad_x : w;
+        const uint32_t start_x = pad_x + (block_w < inner_w ? (inner_w - block_w) / 2u : 0u);
+        const uint32_t rx = start_x + icon_w + col_gap;
+
+        if (spec.data.turn > kTurnNone && icon >= 0)
+            put_maneuver_icon(mask, w, h, (double)start_x + (double)icon_w * 0.5,
+                              (double)top_pad + (double)main_h * 0.5, (double)icon_h, icon);
+
+        const uint32_t stack_h = dh + (road.empty() ? 0 : line_gap + road_ink_h);
+        const uint32_t ry0 = top_pad + (stack_h < main_h ? (main_h - stack_h) / 2 : 0);
+        if (num[0]) {
+            const uint32_t nw = text_width(num, dh);
+            put_text(mask, w, h, num, rx, ry0, dh);
+            put_text(mask, w, h, unit, rx + nw + ugap, ry0 + dh - ucap, ucap);
+        } else {
+            hseg(mask, w, h, (double)rx, (double)(ry0 + dh / 2 - 1), 24.0, 3.0);
+        }
+        if (!road.empty()) {
+            const int baseline = (int)(ry0 + dh + line_gap + road_ink_h);
+            put_run_scaled(mask, w, h, rx, baseline, lcap, han_em, road.c_str());
+        }
+        if (badge_icon >= 0) {
+            put_maneuver_icon(mask, w, h, (double)(rx + text_col_w + 4u) + (double)badge_iw * 0.5,
+                              (double)ry0 + (double)dh * 0.5, (double)badge_sz, badge_icon);
+        }
+
+        if (bot_h) {
+            const uint32_t div_y = top_pad + main_h + 1;
+            if (div_y < h) {
+                for (uint32_t x = pad_x; x + pad_x < w; x++) {
+                    uint8_t &d = (*mask)[(size_t)div_y * w + x];
+                    if (96 > d) d = 96;
+                }
+            }
+            const uint32_t bot_y = top_pad + main_h + div_gap;
+            if (has_lanes) {
+                draw_lane_strip(mask, w, h, bot_y, bot_h, spec.data.lanes, pad_x);
+            } else if (has_next) {
+                const int nicon = maneuver_icon_index(spec.data.next_turn);
+                char nnum[16] = "";
+                const char *nunit = "m";
+                fmt_dist(spec.data.next_dist_m, nnum, sizeof nnum, &nunit);
+                const uint32_t ndh = clamp_u32(bot_h * 3 / 4, 15u, 20u);
+                const uint32_t nucap = std::max<uint32_t>(12u, ndh * 3 / 4);
+                const uint32_t nugap = 3;
+                const uint32_t n_icon_sz = clamp_u32(bot_h > 2 ? bot_h - 2 : bot_h, 17u, 24u);
+                const uint32_t n_arrow_w = (nicon >= 0 ? maneuver_icon_width(nicon, n_icon_sz) : n_icon_sz) + 2u;
+                const uint32_t n_txt_w = nnum[0] ? (text_width(nnum, ndh) + nugap + text_width(nunit, nucap)) : 0;
+                const uint32_t row_w = n_arrow_w + (n_txt_w ? 6 + n_txt_w : 0);
+                const uint32_t sx = row_w < w ? (w - row_w) / 2 : pad_x;
+                if (nicon >= 0)
+                    put_maneuver_icon(mask, w, h, (double)sx + (double)n_arrow_w * 0.5,
+                                      (double)bot_y + (double)bot_h * 0.5, (double)n_icon_sz, nicon);
+                if (nnum[0]) {
+                    const uint32_t tx = sx + n_arrow_w + 6;
+                    const uint32_t ty = bot_y + (bot_h > ndh ? (bot_h - ndh) / 2 : 0);
+                    const uint32_t nnw = text_width(nnum, ndh);
+                    put_text(mask, w, h, nnum, tx, ty, ndh);
+                    put_text(mask, w, h, nunit, tx + nnw + nugap, ty + ndh - nucap, nucap);
+                }
+            }
+        }
+        return;
+    }
+
     /* Compact vertical BMW-HUD layout (inspired by JustAnotherPU/waze-hud
      * render_hud): large centred maneuver arrow on top (~60 % of height) and
      * centred distance + unit underneath (~24 % of height). Used for the HUD
-     * turn card (e.g. 148x112) so it matches native Waze/BMW HUD proportions
-     * instead of cramming arrow + digits horizontally into a narrow strip. */
+     * turn card (e.g. 148x112) when oem_box is off. */
     if (w <= 200 && h >= 96) {
         int value = spec.data.distance_m;
         const char *unit = "m";
@@ -1338,12 +1968,14 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
             dh--;
             ucap = std::max<uint32_t>(11u, dh * 4 / 5);
         }
+        const bool has_lanes = !spec.data.lanes.empty();
+        const uint32_t lane_h = has_lanes ? std::min<uint32_t>(24u, std::max<uint32_t>(16u, h / 5)) : 0;
+        const uint32_t lane_gap = has_lanes ? gap_y : 0;
         const uint32_t text_h = value >= 0 ? dh : 0;
-        const uint32_t avail_h = h > (2 * pad_y + text_h + (text_h ? gap_y : 0))
-                                     ? h - 2 * pad_y - text_h - (text_h ? gap_y : 0)
-                                     : h / 2;
+        const uint32_t reserve = 2 * pad_y + text_h + (text_h ? gap_y : 0) + lane_h + lane_gap;
+        const uint32_t avail_h = h > reserve ? h - reserve : h / 2;
         const uint32_t icon_h = std::min<uint32_t>(avail_h, max_w);
-        const uint32_t total_h = icon_h + (text_h ? gap_y + text_h : 0);
+        const uint32_t total_h = icon_h + (text_h ? gap_y + text_h : 0) + (has_lanes ? lane_gap + lane_h : 0);
         const uint32_t y_top = total_h < h ? (h - total_h) / 2 : 0;
 
         if (spec.data.turn > kTurnNone) {
@@ -1352,15 +1984,24 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
                 put_maneuver_icon(mask, w, h, (double)w * 0.5,
                                   (double)y_top + (double)icon_h * 0.5, (double)icon_h, icon);
         }
+        if (spec.data.next_turn > kTurnNone) {
+            const int nicon = maneuver_icon_index(spec.data.next_turn);
+            if (nicon >= 0)
+                put_maneuver_icon(mask, w, h, (double)(w - 16), 16.0, 20.0, nicon);
+        }
+        uint32_t cur_y = y_top + icon_h;
         if (value >= 0) {
+            cur_y += gap_y;
             const uint32_t nw = text_width(num, dh);
             const uint32_t uw = text_width(unit, ucap);
             const uint32_t line_w = nw + ugap + uw;
             const uint32_t x0 = line_w < w ? (w - line_w) / 2 : 0;
-            const uint32_t y_num = y_top + icon_h + gap_y;
-            put_text(mask, w, h, num, x0, y_num, dh);
-            put_text(mask, w, h, unit, x0 + nw + ugap, y_num + dh - ucap, ucap);
+            put_text(mask, w, h, num, x0, cur_y, dh);
+            put_text(mask, w, h, unit, x0 + nw + ugap, cur_y + dh - ucap, ucap);
+            cur_y += dh;
         }
+        if (has_lanes)
+            draw_lane_strip(mask, w, h, cur_y + lane_gap, lane_h, spec.data.lanes);
         return;
     }
     const uint32_t pad = std::max<uint32_t>(10u, w / 36);
@@ -1412,8 +2053,14 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
      * its full 32 px anyway and clipped half the ink, which read as text
      * twice too big in a card half the size. Drop the name there -- the
      * instruction alone still fits. */
+    const bool has_lanes = !spec.data.lanes.empty();
+    const uint32_t lane_h = has_lanes ? std::min<uint32_t>(26u, std::max<uint32_t>(18u, h / 4)) : 0;
+    /* When lane guidance is active on a 96 px cluster turn card, give the
+     * bottom row to the lane arrows (highest driving priority); if the card is
+     * tall enough (>= dh + road + lanes + gaps) show both road name and lanes. */
     std::string road;
-    if (!spec.data.road.empty() && h >= dh + lead + road_h + 8 &&
+    const uint32_t need_for_road = dh + lead + road_h + 8 + (has_lanes ? lead + lane_h : 0);
+    if (!spec.data.road.empty() && h >= need_for_road &&
         run_drawable(spec.data.road.c_str()))
         road = clip_run(spec.data.road, lcap, cn_s, road_room);
 
@@ -1422,12 +2069,17 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
      * ours read as a bullet point beside the number. It takes 7/5 of the cap
      * and as much of the card as the name leaves it -- the square 84x84 icon
      * sets its own width, so a taller arrow is also a wider slot. */
-    const uint32_t below = road.empty() ? 0 : lead + road_h;
-    const uint32_t room = h > below + 8 ? h - below - 8 : h;   /* 4 px inset */
-    const uint32_t icon_h = std::min<uint32_t>(dh * 7 / 5, std::max<uint32_t>(dh, room));
+    const uint32_t below = (road.empty() ? 0 : lead + road_h) + (has_lanes ? lead + lane_h : 0);
+    /* Keep the maneuver arrow and road line strictly inside the opaque glass
+     * core (clear of top/bottom feather fade) so the arrow tip is never clipped. */
+    const uint32_t vpad = spec.plate ? std::max<uint32_t>(spec.feather, 10u) : 4u;
+    const uint32_t room = h > below + 2 * vpad ? h - below - 2 * vpad
+                                               : (h > below + 8 ? h - below - 8 : h / 2);
+    const uint32_t icon_h = std::min<uint32_t>(dh * 7 / 5, room);
     const int icon = maneuver_icon_index(spec.data.turn);
     const uint32_t arrow_w = maneuver_icon_width(icon, icon_h);
-    const uint32_t row_h = std::max(dh, icon_h);   /* the instruction's line */
+    const uint32_t eff_dh = std::min<uint32_t>(dh, room);
+    const uint32_t row_h = std::max(eff_dh, icon_h);   /* the instruction's line */
 
     const uint32_t group_w = arrow_w + gap * 2 + num_w +
                              (value >= 0 ? gap + unit_w : 0);
@@ -1443,7 +2095,7 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
     const uint32_t y_top = block_h < h ? (h - block_h) / 2 : 0;
     /* The reading sits on the arrow's centre line, not on its own: an arrow
      * that overhangs the type both ways has to be what the row is centred on. */
-    const uint32_t y0 = y_top + (row_h - dh) / 2;
+    const uint32_t y0 = y_top + (row_h > dh ? (row_h - dh) / 2 : 0);
 
     if (spec.data.turn > kTurnNone) {
         const double cx = (double)(group_left + arrow_w / 2);
@@ -1468,13 +2120,17 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
              (double)(num_w / 2), (double)t);
     }
 
+    uint32_t sub_y = y_top + row_h;
     if (!road.empty()) {
         /* The name's baseline sits one lead under the instruction's line, and
          * the Han ink hangs kCnInkTop rows above it, so the line boxes up
          * with the reading above without a hand-tuned offset. */
-        const int baseline = (int)(y_top + row_h + lead) + kCnInkTop * (int)cn_s;
+        const int baseline = (int)(sub_y + lead) + kCnInkTop * (int)cn_s;
         put_run(mask, w, h, road_left, baseline, lcap, cn_s, road.c_str());
+        sub_y += lead + road_h;
     }
+    if (has_lanes)
+        draw_lane_strip(mask, w, h, sub_y + lead, lane_h, spec.data.lanes);
 }
 
 /* [sheng yu 128 km] | [14:35 dao da] -- one single-line strip, centred on the
@@ -1500,16 +2156,20 @@ static void trip_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
 {
     const uint32_t w = spec.w, h = spec.h;
     const uint32_t cn_s = std::max<uint32_t>(1u, h / 96);
-    const uint32_t ink_h = (uint32_t)kCnInkTop * cn_s;      /* the labels' ink */
-    const uint32_t lab_w = han_width(2, cn_s);
-    const uint32_t pad = std::max<uint32_t>(10u, w / 48);
-    const uint32_t gutter = std::max<uint32_t>(18u, w / 22);
-    const uint32_t lab_gap = std::max<uint32_t>(12u, h / 5);
-    const uint32_t ugap = std::max<uint32_t>(7u, h / 6);
+    const bool small_han = spec.cap > 0 && spec.cap <= 20;
+    const uint32_t han_em = small_han ? std::max<uint32_t>(16u, spec.cap + 4) : 32u * cn_s;
+    const uint32_t ink_h = small_han ? (uint32_t)((kCnInkTop * han_em + 16) / 32)
+                                     : (uint32_t)kCnInkTop * cn_s;      /* the labels' ink */
+    const uint32_t lab_w = small_han ? (2 * han_em + 2) : han_width(2, cn_s);
+    const bool compact = spec.cap > 0 && spec.cap <= 20;
+    const uint32_t pad = small_han ? 4u : (compact ? 6u : std::max<uint32_t>(10u, w / 48));
+    const uint32_t gutter = small_han ? 8u : (compact ? 10u : std::max<uint32_t>(18u, w / 22));
+    const uint32_t lab_gap = small_han ? 4u : (compact ? 6u : std::max<uint32_t>(12u, h / 5));
+    const uint32_t ugap = compact ? 4u : std::max<uint32_t>(7u, h / 6);
     /* A Latin run ends on its advance, not on its ink: the last digit of the
      * clock carries four or five pixels of right side bearing the Han label
      * does not, so the same nominal gap would read tighter there. */
-    const uint32_t clock_gap = lab_gap + ugap;
+    const uint32_t clock_gap = small_han ? 6u : (compact ? 8u : (lab_gap + ugap));
 
     /* The value really is metres of whole route. Above 1000 m we print km;
      * the slot count follows the number instead of assuming three digits, so
@@ -1549,7 +2209,7 @@ static void trip_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
         content_w = left_w + gutter + 3 + gutter + clock_w + clock_gap + lab_w;
     };
     layout();
-    while (content_w + 2 * pad > w && cap > 16) { cap--; layout(); }
+    while (content_w + 2 * pad > w && cap > (compact ? 14u : 16u)) { cap--; layout(); }
 
     const uint32_t inset = content_w < w ? (w - content_w) / 2 : 0;
     const uint32_t x1 = inset;
@@ -1566,7 +2226,10 @@ static void trip_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
 
     /* Escaped, not literal: this file has to compile on the unit's gcc (UTF-8)
      * and on MSVC reading code page 936 for the host tests. */
-    put_run(mask, w, h, x1, baseline, ucap, cn_s, "\xe5\x89\xa9\xe4\xbd\x99");  /* sheng yu */
+    if (small_han)
+        put_han_pair_scaled(mask, w, h, x1, baseline, han_em, "\xe5\x89\xa9\xe4\xbd\x99");  /* sheng yu */
+    else
+        put_run(mask, w, h, x1, baseline, ucap, cn_s, "\xe5\x89\xa9\xe4\xbd\x99");  /* sheng yu */
     /* The rule is the readings' height, not the labels': a 27 px mark beside
      * a 30 px digit reads as a stray speck rather than as a divider. */
     const uint32_t rule_h = std::max<uint32_t>(cap, ink_h);
@@ -1591,7 +2254,10 @@ static void trip_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
         hseg(mask, w, h, (double)x, (double)(baseline - (int)(cap / 2 + t / 2)), (double)dash_w, (double)t);
     }
     x += clock_w + clock_gap;
-    put_run(mask, w, h, x, baseline, ucap, cn_s, "\xe5\x88\xb0\xe8\xbe\xbe");   /* dao da */
+    if (small_han)
+        put_han_pair_scaled(mask, w, h, x, baseline, han_em, "\xe5\x88\xb0\xe8\xbe\xbe");   /* dao da */
+    else
+        put_run(mask, w, h, x, baseline, ucap, cn_s, "\xe5\x88\xb0\xe8\xbe\xbe");   /* dao da */
 }
 
 uint32_t guidance_text_width(const char *text, uint32_t cap)
@@ -1623,30 +2289,43 @@ static const std::vector<uint8_t> &guidance_content_cached(const GuidanceOverlay
 {
     struct Slot {
         bool have = false;
-        uint32_t w = 0, h = 0;
-        int turn = 0, dist = 0, remain = 0, hh = 0, mm = 0, eta = 0, nav = 0;
-        std::string road;
+        uint32_t w = 0, h = 0, cap = 0, feather = 0;
+        bool oem_box = false, plate = true;
+        int turn = 0, dist = 0, next_turn = 0, next_dist = 0, remain = 0, hh = 0, mm = 0, eta = 0, nav = 0;
+        std::string road, lanes;
         std::vector<uint8_t> mask;
     };
     static std::map<int, Slot> slots;
-    Slot &s = slots[spec.kind];
+    /* Keep cluster (plate=1) and HUD (plate=0) cards in separate slots so
+     * simultaneous draws never thrash the single cached mask. */
+    const int slot_key = (spec.kind << 1) | (spec.plate ? 1 : 0);
+    Slot &s = slots[slot_key];
     const GuidanceData &d = spec.data;
-    if (!s.have || s.w != spec.w || s.h != spec.h || s.turn != d.turn ||
-        s.dist != d.distance_m || s.remain != d.remain_m || s.hh != d.arrival_hh ||
+    if (!s.have || s.w != spec.w || s.h != spec.h || s.cap != spec.cap || s.oem_box != spec.oem_box ||
+        s.plate != spec.plate || s.feather != spec.feather ||
+        s.turn != d.turn || s.dist != d.distance_m || s.next_turn != d.next_turn ||
+        s.next_dist != d.next_dist_m || s.remain != d.remain_m || s.hh != d.arrival_hh ||
         s.mm != d.arrival_mm || s.eta != d.eta_min || s.nav != d.nav_active ||
-        s.road != d.road) {
+        s.road != d.road || s.lanes != d.lanes) {
         guidance_overlay_content(spec, &s.mask);
         s.have = true;
         s.w = spec.w;
         s.h = spec.h;
+        s.cap = spec.cap;
+        s.oem_box = spec.oem_box;
+        s.plate = spec.plate;
+        s.feather = spec.feather;
         s.turn = d.turn;
         s.dist = d.distance_m;
+        s.next_turn = d.next_turn;
+        s.next_dist = d.next_dist_m;
         s.remain = d.remain_m;
         s.hh = d.arrival_hh;
         s.mm = d.arrival_mm;
         s.eta = d.eta_min;
         s.nav = d.nav_active;
         s.road = d.road;
+        s.lanes = d.lanes;
     }
     return s.mask;
 }
@@ -1669,6 +2348,38 @@ bool guidance_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h,
     shape.kmh = -1;
     return speed_overlay_draw_masked(src, src_w, src_h, win, shape,
                                      guidance_content_cached(spec), atlas, alpha);
+}
+
+bool guidance_overlay_draw_rgba(const GuidanceOverlaySpec &spec, std::vector<uint8_t> *rgba)
+{
+    if (!rgba || !guidance_spec_valid(spec))
+        return false;
+    const uint32_t w = spec.w, h = spec.h;
+    const size_t n_px = (size_t)w * h;
+    const std::vector<uint8_t> &fg = guidance_content_cached(spec);
+    if (fg.size() != n_px)
+        return false;
+    const uint32_t halo_r = std::max<uint32_t>(1u, h / 36);
+    std::vector<uint8_t> halo(n_px, 0);
+    blur_pass(fg.data(), halo.data(), w, h, halo_r);
+    rgba->assign(n_px * 4, 0);
+    for (size_t i = 0; i < n_px; i++) {
+        const uint8_t f = fg[i];
+        const uint8_t ha = (uint8_t)((int)halo[i] * 175 / 255);
+        if (!f && !ha)
+            continue;
+        const double sa = (double)f / 255.0;
+        const double ba = (double)ha / 255.0;
+        const double oa = sa + ba * (1.0 - sa);
+        uint8_t *p = &(*rgba)[i * 4];
+        if (oa <= 1e-6)
+            continue;
+        p[0] = (uint8_t)std::min(255, (int)((255.0 * sa + 8.0 * ba * (1.0 - sa)) / oa + 0.5));
+        p[1] = (uint8_t)std::min(255, (int)((255.0 * sa + 14.0 * ba * (1.0 - sa)) / oa + 0.5));
+        p[2] = (uint8_t)std::min(255, (int)((255.0 * sa + 24.0 * ba * (1.0 - sa)) / oa + 0.5));
+        p[3] = (uint8_t)std::min(255, (int)(oa * 255.0 + 0.5));
+    }
+    return true;
 }
 
 GuidanceStore &GuidanceStore::instance()
@@ -1734,11 +2445,21 @@ bool guidance_read_shared(GuidanceData *out)
         if (!strcmp(key, "turn")) d.turn = atoi(val);
         else if (!strcmp(key, "nav_active")) d.nav_active = atoi(val) ? 1 : 0;
         else if (!strcmp(key, "distance_m")) d.distance_m = atoi(val);
+        else if (!strcmp(key, "next_turn")) d.next_turn = atoi(val);
+        else if (!strcmp(key, "next_dist_m")) d.next_dist_m = atoi(val);
         else if (!strcmp(key, "remain_m")) d.remain_m = atoi(val);
         else if (!strcmp(key, "arrival_hh")) d.arrival_hh = atoi(val);
         else if (!strcmp(key, "arrival_mm")) d.arrival_mm = atoi(val);
         else if (!strcmp(key, "eta_min")) d.eta_min = atoi(val);
         else if (!strcmp(key, "limit_kmh")) d.limit_kmh = atoi(val);
+        else if (!strcmp(key, "lanes")) {
+            char *p = line + strlen(key) + 1;
+            size_t n = strlen(p);
+            while (n && (p[n - 1] == '\n' || p[n - 1] == '\r' || p[n - 1] == ' '))
+                p[--n] = 0;
+            if (n < 96)
+                d.lanes.assign(p, n);
+        }
         else if (!strcmp(key, "road")) {
             /* A street name has spaces, so %s above stopped at the first one:
              * take the rest of the line and trim it. */
@@ -1925,6 +2646,47 @@ bool info_overlay_draw(const uint8_t *src, uint32_t src_w, uint32_t src_h,
     if (alpha)
         info_overlay_alpha(spec, alpha);
     return true;
+}
+
+uint32_t overlay_text_width(const char *text, uint32_t th)
+{
+    return text ? text_width(text, th) : 0;
+}
+
+void overlay_put_text(std::vector<uint8_t> *mask, uint32_t w, uint32_t h, const char *text,
+                      uint32_t x0, uint32_t y0, uint32_t th)
+{
+    if (mask && text)
+        put_text(mask, w, h, text, x0, y0, th);
+}
+
+uint32_t overlay_run_width_scaled(const char *text, uint32_t cap, uint32_t han_em)
+{
+    return text ? run_width_scaled(text, cap, han_em) : 0;
+}
+
+void overlay_put_run_scaled(std::vector<uint8_t> *mask, uint32_t w, uint32_t h, uint32_t x0,
+                            int baseline, uint32_t cap, uint32_t han_em, const char *text)
+{
+    if (mask && text)
+        put_run_scaled(mask, w, h, x0, baseline, cap, han_em, text);
+}
+
+std::string overlay_clip_run_scaled(const std::string &text, uint32_t cap, uint32_t han_em, uint32_t room)
+{
+    return clip_run_scaled(text, cap, han_em, room);
+}
+
+bool overlay_draw_glass_masked(const uint8_t *src, uint32_t src_w, uint32_t src_h,
+                               const SpeedSourceWindow &win, const SpeedOverlaySpec &spec,
+                               const std::vector<uint8_t> &fg,
+                               const std::vector<uint8_t> *fg_u,
+                               const std::vector<uint8_t> *fg_v,
+                               std::vector<uint8_t> *atlas, std::vector<uint8_t> *alpha)
+{
+    if (!speed_spec_valid(spec) || fg.size() != (size_t)spec.w * spec.h)
+        return false;
+    return speed_overlay_draw_masked_color(src, src_w, src_h, win, spec, fg, fg_u, fg_v, atlas, alpha);
 }
 
 }  // namespace woc

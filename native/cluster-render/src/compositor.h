@@ -202,13 +202,15 @@ struct CompositorLimits {
      * all five for a whole drive (2.0.24 on), so the display takes them.
      * Six: the arrival card above the HUD's arrow is a sixth, at 400x72 --
      * a per-target composite cannot take it either, since it is scaled and
-     * at an odd x on a target whose map is scaled by a different factor. */
-    uint32_t videos = 6;
+     * at an odd x on a target whose map is scaled by a different factor.
+     * Ten: fullscreen (panel + speed + turn + trip + bc) plus HUD (map +
+     * turn + trip) can coexist without starving transitions. */
+    uint32_t videos = 10;
     /* Client video layers, across all clients; each also within
      * pixel_bytes (four atlases and the packing each, and a composite as
      * much at its own size). */
-    uint32_t client_videos = 8;
-    uint64_t pixel_bytes = 16u << 20;   /* CPU copies of all images, videos, assets and meshes */
+    uint32_t client_videos = 10;
+    uint64_t pixel_bytes = 24u << 20;   /* CPU copies of all images, videos, assets and meshes */
     uint32_t assets = 32;               /* across all clients */
     uint32_t assets_per_client = 16;
 };

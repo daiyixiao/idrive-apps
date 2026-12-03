@@ -236,28 +236,45 @@
 "   as a map cut in two. There is no contour at the bottom now: the picture\n" \
 "   runs to the quad's last row and fades out over the H - slot_h px above\n" \
 "   it, one continuous ramp, no seam. */\n" \
+"float sd_rbox(vec2 p, vec2 b, float r) {\n" \
+"    vec2 q = abs(p) - (b - vec2(r));\n" \
+"    return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;\n" \
+"}\n" \
+"float smin_poly(float a, float b, float k) {\n" \
+"    float h = clamp(0.5 + 0.5 * (b - a) / max(k, 1.0), 0.0, 1.0);\n" \
+"    return mix(b, a, h) - k * h * (1.0 - h);\n" \
+"}\n" \
 "float cluster_slot() {\n" \
 "    float W = 2.0 * max(u_corners.x, 1.0);\n" \
 "    float H = 2.0 * max(u_corners.y, 1.0);\n" \
 "    float x = v_uv.x * W;\n" \
 "    float y = v_uv.y * H;\n" \
+"    float cx = W * 0.5;\n" \
 "    float slot_h = clamp(u_shape.x, 1.0, H);\n" \
-"    /* u_shape.y carries the effective half-width of the central pocket (0 -> 408 px,\n" \
-"       so on a 416..1504 quad centred at x=960 the right edge stops at x=1368, cleanly\n" \
-"       clearing the stock gear readout black backing block at x=1372..1568). */\n" \
-"    float half_w = u_shape.y > 1.0 ? min(u_shape.y, W * 0.5) : min(408.0, W * 0.5);\n" \
+"    float tab_half = clamp(u_shape.y, 0.0, W * 0.5);\n" \
 "    float f = clamp(u_shape.z, 1.0, 400.0);\n" \
-"    float r = min(120.0, half_w * 0.45);\n" \
-"    /* Rounded central pocket with wide smoothstep feather on top and sides; bottom\n" \
-"       edge is pushed past H so the continuous bottom ramp governs y in slot_h..H. */\n" \
-"    vec2 p = vec2(x - W * 0.5, y - (H * 0.5 + 1.5 * f));\n" \
-"    vec2 b = vec2(half_w, H * 0.5 + 1.5 * f) - vec2(r);\n" \
-"    vec2 q = abs(p) - b;\n" \
-"    float d = length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;\n" \
-"    float side = clamp(1.0 - smoothstep(-f, 0.0, d), 0.0, 1.0);\n" \
-"    float ramp = clamp(H - slot_h, 0.0, H);\n" \
-"    float bot = ramp > 0.5 ? 1.0 - smoothstep(H - ramp, H, y) : 1.0;\n" \
-"    return side * bot;\n" \
+"    /* Stock central map slot silhouette: concave bracket shape ') (' hugging\n" \
+"       the inner dial arcs -- narrowest at mid-height (y=254 -> panel y=374,\n" \
+"       half-width 330 px -> panel x=630..1290) to clear left speed and right\n" \
+"       BC/gear readouts, widening smoothly to 408 px at top and bottom. */\n" \
+"    float dy_c = (y - slot_h * 0.53) / max(slot_h * 0.53, 1.0);\n" \
+"    float arch = clamp(dy_c * dy_c, 0.0, 1.0);\n" \
+"    float slot_hw = min(W * 0.5, mix(330.0, 408.0, arch));\n" \
+"    float r_slot = min(68.0, slot_hw * 0.35);\n" \
+"    float d = sd_rbox(vec2(x - cx, y - slot_h * 0.5), vec2(slot_hw, slot_h * 0.5), r_slot);\n" \
+"    /* Seamless bottom tongue protruding out of the map slot down to H to hold\n" \
+"       the arrival card. Starts well inside the slot (y = slot_h * 0.5) and is\n" \
+"       combined via polynomial SDF smooth-union BEFORE smoothstep feathering,\n" \
+"       so alpha stays 1.0 continuously across y = slot_h with zero seam. */\n" \
+"    if (tab_half > 1.0 && H > slot_h + 1.0) {\n" \
+"        float t_top = slot_h * 0.5;\n" \
+"        float t_cy = 0.5 * (t_top + H);\n" \
+"        float t_hh = 0.5 * (H - t_top);\n" \
+"        float r_tab = min(44.0, min(tab_half * 0.4, t_hh * 0.4));\n" \
+"        float dt = sd_rbox(vec2(x - cx, y - t_cy), vec2(tab_half, t_hh), r_tab);\n" \
+"        d = smin_poly(d, dt, 36.0);\n" \
+"    }\n" \
+"    return clamp(1.0 - smoothstep(-f, 0.0, d), 0.0, 1.0);\n" \
 "}\n" \
 "float cluster_mask(vec3 f) {\n" \
 "    if (u_arch > 401.5) return cluster_slot();\n" \

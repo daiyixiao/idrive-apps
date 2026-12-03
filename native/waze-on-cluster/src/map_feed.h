@@ -57,6 +57,7 @@
 #include <vector>
 
 #include "atlas_scale.h"
+#include "bc_overlay.h"
 #include "cluster_render/client.h"
 #include "freeze_watch.h"
 #include "fullview.h"
@@ -105,6 +106,8 @@ struct FeedConfig {
     bool hud_round_corners = true;
     /* the HUD map's dark background made black (see-through on a HUD) */
     bool hud_black_background = true;
+    /* HUD feed renders only its profile cards (e.g. arrival strip), keeping the HUD map layer hidden */
+    bool hud_cards_only = false;
     /* FullView Engine: inactive (mode off) unless configured. */
     FullViewEngine fullview;
     /* Old-iOS resolution-compat (plan 1): shared tracker, and whether to
@@ -202,6 +205,7 @@ public:
      * the question a HUD that stays empty leaves open. */
     void set_test_pattern(bool on);
     bool test_pattern() const { return test_on_; }
+    bool hud_cards_only() const { return cfg_.hud_cards_only; }
     /* Move the three cards from where the profile puts them (pod_layout.h).
      * Only their place changes: the layers keep their size and are not made
      * again, so a shift costs one frame each. The picture under the glass is
@@ -317,6 +321,9 @@ private:
     void make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th);
     void show_guidance_slot(unsigned c, bool want);
     void show_guidance_pod(bool want);
+    /* Right-dial OEM BC card: fullscreen only, dirty-marked 1 fps upload. */
+    void make_bc_pod(const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th);
+    void show_bc_pod(bool want);
     /* The phone's maneuver card and arrival time, as two more glass pods.
      * They use the speed pod's overlay layer, small NV12 atlas and fixed r8
      * mask, but lift their content from the decoded frame instead of drawing
@@ -412,10 +419,12 @@ private:
         uint32_t tw = 0, th = 0;     /* the target's size, to hold a shift inside */
         uint32_t layer = 0;
         uint32_t mask_asset = 0;
+        bool is_image = false;
         cr::LayerOptions lo;
-        std::vector<uint8_t> atlas, alpha;
+        std::vector<uint8_t> atlas, alpha, alpha_up, rgba, rgba_up;
         size_t want = 0;
         int64_t last_ms = 0;
+        int last_kmh = -2;
         bool has_frame = false;      /* it has had a picture on this connection */
         bool refused = false;        /* a frame of its size was refused; said once */
         uint32_t dropped = 0;        /* a refused layer's ref: its echo is not an error */
@@ -442,6 +451,12 @@ private:
     /* Puts every card whose layer exists at shift_ from its base rect, and
      * has the next frame draw it there. */
     void apply_pod_shift();
+    void update_speed_pod(const uint8_t *src, uint32_t src_w, uint32_t src_h,
+                          uint64_t id, int64_t now_ms, bool is_repeat);
+    void update_guidance_pods(const uint8_t *src, uint32_t src_w, uint32_t src_h,
+                              uint64_t id, int64_t now_ms, bool is_repeat);
+    void update_bc_pod(const uint8_t *src, uint32_t src_w, uint32_t src_h,
+                       uint64_t id, int64_t now_ms, bool is_repeat);
     /* The PMG guidance card's own layer, glass and picture. Its content is
      * carplay's route data, not a cut-out of the phone's frame, so it can sit
      * anywhere on the panel without touching the map's falloff bands. */
@@ -455,12 +470,13 @@ private:
         uint32_t tw = 0, th = 0;
         uint32_t layer = 0;
         uint32_t mask_asset = 0;
+        bool is_image = false;
         cr::LayerOptions lo;
         std::vector<uint8_t> atlas, alpha;
         /* What the r8 mask asset currently holds. A glass never changes shape,
          * so this only differs from `alpha` when the card is plate-less: there
          * the mask is the reading itself and follows every content change. */
-        std::vector<uint8_t> alpha_up;
+        std::vector<uint8_t> alpha_up, rgba, rgba_up;
         size_t want = 0;
         int64_t last_ms = 0;
         bool has_frame = false;
@@ -478,6 +494,28 @@ private:
      * Each has its own layer, glass, fps and visibility. */
     static const unsigned kGuidanceCards = 2;
     GuidancePodSlot guidance_[kGuidanceCards];
+    struct BcPodSlot {
+        BcPod pod;
+        SpeedSourceWindow window;
+        uint32_t layer = 0;
+        uint32_t mask_asset = 0;
+        bool is_image = false;
+        cr::LayerOptions lo;
+        std::vector<uint8_t> atlas, alpha, alpha_up, rgba, rgba_up;
+        size_t want = 0;
+        int64_t last_ms = 0;
+        BcData last_data;
+        bool has_frame = false;
+        bool refused = false;
+        uint32_t dropped = 0;
+        void reset()
+        {
+            const uint32_t d = dropped;
+            *this = BcPodSlot();
+            dropped = d;
+        }
+    };
+    BcPodSlot bc_;
     /* The two guidance pods. `under` is where the pod's rect sits in the
      * decoded frame (for the glass blur); `card` is where the phone drew the
      * card or the ETA (for the content). Both are frame pixels. */
@@ -486,8 +524,9 @@ private:
         SpeedSourceWindow under, card;
         uint32_t layer = 0;
         uint32_t mask_asset = 0;
+        bool is_image = false;
         cr::LayerOptions lo;
-        std::vector<uint8_t> atlas, alpha;
+        std::vector<uint8_t> atlas, alpha, alpha_up, rgba, rgba_up;
         size_t want = 0;
         int64_t last_ms = 0;
         int64_t try_ms = 0;
@@ -510,6 +549,7 @@ private:
     int64_t pattern_ms_ = 0;
     uint64_t pattern_id_ = 0;
     std::vector<uint8_t> pattern_atlas_;
+    unsigned guidance_rr_ = 0;
     bool show_due_ = false;   /* visible once the frame waiting has gone */
     /* The newest frame, while held_new_; on a layer that scales, once there
      * is one, unless another feed or the worker has it. */

@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <sstream>
+#include <utility>
 
 #include <sys/stat.h>
 #include <unistd.h>
@@ -261,6 +262,30 @@ MapFeed::MapFeed(const FeedConfig &cfg)
                 bs.tries = 0;
             }
         }
+        if (pod_.layer) {
+            pod_.rgba_up.clear();
+            pod_.last_ms = 0;
+            pod_.has_frame = false;
+            pod_.lo.visible = false;
+            client_.set(pod_.layer, pod_.lo);
+        }
+        for (unsigned c = 0; c < kGuidanceCards; c++) {
+            GuidancePodSlot &gs = guidance_[c];
+            if (gs.layer) {
+                gs.rgba_up.clear();
+                gs.last_ms = 0;
+                gs.has_frame = false;
+                gs.lo.visible = false;
+                client_.set(gs.layer, gs.lo);
+            }
+        }
+        if (bc_.layer) {
+            bc_.rgba_up.clear();
+            bc_.last_ms = 0;
+            bc_.has_frame = false;
+            bc_.lo.visible = false;
+            client_.set(bc_.layer, bc_.lo);
+        }
         log_info("render: connected to the cluster renderer (%s; %s)", client_.backend.c_str(), client_.targets.c_str());
         if (!layer_)
             make_layer();
@@ -300,6 +325,8 @@ MapFeed::MapFeed(const FeedConfig &cfg)
         for (unsigned c = 0; c < kGuidanceCards; c++)
             if (op == "drop" && guidance_[c].dropped && ref == guidance_[c].dropped)
                 return;
+        if (op == "drop" && bc_.dropped && ref == bc_.dropped)
+            return;
         for (unsigned i = 0; i < kMaxInfoPods; i++)
             if (op == "drop" && info_[i].dropped && ref == info_[i].dropped)
                 return;
@@ -343,6 +370,15 @@ MapFeed::MapFeed(const FeedConfig &cfg)
                 gs.refused = false;
                 return;
             }
+        }
+        if (bc_.layer && ref == bc_.layer) {
+            bc_.dropped = bc_.layer;
+            client_.drop(bc_.layer);
+            bc_.layer = 0;
+            bc_.want = 0;
+            bc_.has_frame = false;
+            bc_.refused = false;
+            return;
         }
         /* A guidance pod's refusal is not the map's either: five video
          * places are shared with the HUD map and the road bands, so one of
@@ -404,6 +440,11 @@ void MapFeed::make_layer()
             client_.drop(gs.mask_asset);
         gs.reset();
     }
+    if (bc_.layer)
+        client_.drop(bc_.layer);
+    if (bc_.mask_asset)
+        client_.drop(bc_.mask_asset);
+    bc_.reset();
     for (unsigned i = 0; i < kMaxInfoPods; i++) {
         if (info_[i].layer)
             client_.drop(info_[i].layer);
@@ -454,6 +495,11 @@ void MapFeed::make_layer()
      * renderer and packed motion need), drawn 1:1 centred where the quad
      * was. On the cluster the KOMBI scales a map_rect itself. */
     cr::VideoOptions vo = cfg_.video;
+    vo.corner_rx = vo.corner_ry = 0;
+    vo.shape_arch = 0;
+    vo.shape_trx = vo.shape_try = vo.shape_brx = vo.shape_bry = 0;
+    vo.shape_fade_top = vo.shape_fade_bottom = vo.shape_feather_top = 0;
+    vo.shape_fade_black = false;
     const FullViewPlan fv = cfg_.fullview.plan(tw, th, cfg_.video.w, cfg_.video.h);
     /* The profile decides how the frame covers the quad. cover keeps the
      * frame's own aspect and centre-crops the overflow in the renderer's
@@ -529,7 +575,7 @@ void MapFeed::make_layer()
             if (fv.map_shape.slot() && !masked) {
                 vo.shape_arch = 402;
                 vo.shape_trx = fv.map_shape.slot_h;
-                vo.shape_try = 0;
+                vo.shape_try = fv.map_shape.tab_half;
                 vo.shape_brx = fv.map_shape.slot_feather;
                 vo.shape_bry = 0;
                 vo.shape_fade_top = vo.shape_fade_bottom = 0;
@@ -651,20 +697,47 @@ void MapFeed::make_layer()
         shape_.level_bits = cfg_.scaled_level_bits;
         shape_.radius = cfg_.hud_round_corners ? (sh / 12 > 6 ? sh / 12 : 6) : 0;
         shape_.black = cfg_.hud_black_background;
+    } else if (drawn_target() == "map" && !cfg_.rect.set() && cfg_.video.w > sw && cfg_.video.h > sh &&
+               sw >= 64 && sh >= 32) {
+        /* Crop ~75% width, bottom-aligned of the 1632x720 frame and scale to
+         * 1088x480 (~1.33x zoom) so roads stay crisp while keeping the vehicle
+         * arrow above the bottom trip strip. */
+        const uint32_t cw = std::min(cfg_.video.w, std::max(sw, (cfg_.video.w * 75u / 100u) & ~3u));
+        const uint32_t ch = std::min(cfg_.video.h, std::max(sh, (uint32_t)(((uint64_t)cw * sh) / sw) & ~1u));
+        const uint32_t cx = ((cfg_.video.w - cw) / 2u) & ~1u;
+        const uint32_t cy = (cfg_.video.h - ch) & ~1u;
+        q.x += (q.w - sw) / 2;
+        q.y += (q.h - sh) / 2;
+        q.w = sw;
+        q.h = sh;
+        vo.w = sw;
+        vo.h = sh;
+        scaling_ = true;
+        shape_ = ScaleShape();
+        shape_.w = cfg_.video.w;
+        shape_.h = cfg_.video.h;
+        shape_.dw = sw;
+        shape_.dh = sh;
+        shape_.crop_x = cx;
+        shape_.crop_y = cy;
+        shape_.crop_w = cw;
+        shape_.crop_h = ch;
+        shape_.level_bits = cfg_.scaled_level_bits;
     }
+    const bool hud_cards = cfg_.target == "hud" && cfg_.hud_cards_only;
     lo_ = cr::LayerOptions();
     lo_.target = drawn_target();
     lo_.klass = "content";
     /* the map takes the slot back from the stock map; in a host's scene
      * the scene's owner decides that */
-    lo_.contend = !hosted();
+    lo_.contend = !hosted() && !hud_cards;
     lo_.guide_hold = cfg_.guide_hold;
     lo_.yield = hosted() || cfg_.target != "hud" || !cfg_.hud_keep_shown;
     lo_.x = (int)q.x;
     lo_.y = (int)q.y;
     lo_.w = q.w;
     lo_.h = q.h;
-    lo_.visible = live_ && !frozen_ && picture_ == Picture::Shown;
+    lo_.visible = !hud_cards && (live_ && !frozen_ && picture_ == Picture::Shown);
     layer_ = client_.video(lo_, vo);
     if (hosted())
         target_size(client_.targets, host_.into, &tw, &th);
@@ -677,7 +750,7 @@ void MapFeed::make_layer()
      * ry_bottom and the feather, in this quad's own pixels. Say so on the
      * car, so a hard rectangle can be told from an arc the renderer refused
      * without pulling the package apart. */
-    if (layer_ && fv.enabled && fv.target == "panel" && !masked && fv.shape.arch == 400)
+    if (layer_ && cfg_.target != "hud" && fv.enabled && fv.target == "panel" && !masked && fv.shape.arch == 400)
         log_info("render: ID7 inner-arc contour is the map layer's alpha "
                  "(cy %u, ry %u/%u, feather %u, quad %ux%u)",
                  fv.shape.top_rx, fv.shape.top_ry, fv.shape.bottom_rx, fv.shape.bottom_ry, q.w, q.h);
@@ -701,6 +774,9 @@ void MapFeed::make_layer()
         lo_.visible = true;
         client_.set(layer_, lo_);
         show_due_ = false;
+    } else if (layer_ && !hud_cards && live_ && !frozen_ && picture_ == Picture::Shown &&
+               held_new_ && !scaling_ && !elsewhere_) {
+        send_newest();
     }
     /* The stock silhouette, when the profile ships one. */
     if (layer_ && masked)
@@ -744,6 +820,9 @@ void MapFeed::make_layer()
     if (layer_ && fv.enabled && (fv.target == "panel" || fv.target == "map") &&
         (fv.guidance_pod.enabled || fv.trip_pod.enabled))
         make_guidance_pod(fv, q, tw, th);
+    if (layer_ && !scaling_ && cfg_.target != "hud" && fv.enabled && !fv.slot_mode &&
+        fv.target == "panel" && fv.bc_pod.enabled)
+        make_bc_pod(fv, q, tw, th);
     /* The maneuver card and the arrival time are lifted from the same frame
      * the map is showing. They are independent overlay layers, so the inner
      * arc's alpha ramp cannot fade the card at the top of the picture. Their
@@ -895,6 +974,71 @@ void MapFeed::show_band(unsigned i, bool want)
  * a fixed shape uploaded once, and only the small NV12 picture changes. */
 namespace {
 
+/* Write an RGBA card to its layer as the bands that changed, not the whole
+ * frame. A 520x520 right-dial page is a megabyte a write, and the display
+ * writes what it is given tile by tile: one second of small changes was one
+ * second of a half-written picture, which the driver saw as tearing while a
+ * card redrew. Bands are 32 rows tall and as wide as the frame -- the rows a
+ * text line touches -- and neighbouring changed bands merge into one
+ * rectangle. Past 75 % of the frame the whole picture goes in a single write,
+ * which costs less than the many small ones.
+ * On the first write (no previous copy) or when nothing changed it does the
+ * obvious thing; false only when the client refused the pixels. */
+bool rgba_write_changed(cr::Client &client, uint32_t layer, const std::vector<uint8_t> &cur,
+                        std::vector<uint8_t> *sent, uint32_t w, uint32_t h)
+{
+    const size_t frame = (size_t)w * h * 4;
+    if (!w || !h || cur.size() != frame)
+        return false;
+    if (sent->size() != frame) {
+        if (!client.pixels(layer, {}, cur.data(), cur.size()))
+            return false;
+        *sent = cur;
+        return true;
+    }
+    const uint32_t band = 32;
+    std::vector<std::pair<uint32_t, uint32_t>> bands;
+    for (uint32_t y0 = 0; y0 < h; y0 += band) {
+        const uint32_t y1 = std::min(h, y0 + band);
+        const uint8_t *a = cur.data() + (size_t)y0 * w * 4;
+        const uint8_t *b = sent->data() + (size_t)y0 * w * 4;
+        if (std::memcmp(a, b, (size_t)(y1 - y0) * w * 4) == 0)
+            continue;
+        if (!bands.empty() && bands.back().second == y0)
+            bands.back().second = y1;
+        else
+            bands.push_back(std::make_pair(y0, y1));
+    }
+    if (bands.empty())
+        return true;
+    size_t bytes = 0;
+    for (const auto &b : bands)
+        bytes += (size_t)w * (b.second - b.first) * 4;
+    if (bytes * 4 > frame * 3) {
+        if (!client.pixels(layer, {}, cur.data(), cur.size()))
+            return false;
+        *sent = cur;
+        return true;
+    }
+    std::vector<cr::FrameRect> rects;
+    std::vector<uint8_t> px;
+    px.reserve(bytes);
+    for (const auto &b : bands) {
+        cr::FrameRect r;
+        r.x = 0;
+        r.y = (uint16_t)b.first;
+        r.w = (uint16_t)w;
+        r.h = (uint16_t)(b.second - b.first);
+        rects.push_back(r);
+        const uint8_t *p = cur.data() + (size_t)b.first * w * 4;
+        px.insert(px.end(), p, p + (size_t)w * (b.second - b.first) * 4);
+    }
+    if (!client.pixels(layer, rects, px.data(), px.size()))
+        return false;
+    *sent = cur;
+    return true;
+}
+
 /* A card moved by the layout's shift (pod_layout.h), held inside the target:
  * a shift that would take it off the edge stops at the edge, so a typo in a
  * layout file cannot put a card where the renderer drops it. */
@@ -910,6 +1054,12 @@ MapRect shifted_rect(const MapRect &r, int dx, int dy, uint32_t tw, uint32_t th)
         x = max_x;
     if (max_y > 0 && y > max_y)
         y = max_y;
+    /* The display places a quad on whole pixels: an odd x or y puts a card
+     * half a pixel off and its texture samples the wrong texels, which reads
+     * as a torn/shifted picture the moment the card moves. Keep every moved
+     * card even -- cluster-render's composite path makes the same request. */
+    x &= ~1L;
+    y &= ~1L;
     return MapRect{(uint32_t)x, (uint32_t)y, r.w, r.h};
 }
 
@@ -964,6 +1114,8 @@ MapRect hud_card_rect(const GuidancePod &pod, uint32_t tw, uint32_t th, const cr
         x = max_x;
     if (max_y > 0 && y > max_y)
         y = max_y;
+    x &= ~1L;
+    y &= ~1L;
     return MapRect{(uint32_t)x, (uint32_t)y, w, h};
 }
 
@@ -1013,6 +1165,7 @@ void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uin
     spec.font_pct = pod.font_pct;
     spec.unit = pod.unit;
     spec.liquid = pod.liquid;
+    spec.plate = pod.plate;
     spec.kmh = -1;
     if (!speed_spec_valid(spec)) {
         log_warn("render: speed pod %ux%u is not a usable video frame; left out", spec.w, spec.h);
@@ -1021,16 +1174,6 @@ void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uin
     ps.window = speed_cover_window((int32_t)q.x, (int32_t)q.y, q.w, q.h, cfg_.video.w, cfg_.video.h,
                                    (int32_t)rect.x, (int32_t)rect.y, rect.w, rect.h,
                                    fv.fit == 1);
-    cr::VideoOptions pvo;
-    pvo.w = rect.w;
-    pvo.h = rect.h;
-    pvo.fps = pod.fps;
-    pvo.level_bits = cfg_.video.level_bits;
-    pvo.dirty_threshold = cfg_.video.dirty_threshold;
-    pvo.settle_ms = cfg_.video.settle_ms;
-    pvo.pan_blocks = false;
-    pvo.stall_ms = cfg_.video.stall_ms;
-    pvo.fit = 0;
     cr::LayerOptions plo;
     plo.target = target_;
     plo.klass = "overlay";
@@ -1043,6 +1186,34 @@ void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uin
     plo.h = rect.h;
     plo.visible = false;
     ps.lo = plo;
+    if (!pod.plate) {
+        cr::ImageOptions pio;
+        pio.w = rect.w;
+        pio.h = rect.h;
+        pio.fps = pod.fps;
+        pio.bilinear = true;
+        ps.is_image = true;
+        ps.want = (size_t)rect.w * rect.h * 4;
+        ps.layer = client_.image(plo, pio);
+        if (!ps.layer)
+            return;
+        ps.rgba_up.assign(ps.want, 0);
+        client_.pixels(ps.layer, {}, ps.rgba_up.data(), ps.rgba_up.size());
+        log_info("render: speed pod %ux%u at %u,%u on %s (RGBA image, %u fps)", rect.w, rect.h, rect.x,
+                 rect.y, target_.c_str(), pod.fps);
+        return;
+    }
+    cr::VideoOptions pvo;
+    pvo.w = rect.w;
+    pvo.h = rect.h;
+    pvo.fps = pod.fps;
+    pvo.level_bits = cfg_.video.level_bits;
+    pvo.dirty_threshold = cfg_.video.dirty_threshold;
+    pvo.settle_ms = cfg_.video.settle_ms;
+    pvo.pan_blocks = false;
+    pvo.stall_ms = cfg_.video.stall_ms;
+    pvo.fit = 0;
+    ps.is_image = false;
     ps.want = (size_t)rect.w * (rect.h + rect.h / 2);
     ps.layer = client_.video(plo, pvo);
     if (!ps.layer)
@@ -1059,9 +1230,10 @@ void MapFeed::make_speed_pod(const FullViewPlan &fv, const crk::QuadRect &q, uin
         ao.h = rect.h;
         ao.bilinear = true;
         ps.mask_asset = client_.asset(ao);
-        if (ps.mask_asset && client_.pixels(ps.mask_asset, {}, ps.alpha.data(), ps.alpha.size()))
+        if (ps.mask_asset && client_.pixels(ps.mask_asset, {}, ps.alpha.data(), ps.alpha.size())) {
+            ps.alpha_up = ps.alpha;
             client_.bind(ps.layer, "u_mask", ps.mask_asset);
-        else {
+        } else {
             if (ps.mask_asset)
                 client_.drop(ps.mask_asset);
             ps.mask_asset = 0;
@@ -1101,6 +1273,13 @@ void MapFeed::apply_pod_shift()
         pod_.lo.x = (int)r.x;
         pod_.lo.y = (int)r.y;
         client_.set(pod_.layer, pod_.lo);
+        /* A card moved to a new place must repaint there at once. Its pixels
+         * do not change with the place, so the "same as what is on the layer
+         * already" check would leave the renderer showing the old picture --
+         * and an image layer whose buffer was re-placed is a torn frame until
+         * a full write lands. Drop the cached copy: the next pass writes the
+         * whole card again, once. */
+        pod_.rgba_up.clear();
         pod_.last_ms = 0;   /* draw it at its new place now */
     }
     for (unsigned c = 0; c < kGuidanceCards; c++) {
@@ -1120,6 +1299,7 @@ void MapFeed::apply_pod_shift()
         gs.lo.x = (int)r.x;
         gs.lo.y = (int)r.y;
         client_.set(gs.layer, gs.lo);
+        gs.rgba_up.clear();
         gs.last_ms = 0;
     }
 }
@@ -1151,8 +1331,9 @@ void MapFeed::set_pod_switch(const PodSwitch &sw)
     const bool want = map_shown();
     show_pod(want);
     show_guidance_pod(want);
-    log_info("render: cards speed %s, turn %s, trip %s", sw.speed ? "on" : "off", sw.turn ? "on" : "off",
-             sw.trip ? "on" : "off");
+    show_bc_pod(want);
+    log_info("render: cards speed %s, turn %s, trip %s, bc %s", sw.speed ? "on" : "off", sw.turn ? "on" : "off",
+             sw.trip ? "on" : "off", sw.bc ? "on" : "off");
 }
 
 /* The two PMG guidance cards each get their own overlay layer. This is the
@@ -1182,7 +1363,7 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
          * a soft dark translucent rounded pill so they read cleanly over busy
          * map tiles without sampling the scaled video frame. */
         if (on_hud) {
-            const bool on_map = pod.hud_anchor <= 1;
+            const bool on_map = !cfg_.hud_cards_only && pod.hud_anchor <= 1;
             ps.pod.plate = on_map ? pod.plate : false;
             if (on_map && ps.pod.plate) {
                 ps.pod.blur = 0;
@@ -1202,19 +1383,28 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
             continue;
         /* The small map is a 1088x480 space of its own: a panel rect would
          * land outside it, so a card without a map_rect stays off. */
+        std::string card_target = target_;
+        uint32_t ctw = tw, cth = th;
         MapRect rect;
         if (on_hud)
             rect = hud_card_rect(pod, tw, th, q);
         else if (small_map) {
-            rect = pod.map_rect;
-            if (!rect.set())
-                continue;
-            /* On the panel the slot's rects are still the ones measured in
-             * the slot's own pixels, so the plan's origin is all that has to
-             * be added -- moving the slot moves its cards with it. */
-            if (fv.slot_mode) {
-                rect.x += fv.rect.x;
-                rect.y += fv.rect.y;
+            if (fv.map_cards_on_panel && pod.rect.set() && target_size(client_.targets, "panel", &ctw, &cth)) {
+                card_target = "panel";
+                rect = pod.rect;
+                ps.pod.blur = 0;
+                ps.pod.liquid = false;
+            } else {
+                rect = pod.map_rect;
+                if (!rect.set())
+                    continue;
+                /* On the panel the slot's rects are still the ones measured in
+                 * the slot's own pixels, so the plan's origin is all that has to
+                 * be added -- moving the slot moves its cards with it. */
+                if (fv.slot_mode) {
+                    rect.x += fv.rect.x;
+                    rect.y += fv.rect.y;
+                }
             }
         } else {
             rect = pod.rect;
@@ -1222,18 +1412,18 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
         ps.base = rect;
         ps.q = q;
         ps.cover = (fv.fit == 1);
-        ps.tw = tw;
-        ps.th = th;        /* c 0 is the turn card, 1 the trip card: their own numbers. The HUD
+        ps.tw = ctw;
+        ps.th = cth;        /* c 0 is the turn card, 1 the trip card: their own numbers. The HUD
          * card has no rect of its own to shift -- it is placed from the map's
          * quad -- so the layout's pixel offsets, which belong to the panel's
          * measured rects, do not apply to it. */
         if (!on_hud)
             rect = shifted_rect(rect, c == 0 ? sh.turn_dx : sh.trip_dx,
-                                c == 0 ? sh.turn_dy : sh.trip_dy, tw, th);
+                                c == 0 ? sh.turn_dy : sh.trip_dy, ctw, cth);
         ps.pod.rect = rect;
-        if (!rect.fits(tw, th)) {
+        if (!rect.fits(ctw, cth)) {
             log_warn("render: %s card rect %u,%u %ux%u is outside %s (%ux%u); left out", name,
-                     rect.x, rect.y, rect.w, rect.h, cfg_.target.c_str(), tw, th);
+                     rect.x, rect.y, rect.w, rect.h, card_target.c_str(), ctw, cth);
             continue;
         }
         GuidanceOverlaySpec spec;
@@ -1249,25 +1439,24 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
          * what the same card gets on the panel. */
         if (on_hud)
             spec.cap = pod.hud_cap;
+        spec.oem_box = true;
         if (!guidance_spec_valid(spec)) {
             log_warn("render: %s card %ux%u is not a usable video frame; left out", name, spec.w, spec.h);
             continue;
         }
-        ps.window = speed_cover_window((int32_t)q.x, (int32_t)q.y, q.w, q.h, cfg_.video.w, cfg_.video.h,
-                                       (int32_t)rect.x, (int32_t)rect.y, rect.w, rect.h,
-                                       fv.fit == 1);
-        cr::VideoOptions pvo;
-        pvo.w = rect.w;
-        pvo.h = rect.h;
-        pvo.fps = pod.fps;
-        pvo.level_bits = cfg_.video.level_bits;
-        pvo.dirty_threshold = cfg_.video.dirty_threshold;
-        pvo.settle_ms = cfg_.video.settle_ms;
-        pvo.pan_blocks = false;
-        pvo.stall_ms = cfg_.video.stall_ms;
-        pvo.fit = 0;
+        if (scaling_ && !on_hud && shape_.crop_w && shape_.crop_h) {
+            ps.window = speed_cover_window((int32_t)q.x, (int32_t)q.y, q.w, q.h, shape_.crop_w, shape_.crop_h,
+                                           (int32_t)rect.x, (int32_t)rect.y, rect.w, rect.h,
+                                           fv.fit == 1);
+            ps.window.x += shape_.crop_x;
+            ps.window.y += shape_.crop_y;
+        } else {
+            ps.window = speed_cover_window((int32_t)q.x, (int32_t)q.y, q.w, q.h, cfg_.video.w, cfg_.video.h,
+                                           (int32_t)rect.x, (int32_t)rect.y, rect.w, rect.h,
+                                           fv.fit == 1);
+        }
         cr::LayerOptions plo;
-        plo.target = target_;
+        plo.target = card_target;
         plo.klass = "overlay";
         plo.contend = false;
         plo.guide_hold = cfg_.guide_hold;
@@ -1278,6 +1467,34 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
         plo.h = rect.h;
         plo.visible = false;
         ps.lo = plo;
+        if (!ps.pod.plate) {
+            cr::ImageOptions pio;
+            pio.w = rect.w;
+            pio.h = rect.h;
+            pio.fps = pod.fps;
+            pio.bilinear = true;
+            ps.is_image = true;
+            ps.want = (size_t)rect.w * rect.h * 4;
+            ps.layer = client_.image(plo, pio);
+            if (!ps.layer)
+                continue;
+            ps.rgba_up.assign(ps.want, 0);
+            client_.pixels(ps.layer, {}, ps.rgba_up.data(), ps.rgba_up.size());
+            log_info("render: PMG %s card %ux%u at %u,%u on %s (RGBA image, %u fps)",
+                     name, rect.w, rect.h, rect.x, rect.y, card_target.c_str(), pod.fps);
+            continue;
+        }
+        cr::VideoOptions pvo;
+        pvo.w = rect.w;
+        pvo.h = rect.h;
+        pvo.fps = pod.fps;
+        pvo.level_bits = cfg_.video.level_bits;
+        pvo.dirty_threshold = cfg_.video.dirty_threshold;
+        pvo.settle_ms = cfg_.video.settle_ms;
+        pvo.pan_blocks = false;
+        pvo.stall_ms = cfg_.video.stall_ms;
+        pvo.fit = 0;
+        ps.is_image = false;
         ps.want = (size_t)rect.w * (rect.h + rect.h / 2);
         ps.layer = client_.video(plo, pvo);
         if (!ps.layer)
@@ -1288,7 +1505,7 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
          * mask: a mask that followed them would freeze the last reading. */
         if (guidance_overlay_draw(nullptr, 0, 0, ps.window, spec, &ps.atlas, &ps.alpha)) {
             cr::AssetOptions ao;
-            ao.target = target_;
+            ao.target = card_target;
             ao.r8 = true;
             ao.w = rect.w;
             ao.h = rect.h;
@@ -1307,7 +1524,7 @@ void MapFeed::make_guidance_pod(const FullViewPlan &fv, const crk::QuadRect &q, 
             }
         }
         log_info("render: PMG %s card %ux%u at %u,%u on %s, %u fps, map rows %u..%u cols %u..%u",
-                 name, rect.w, rect.h, rect.x, rect.y, cfg_.target.c_str(), pod.fps,
+                 name, rect.w, rect.h, rect.x, rect.y, card_target.c_str(), pod.fps,
                  ps.window.y, ps.window.y + ps.window.h, ps.window.x, ps.window.x + ps.window.w);
     }
 }
@@ -1334,6 +1551,119 @@ void MapFeed::show_guidance_pod(bool want)
 {
     for (unsigned c = 0; c < kGuidanceCards; c++)
         show_guidance_slot(c, want);
+}
+
+void MapFeed::make_bc_pod(const FullViewPlan &fv, const crk::QuadRect &q, uint32_t tw, uint32_t th)
+{
+    BcPodSlot &bs = bc_;
+    const BcPod &pod = fv.bc_pod;
+    /* The BC page is the right wing of the *panel*: on the small map's
+     * 1088x480 target its rect is outside the frame, and the stock map keeps
+     * its own right dial anyway. Only the fullscreen layer carries it. */
+    if (bs.layer || !layer_ || !pod.enabled || cfg_.target != "panel")
+        return;
+    MapRect rect = pod.rect;
+    rect.x &= ~1u;
+    rect.y &= ~1u;
+    if (!rect.fits(tw, th)) {
+        log_warn("render: bc pod rect %u,%u %ux%u is outside %s (%ux%u); left out", rect.x, rect.y,
+                 rect.w, rect.h, target_.c_str(), tw, th);
+        return;
+    }
+    BcOverlaySpec spec;
+    spec.w = rect.w;
+    spec.h = rect.h;
+    spec.blur = pod.blur;
+    spec.feather = pod.feather;
+    spec.alpha = (uint8_t)pod.alpha;
+    spec.liquid = pod.liquid;
+    spec.plate = pod.plate;
+    spec.data.page = kBcTrip;   /* draw glass mask for plate */
+    if (!bc_spec_valid(spec)) {
+        log_warn("render: bc pod %ux%u is not a usable video frame; left out", spec.w, spec.h);
+        return;
+    }
+    bs.pod = pod;
+    bs.pod.rect = rect;
+    bs.window = speed_cover_window((int32_t)q.x, (int32_t)q.y, q.w, q.h, cfg_.video.w, cfg_.video.h,
+                                   (int32_t)rect.x, (int32_t)rect.y, rect.w, rect.h, fv.fit == 1);
+    cr::LayerOptions plo;
+    plo.target = target_;
+    plo.klass = "overlay";
+    plo.contend = false;
+    plo.guide_hold = cfg_.guide_hold;
+    plo.yield = 1;
+    plo.x = (int)rect.x;
+    plo.y = (int)rect.y;
+    plo.w = rect.w;
+    plo.h = rect.h;
+    plo.visible = false;
+    bs.lo = plo;
+    if (!pod.plate) {
+        cr::ImageOptions pio;
+        pio.w = rect.w;
+        pio.h = rect.h;
+        pio.fps = pod.fps;
+        pio.bilinear = true;
+        bs.is_image = true;
+        bs.want = (size_t)rect.w * rect.h * 4;
+        bs.layer = client_.image(plo, pio);
+        if (!bs.layer)
+            return;
+        bs.rgba_up.assign(bs.want, 0);
+        client_.pixels(bs.layer, {}, bs.rgba_up.data(), bs.rgba_up.size());
+        log_info("render: BC pod %ux%u at %u,%u on %s (RGBA image, %u fps)", rect.w, rect.h,
+                 rect.x, rect.y, target_.c_str(), pod.fps);
+        return;
+    }
+    cr::VideoOptions pvo;
+    pvo.w = rect.w;
+    pvo.h = rect.h;
+    pvo.fps = pod.fps;
+    pvo.level_bits = cfg_.video.level_bits;
+    pvo.dirty_threshold = cfg_.video.dirty_threshold;
+    pvo.settle_ms = cfg_.video.settle_ms;
+    pvo.pan_blocks = false;
+    pvo.stall_ms = cfg_.video.stall_ms;
+    pvo.fit = 0;
+    bs.is_image = false;
+    bs.want = (size_t)rect.w * (rect.h + rect.h / 2);
+    bs.layer = client_.video(plo, pvo);
+    if (!bs.layer)
+        return;
+    if (bc_overlay_draw(nullptr, 0, 0, bs.window, spec, &bs.atlas, &bs.alpha)) {
+        cr::AssetOptions ao;
+        ao.target = target_;
+        ao.r8 = true;
+        ao.w = rect.w;
+        ao.h = rect.h;
+        ao.bilinear = true;
+        bs.mask_asset = client_.asset(ao);
+        if (bs.mask_asset && client_.pixels(bs.mask_asset, {}, bs.alpha.data(), bs.alpha.size())) {
+            bs.alpha_up = bs.alpha;
+            client_.bind(bs.layer, "u_mask", bs.mask_asset);
+        } else {
+            if (bs.mask_asset)
+                client_.drop(bs.mask_asset);
+            bs.mask_asset = 0;
+            log_warn("render: bc pod keeps a hard edge: its %ux%u glass mask was refused", rect.w, rect.h);
+        }
+    }
+    log_info("render: BC pod %ux%u at %u,%u on %s, %u fps, map rows %u..%u cols %u..%u", rect.w,
+             rect.h, rect.x, rect.y, target_.c_str(), pod.fps, bs.window.y,
+             bs.window.y + bs.window.h, bs.window.x, bs.window.x + bs.window.w);
+}
+
+void MapFeed::show_bc_pod(bool want)
+{
+    if (!bc_.layer)
+        return;
+    const BcData cur = BcStore::instance().get();
+    const bool visible = want && sw_.bc && bc_.has_frame && cur.page != kBcOff;
+    if (bc_.lo.visible == visible)
+        return;
+    bc_.lo.visible = visible;
+    client_.set(bc_.layer, bc_.lo);
 }
 
 /* A guidance pod's own overlay layer. This is the speed pod's plumbing --
@@ -1411,9 +1741,10 @@ void MapFeed::make_info_pod(unsigned i, const FullViewPlan &fv, const crk::QuadR
         ao.h = spec.h;
         ao.bilinear = true;
         ps.mask_asset = client_.asset(ao);
-        if (ps.mask_asset && client_.pixels(ps.mask_asset, {}, ps.alpha.data(), ps.alpha.size()))
+        if (ps.mask_asset && client_.pixels(ps.mask_asset, {}, ps.alpha.data(), ps.alpha.size())) {
+            ps.alpha_up = ps.alpha;
             client_.bind(ps.layer, "u_mask", ps.mask_asset);
-        else {
+        } else {
             if (ps.mask_asset)
                 client_.drop(ps.mask_asset);
             ps.mask_asset = 0;
@@ -1554,6 +1885,21 @@ void MapFeed::set_hud_offset(int dx, int dy)
     lo_.y = (int)q.y;
     client_.set(layer_, lo_);
     sync_mask();
+    for (unsigned c = 0; c < kGuidanceCards; c++) {
+        GuidancePodSlot &gs = guidance_[c];
+        if (!gs.layer)
+            continue;
+        const MapRect r = hud_card_rect(gs.pod, tw, th, q);
+        if (r.x == gs.pod.rect.x && r.y == gs.pod.rect.y)
+            continue;
+        gs.pod.rect = r;
+        gs.q = q;
+        gs.lo.x = (int)r.x;
+        gs.lo.y = (int)r.y;
+        client_.set(gs.layer, gs.lo);
+        gs.rgba_up.clear();
+        gs.last_ms = 0;
+    }
     log_info("render: HUD map moved to %u,%u (offset %+d,%+d)", q.x, q.y, placed_x_, placed_y_);
 }
 
@@ -1580,6 +1926,7 @@ void MapFeed::set_test_pattern(bool on)
         show_band(i, want);
     show_pod(want);
     show_guidance_pod(want);
+    show_bc_pod(want);
     for (unsigned i = 0; i < kMaxInfoPods; i++)
         show_info_pod(i, want);
     if (!layer_) {
@@ -1689,6 +2036,10 @@ void MapFeed::set_guide_hold(bool hold)
             client_.set(gs.layer, gs.lo);
         }
     }
+    if (bc_.layer && bc_.lo.guide_hold != hold) {
+        bc_.lo.guide_hold = hold;
+        client_.set(bc_.layer, bc_.lo);
+    }
     for (unsigned i = 0; i < kMaxInfoPods; i++) {
         InfoPodSlot &ps = info_[i];
         if (ps.layer && ps.lo.guide_hold != hold) {
@@ -1771,7 +2122,273 @@ void MapFeed::count_second(int64_t now_ms)
 
 bool MapFeed::sending() const
 {
-    return layer_ && client_.connected() && (lo_.visible || show_due_);
+    if (!layer_ || !client_.connected())
+        return false;
+    if (cfg_.target == "hud" && cfg_.hud_cards_only)
+        return live_ && !frozen_ && picture_ == Picture::Shown;
+    return lo_.visible || show_due_;
+}
+
+void MapFeed::update_speed_pod(const uint8_t *src, uint32_t src_w, uint32_t src_h,
+                               uint64_t id, int64_t now_ms, bool is_repeat)
+{
+    if (!pod_.layer || !pod_.pod.enabled || !client_.connected() || test_on_ || !sending())
+        return;
+    if (pod_.pod.plate && (scaling_ || !src)) {
+        if (is_repeat && pod_.has_frame && client_.repeat(pod_.layer, id))
+            show_pod(map_shown());
+        return;
+    }
+    const int cur_kmh = SpeedStore::instance().get(now_ms);
+    const int64_t interval_ms = (int64_t)(1000 / (pod_.pod.fps ? pod_.pod.fps : 1));
+    const bool due = !pod_.has_frame || pod_.last_ms == 0 || cur_kmh != pod_.last_kmh ||
+                     (!pod_.is_image && now_ms - pod_.last_ms >= interval_ms);
+    if (!due) {
+        if (is_repeat && pod_.has_frame && (pod_.is_image || client_.repeat(pod_.layer, id)))
+            show_pod(map_shown());
+        return;
+    }
+    SpeedOverlaySpec spec;
+    spec.w = pod_.pod.rect.w;
+    spec.h = pod_.pod.rect.h;
+    spec.blur = pod_.pod.blur;
+    spec.feather = pod_.pod.feather;
+    spec.alpha = (uint8_t)pod_.pod.alpha;
+    spec.digits = pod_.pod.digits;
+    spec.font_pct = pod_.pod.font_pct;
+    spec.unit = pod_.pod.unit;
+    spec.liquid = pod_.pod.liquid;
+    spec.plate = pod_.pod.plate;
+    spec.kmh = cur_kmh;
+    if (pod_.is_image) {
+        if (!speed_overlay_draw_rgba(spec, &pod_.rgba))
+            return;
+        if (pod_.rgba.size() != pod_.want) {
+            if (!pod_.refused) {
+                pod_.refused = true;
+                log_warn("render: speed pod draws %zu bytes, its layer takes %zu; not sent",
+                         pod_.rgba.size(), pod_.want);
+            }
+            return;
+        }
+        const bool ok_up = (!pod_.has_frame || pod_.rgba != pod_.rgba_up)
+                               ? rgba_write_changed(client_, pod_.layer, pod_.rgba, &pod_.rgba_up,
+                                                    spec.w, spec.h)
+                               : true;
+        if (ok_up) {
+            pod_.last_ms = now_ms;
+            pod_.last_kmh = cur_kmh;
+            pod_.has_frame = true;
+            pod_.refused = false;
+            show_pod(map_shown());
+        } else if (!pod_.refused) {
+            pod_.refused = true;
+            log_warn("render: the speed pod's image pixels were refused");
+        }
+        return;
+    }
+    if (speed_overlay_draw(src, src_w, src_h, pod_.window, spec, &pod_.atlas, nullptr)) {
+        if (pod_.atlas.size() != pod_.want) {
+            if (!pod_.refused) {
+                pod_.refused = true;
+                log_warn("render: speed pod draws %zu bytes, its layer takes %zu; not sent",
+                         pod_.atlas.size(), pod_.want);
+            }
+        } else if (client_.frame(pod_.layer, pod_.atlas.data(), pod_.atlas.size(), id)) {
+            pod_.last_ms = now_ms;
+            pod_.last_kmh = cur_kmh;
+            pod_.has_frame = true;
+            pod_.refused = false;
+            show_pod(map_shown());
+        } else if (!pod_.refused) {
+            pod_.refused = true;
+            log_warn("render: the speed pod's frame was refused");
+        }
+    }
+}
+
+void MapFeed::update_guidance_pods(const uint8_t *src, uint32_t src_w, uint32_t src_h,
+                                   uint64_t id, int64_t now_ms, bool is_repeat)
+{
+    const unsigned only = guidance_rr_;
+    guidance_rr_ = (guidance_rr_ + 1) % kGuidanceCards;
+    for (unsigned c = 0; c < kGuidanceCards; c++) {
+        GuidancePodSlot &gs = guidance_[c];
+        if (!gs.layer || !gs.pod.enabled || !client_.connected() || test_on_ || !sending())
+            continue;
+        const bool hud_pill = cfg_.target == "hud" && gs.pod.plate;
+        const bool map_zoom_glass = cfg_.target != "hud" && scaling_;
+        if (scaling_ && gs.pod.plate && !hud_pill && !map_zoom_glass) {
+            if (is_repeat && gs.has_frame && (gs.is_image || client_.repeat(gs.layer, id)))
+                show_guidance_slot(c, map_shown());
+            continue;
+        }
+        /* Draw undrawn cards or lightweight RGBA overlays immediately; rotate
+         * already-shown video glass cards so only one video card encodes per pass. */
+        if (!is_repeat && gs.has_frame && !gs.is_image && c != only)
+            continue;
+        const int64_t interval_ms = (int64_t)(1000 / (gs.pod.fps ? gs.pod.fps : 1));
+        const bool due = !gs.has_frame || gs.last_ms == 0 || now_ms - gs.last_ms >= interval_ms;
+        if (!due) {
+            if (is_repeat && gs.has_frame && (gs.is_image || client_.repeat(gs.layer, id)))
+                show_guidance_slot(c, map_shown());
+            continue;
+        }
+        /* A plate card blurs the phone's picture under its glass, so it needs
+         * a whole frame to sample. On the small map the frame is cropped and
+         * scaled in the worker, and navigation never holds still long enough
+         * for a repeat: waiting for a whole frame here is waiting for a frame
+         * that never comes, which is why the turn card stayed off the small
+         * map for the whole drive while the fullscreen one drew. Let the
+         * glass fall back to its own tint instead (speed_overlay's null-src
+         * path: a dark pane), and the small map gets its card every pass. */
+        const bool glass_needs_frame = !hud_pill && !src && !scaling_;
+        if (gs.pod.plate && ((cfg_.hud_cards_only && !hud_pill) || (!is_repeat && glass_needs_frame)))
+            continue;
+        GuidanceOverlaySpec spec;
+        spec.w = gs.pod.rect.w;
+        spec.h = gs.pod.rect.h;
+        spec.blur = gs.pod.blur;
+        spec.feather = gs.pod.feather;
+        spec.alpha = (uint8_t)gs.pod.alpha;
+        spec.liquid = gs.pod.liquid;
+        spec.plate = gs.pod.plate;
+        spec.kind = gs.pod.kind;
+        if (cfg_.target == "hud")
+            spec.cap = gs.pod.hud_cap;
+        spec.oem_box = true;
+        spec.data = GuidanceStore::instance().get(now_ms);
+        const bool was_active = gs.card_active;
+        gs.card_active = spec.data.active(gs.pod.kind);
+        if (gs.card_active != was_active)
+            log_info("render: %s %s card %s", target_.c_str(), c ? "trip" : "turn",
+                     gs.card_active ? "active" : "inactive");
+        gs.last_ms = now_ms;
+        if (!gs.card_active) {
+            show_guidance_slot(c, false);
+            continue;
+        }
+        if (gs.is_image) {
+            if (!guidance_overlay_draw_rgba(spec, &gs.rgba))
+                continue;
+            if (gs.rgba.size() != gs.want) {
+                if (!gs.refused) {
+                    gs.refused = true;
+                    log_warn("render: %s card draws %zu bytes, its layer takes %zu; not sent",
+                             c ? "trip" : "turn", gs.rgba.size(), gs.want);
+                }
+                continue;
+            }
+            const bool ok_up = (!gs.has_frame || gs.rgba != gs.rgba_up)
+                                   ? rgba_write_changed(client_, gs.layer, gs.rgba, &gs.rgba_up, spec.w,
+                                                        spec.h)
+                                   : true;
+            if (ok_up) {
+                gs.has_frame = true;
+                gs.refused = false;
+                show_guidance_slot(c, map_shown());
+            } else if (!gs.refused) {
+                gs.refused = true;
+                log_warn("render: the %s card's pixels were refused", c ? "trip" : "turn");
+            }
+            continue;
+        }
+        const uint8_t *src_ptr = (scaling_ && hud_pill) ? nullptr : src;
+        const uint32_t sw = src_ptr ? src_w : 0;
+        const uint32_t sh = src_ptr ? src_h : 0;
+        if (guidance_overlay_draw(src_ptr, sw, sh, gs.window, spec, &gs.atlas, nullptr)) {
+            if (gs.atlas.size() != gs.want) {
+                if (!gs.refused) {
+                    gs.refused = true;
+                    log_warn("render: %s card draws %zu bytes, its layer takes %zu; not sent",
+                             c ? "trip" : "turn", gs.atlas.size(), gs.want);
+                }
+            } else if (client_.frame(gs.layer, gs.atlas.data(), gs.atlas.size(), id)) {
+                gs.has_frame = true;
+                gs.refused = false;
+                show_guidance_slot(c, map_shown());
+            } else if (!gs.refused) {
+                gs.refused = true;
+                log_warn("render: the %s card's frame was refused", c ? "trip" : "turn");
+            }
+        }
+    }
+}
+
+void MapFeed::update_bc_pod(const uint8_t *src, uint32_t src_w, uint32_t src_h,
+                            uint64_t id, int64_t now_ms, bool is_repeat)
+{
+    if (!bc_.layer || !bc_.pod.enabled || !client_.connected() || scaling_ || test_on_ || !sending())
+        return;
+    const BcData cur = BcStore::instance().get();
+    if (cur.page == kBcOff || !sw_.bc) {
+        show_bc_pod(false);
+        return;
+    }
+    const bool page_changed = !bc_.has_frame || cur.page != bc_.last_data.page;
+    const bool dirty = page_changed || !cur.same(bc_.last_data);
+    if (dirty && (page_changed || band_due(now_ms, bc_.last_ms, bc_.pod.fps))) {
+        BcOverlaySpec spec;
+        spec.w = bc_.pod.rect.w;
+        spec.h = bc_.pod.rect.h;
+        spec.blur = bc_.pod.blur;
+        spec.feather = bc_.pod.feather;
+        spec.alpha = (uint8_t)bc_.pod.alpha;
+        spec.liquid = bc_.pod.liquid;
+        spec.plate = bc_.pod.plate;
+        spec.data = cur;
+        if (bc_.is_image) {
+            if (!bc_overlay_draw_rgba(spec, &bc_.rgba))
+                return;
+            if (bc_.rgba.size() != bc_.want) {
+                if (!bc_.refused) {
+                    bc_.refused = true;
+                    log_warn("render: bc pod draws %zu bytes, its layer takes %zu; not sent",
+                             bc_.rgba.size(), bc_.want);
+                }
+                return;
+            }
+            const bool ok_up = (!bc_.has_frame || bc_.rgba != bc_.rgba_up)
+                                   ? rgba_write_changed(client_, bc_.layer, bc_.rgba, &bc_.rgba_up,
+                                                        spec.w, spec.h)
+                                   : true;
+            if (ok_up) {
+                bc_.last_ms = now_ms;
+                bc_.last_data = cur;
+                bc_.has_frame = true;
+                bc_.refused = false;
+                show_bc_pod(map_shown());
+            } else if (!bc_.refused) {
+                bc_.refused = true;
+                log_warn("render: the bc pod's image pixels were refused");
+            }
+            return;
+        }
+        if (!is_repeat && !src)
+            return;
+        if (bc_overlay_draw(src, src_w, src_h, bc_.window, spec, &bc_.atlas, nullptr)) {
+            if (bc_.atlas.size() != bc_.want) {
+                if (!bc_.refused) {
+                    bc_.refused = true;
+                    log_warn("render: bc pod draws %zu bytes, its layer takes %zu; not sent",
+                             bc_.atlas.size(), bc_.want);
+                }
+            } else if (client_.frame(bc_.layer, bc_.atlas.data(), bc_.atlas.size(), id)) {
+                bc_.last_ms = now_ms;
+                bc_.last_data = cur;
+                bc_.has_frame = true;
+                bc_.refused = false;
+                show_bc_pod(map_shown());
+            } else if (!bc_.refused) {
+                bc_.refused = true;
+                log_warn("render: the bc pod's frame was refused");
+            }
+        }
+    } else if (bc_.has_frame) {
+        if (!bc_.is_image && is_repeat)
+            client_.repeat(bc_.layer, id);
+        show_bc_pod(map_shown());
+    }
 }
 
 /* Counted as the frames the client would send, whether or not they go. */
@@ -1839,115 +2456,11 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
             }
         }
     }
-    /* The pod's glass blurs this very frame, so compose it before the map
-     * layer swaps the atlas away. A frame is due at the pod's own fps, not
-     * the map's: the number changes far more slowly than the picture. */
-    if (pod_.layer && pod_.pod.enabled && client_.connected() && !scaling_ && !test_on_ && sending() &&
-        atlas->size() == whole &&
-        (pod_.last_ms == 0 ||
-         now_ms - pod_.last_ms >= (int64_t)(1000 / (pod_.pod.fps ? pod_.pod.fps : 1)))) {
-        SpeedOverlaySpec spec;
-        spec.w = pod_.pod.rect.w;
-        spec.h = pod_.pod.rect.h;
-        spec.blur = pod_.pod.blur;
-        spec.feather = pod_.pod.feather;
-        spec.alpha = (uint8_t)pod_.pod.alpha;
-        spec.digits = pod_.pod.digits;
-        spec.font_pct = pod_.pod.font_pct;
-        spec.unit = pod_.pod.unit;
-        spec.liquid = pod_.pod.liquid;
-        spec.kmh = SpeedStore::instance().get(now_ms);
-        if (speed_overlay_draw(atlas->data(), cfg_.video.w, cfg_.video.h, pod_.window, spec, &pod_.atlas,
-                               &pod_.alpha)) {
-            if (pod_.atlas.size() != pod_.want) {
-                if (!pod_.refused) {
-                    pod_.refused = true;
-                    log_warn("render: speed pod draws %zu bytes, its layer takes %zu; not sent", pod_.atlas.size(),
-                             pod_.want);
-                }
-            } else if (client_.frame(pod_.layer, pod_.atlas.data(), pod_.atlas.size(), id)) {
-                pod_.last_ms = now_ms;
-                pod_.has_frame = true;
-                pod_.refused = false;
-                show_pod(live_ && !frozen_ && picture_ == Picture::Shown);
-            } else if (!pod_.refused) {
-                pod_.refused = true;
-                log_warn("render: the speed pod's frame was refused");
-            }
-        }
-    }
-    /* The two PMG guidance cards: the top one draws the maneuver, the
-     * bottom one the arrival clock. Both come from carplay's route data,
-     * not from the picture, and each keeps its own low fps. */
-    /* One card per pass. Three cards drawn in the same pass would put three
-     * raster bursts into one map frame -- 34 ms before the content cache, 10
-     * ms after -- and the map is what stalls when that happens. Rotating
-     * keeps the peak at a single card while every card still refreshes at
-     * its own rate; a card that is not due is simply picked up next pass. */
-    static unsigned rr = 0;
-    const unsigned only = rr;
-    rr = (rr + 1) % kGuidanceCards;
-    for (unsigned c = 0; c < kGuidanceCards; c++) {
-        if (c != only)
-            continue;
-        GuidancePodSlot &gs = guidance_[c];
-        /* A plate-less card reads nothing from the frame, so a map the HUD
-         * scales does not hold it back; a glass one would be sampling a
-         * picture that is not at the size its window was cut for. */
-        const bool hud_pill = cfg_.target == "hud" && gs.pod.plate;
-        if (gs.layer && gs.pod.enabled && client_.connected() && (!scaling_ || !gs.pod.plate || hud_pill) &&
-            !test_on_ && sending() && atlas->size() == whole &&
-            (gs.last_ms == 0 ||
-             now_ms - gs.last_ms >= (int64_t)(1000 / (gs.pod.fps ? gs.pod.fps : 1)))) {
-            GuidanceOverlaySpec spec;
-            spec.w = gs.pod.rect.w;
-            spec.h = gs.pod.rect.h;
-            spec.blur = gs.pod.blur;
-            spec.feather = gs.pod.feather;
-            spec.alpha = (uint8_t)gs.pod.alpha;
-            spec.liquid = gs.pod.liquid;
-            spec.plate = gs.pod.plate;
-            spec.kind = gs.pod.kind;
-            if (cfg_.target == "hud")
-                spec.cap = gs.pod.hud_cap;
-            spec.data = GuidanceStore::instance().get(now_ms);
-            gs.card_active = spec.data.active(gs.pod.kind);
-            gs.last_ms = now_ms;
-            const uint8_t *src_ptr = (scaling_ && hud_pill) ? nullptr : atlas->data();
-            const uint32_t src_w = src_ptr ? cfg_.video.w : 0;
-            const uint32_t src_h = src_ptr ? cfg_.video.h : 0;
-            if (!gs.card_active) {
-                show_guidance_slot(c, false);
-            } else if (guidance_overlay_draw(src_ptr, src_w, src_h, gs.window,
-                                             spec, &gs.atlas,
-                                             spec.plate ? nullptr : &gs.alpha)) {
-                /* Plate-less cards carry their reading in the mask, so the
-                 * mask has to follow the content. One r8 upload per reading
-                 * change (about every ten seconds), not per frame. */
-                if (!spec.plate && gs.mask_asset && gs.alpha != gs.alpha_up) {
-                    if (client_.pixels(gs.mask_asset, {}, gs.alpha.data(), gs.alpha.size()))
-                        gs.alpha_up = gs.alpha;
-                    else if (!gs.refused)
-                        log_warn("render: the %s card's mask was refused; its halo stays at the last reading",
-                                 c ? "trip" : "turn");
-                }
-                if (gs.atlas.size() != gs.want) {
-                    if (!gs.refused) {
-                        gs.refused = true;
-                        log_warn("render: %s card draws %zu bytes, its layer takes %zu; not sent",
-                                 c ? "trip" : "turn", gs.atlas.size(), gs.want);
-                    }
-                } else if (client_.frame(gs.layer, gs.atlas.data(), gs.atlas.size(), id)) {
-                    gs.has_frame = true;
-                    gs.refused = false;
-                    show_guidance_slot(c, live_ && !frozen_ && picture_ == Picture::Shown);
-                } else if (!gs.refused) {
-                    gs.refused = true;
-                    log_warn("render: the %s card's frame was refused", c ? "trip" : "turn");
-                }
-            }
-        }
-    }
+    const uint8_t *src_ptr = atlas->size() == whole ? atlas->data() : nullptr;
+    const uint32_t src_w = src_ptr ? cfg_.video.w : 0;
+    const uint32_t src_h = src_ptr ? cfg_.video.h : 0;
+    update_speed_pod(src_ptr, src_w, src_h, id, now_ms, false);
+    update_guidance_pods(src_ptr, src_w, src_h, id, now_ms, false);
     /* The two guidance pods: cut the phone's card / ETA pixels out of this
      * very frame, before the map layer swaps the atlas away. The glass under
      * them is the map the pod covers (ps.under), the content is the frame's
@@ -1986,11 +2499,15 @@ void MapFeed::offer(std::vector<uint8_t> *atlas, uint64_t id, int64_t now_ms)
             }
         }
     }
-    if (scaling_ || !sending() || !client_.frame(layer_, atlas, id)) {
+    update_bc_pod(src_ptr, src_w, src_h, id, now_ms, false);
+    if (cfg_.target == "hud" && cfg_.hud_cards_only) {
+        id_ = id;
+    } else if (scaling_ || !sending() || !client_.frame(layer_, atlas, id)) {
         hold(atlas, id);
     } else {
         id_ = id;
         held_new_ = elsewhere_ = in_worker_ = false;
+        show_when_sent();
     }
     send_pending(now_ms);
     count_second(now_ms);
@@ -2013,15 +2530,18 @@ void MapFeed::repeat(uint64_t id, int64_t now_ms)
                 show_band(i, live_ && !frozen_ && picture_ == Picture::Shown);
             }
         }
-        /* A reconnect leaves the pod's new layer empty while the client
-         * still holds its last picture: a repeat brings it back whole. */
-        if (pod_.layer && pod_.has_frame && client_.repeat(pod_.layer, id))
-            show_pod(live_ && !frozen_ && picture_ == Picture::Shown);
-        for (unsigned c = 0; c < kGuidanceCards; c++) {
-            GuidancePodSlot &gs = guidance_[c];
-            if (gs.layer && gs.has_frame && client_.repeat(gs.layer, id))
-                show_guidance_slot(c, live_ && !frozen_ && picture_ == Picture::Shown);
-        }
+        const size_t whole = (size_t)cfg_.video.w * (cfg_.video.h + cfg_.video.h / 2);
+        std::vector<uint8_t> bg;
+        const uint8_t *bg_ptr = nullptr;
+        if (held_.size() == whole)
+            bg_ptr = held_.data();
+        else if (latest(&bg) && bg.size() == whole)
+            bg_ptr = bg.data();
+        const uint32_t bg_w = bg_ptr ? cfg_.video.w : 0;
+        const uint32_t bg_h = bg_ptr ? cfg_.video.h : 0;
+        update_speed_pod(bg_ptr, bg_w, bg_h, id, now_ms, true);
+        update_guidance_pods(bg_ptr, bg_w, bg_h, id, now_ms, true);
+        update_bc_pod(bg_ptr, bg_w, bg_h, id, now_ms, true);
         /* The guidance pods' last card comes back the same way. */
         for (unsigned i = 0; i < kMaxInfoPods; i++) {
             InfoPodSlot &ps = info_[i];
@@ -2036,6 +2556,8 @@ void MapFeed::repeat(uint64_t id, int64_t now_ms)
 
 void MapFeed::send_newest()
 {
+    if (cfg_.target == "hud" && cfg_.hud_cards_only)
+        return;
     if (!held_new_)
         client_.repeat(layer_, id_);
     else if (!scaling_ && !elsewhere_)
@@ -2120,6 +2642,10 @@ void MapFeed::keep_newest()
 
 void MapFeed::show_when_sent()
 {
+    if (cfg_.target == "hud" && cfg_.hud_cards_only) {
+        show_due_ = false;
+        return;
+    }
     if (!show_due_ || !layer_ || client_.frame_waiting(layer_) || (held_new_ && (scaling_ || elsewhere_)) ||
         in_worker_)
         return;
@@ -2154,10 +2680,11 @@ void MapFeed::set_stream(bool live, bool frozen, Picture picture)
             show_band(i, false);
         show_pod(false);
         show_guidance_pod(false);
+        show_bc_pod(false);
         for (unsigned i = 0; i < kMaxInfoPods; i++)
             show_info_pod(i, false);
     }
-    if (test_on_)
+    if (test_on_ || (cfg_.target == "hud" && cfg_.hud_cards_only))
         return;
     const bool visible = live && !frozen && picture == Picture::Shown;
     if (!layer_ || (lo_.visible || show_due_) == visible)
