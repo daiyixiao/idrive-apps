@@ -67,7 +67,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--font", default=os.path.join(HERE, "_fonts",
                                                    "HYQiHeiBMW-55S.otf"))
-    ap.add_argument("--level", default="1", choices=["1", "2", "both"])
+    ap.add_argument("--level", default="both", choices=["1", "2", "both"])
     ap.add_argument("--preview", default="")
     args = ap.parse_args()
 
@@ -125,7 +125,7 @@ def main():
           % (dst, os.path.getsize(dst) / 1024.0, len(out)))
 
     if args.preview:
-        sample = "进入三环路辅道五福二街贝森路人民南路高新大道天府广场"
+        sample = "进入三环路辅道五福二街贝森路梓州大道高新大道天府广场"
         w, h = len(sample) * (CELL + 2), CELL
         sheet = Image.new("L", (w, h), 0)
         for i, ch in enumerate(sample):

@@ -174,7 +174,8 @@ void put_text(std::vector<uint8_t> *mask, uint32_t w, uint32_t h, const char *te
                 const double a = label_at(ci, u, v);
                 if (a <= 0.0)
                     continue;
-                const uint8_t c = (uint8_t)(a * 255.0 + 0.5);
+        const double boosted = std::min(1.0, std::pow(a, 0.72) * 1.08);
+        const uint8_t c = (uint8_t)(boosted * 255.0 + 0.5);
                 uint8_t &d = (*mask)[(size_t)yy * w + xx];
                 if (c > d)
                     d = c;
@@ -455,8 +456,8 @@ static const GlassTable &glass_table(const SpeedOverlaySpec &spec)
                  * white keeps that rim a glass edge, not a drawn outline. */
                 const double thick = 1.0 - std::min(std::max(d, 0.0) / 16.0, 1.0);
                 const double W = 0.03 + 0.15 * thick;
-                const double gain = 0.40 * (1.0 - W);
-                double add = 8.0 * (1.0 - W) + 128.0 * W;
+        const double gain = 0.32 * (1.0 - W);
+        double add = 6.0 * (1.0 - W) + 128.0 * W;
 
                 /* specular sweep: one soft, wide highlight across the upper
                  * left, fading out before the bottom half */
@@ -863,7 +864,7 @@ static bool speed_overlay_draw_masked_color(const uint8_t *src, uint32_t src_w, 
         alpha->assign((size_t)w * h, 0);
         for (size_t i = 0; i < yp.size(); i++) {
             if (fg[i]) {
-                yp[i] = 250;
+        yp[i] = 255;
                 (*alpha)[i] = 255;
             } else if (halo[i]) {
                 (*alpha)[i] = (uint8_t)(halo[i] * 102 / 255);
@@ -943,14 +944,14 @@ static bool speed_overlay_draw_masked_color(const uint8_t *src, uint32_t src_w, 
      * shape of its own. */
     std::vector<uint8_t> &glow = sc.glow;
     glow.resize((size_t)w * h);
-    blur_pass(fg.data(), glow.data(), w, h, 3);
+  blur_pass(fg.data(), glow.data(), w, h, 2);
     for (size_t i = 0; i < yp.size(); i++)
-        yp[i] = sat((int)yp[i] - (int)glow[i] * 20 / 255);
+    yp[i] = sat((int)yp[i] - (int)glow[i] * 55 / 255);
     for (size_t i = 0; i < yp.size(); i++) {
         const int a = fg[i];
         if (!a)
             continue;
-        yp[i] = (uint8_t)(((int)yp[i] * (255 - a) + 250 * a) / 255);
+    yp[i] = (uint8_t)(((int)yp[i] * (255 - a) + 255 * a) / 255);
         const size_t ci = (i / w / 2) * cw + (i % w) / 2;
         if (ci < up.size()) {
             const int tu = (fg_u && i < fg_u->size()) ? (int)(*fg_u)[i] : 128;
@@ -1144,14 +1145,14 @@ bool speed_overlay_draw_rgba(const SpeedOverlaySpec &spec, std::vector<uint8_t> 
     rgba->assign(n_px * 4, 0);
     for (size_t i = 0; i < n_px; i++) {
         const uint8_t f = fg[i];
-        const uint8_t ha = (uint8_t)((int)halo[i] * 165 / 255);
+    const uint8_t ha = (uint8_t)((int)halo[i] * 195 / 255);
         if (!f && !ha)
             continue;
         const bool is_unit = fg_u[i] > 155;
-        const uint8_t fr = is_unit ? 185 : 255;
-        const uint8_t fg_c = is_unit ? 218 : 255;
-        const uint8_t fb = is_unit ? 245 : 255;
-        const uint8_t fa = is_unit && f > 128 ? (uint8_t)std::min<int>(245, f) : f;
+    const uint8_t fr = is_unit ? 210 : 255;
+    const uint8_t fg_c = is_unit ? 236 : 255;
+    const uint8_t fb = is_unit ? 255 : 255;
+    const uint8_t fa = f;
         const double sa = (double)fa / 255.0;
         const double ba = (double)ha / 255.0;
         const double oa = sa + ba * (1.0 - sa);
@@ -1304,7 +1305,9 @@ static void put_han_scaled(std::vector<uint8_t> *mask, uint32_t w, uint32_t h, u
                     cnt++;
                 }
             }
-            const uint8_t alpha = (uint8_t)(sum / cnt);
+      const double cov = (double)sum / (double)(cnt * 255u);
+      const double boosted = cov > 0.0 ? std::min(1.0, std::pow(cov, 0.58) * 1.18) : 0.0;
+      const uint8_t alpha = (uint8_t)(boosted * 255.0 + 0.5);
             if (alpha > 0) {
                 uint8_t &dst = (*mask)[(size_t)yy * w + xx];
                 if (alpha > dst)
@@ -1709,35 +1712,62 @@ static bool draw_lane_strip(std::vector<uint8_t> *mask, uint32_t w, uint32_t h,
     const double cy_bot = (double)(y_top + strip_h - (has_bar ? 6 : 2));
     const double cy_top = (double)(y_top + 2);
     const double arr_h = std::max(8.0, cy_bot - cy_top);
-    const double cy_mid = cy_top + arr_h * 0.48;
-    const double stroke = std::max(2.0, arr_h * 0.145);
-    const double head = std::max(4.5, arr_h * 0.34);
+    const double cy_mid = cy_top + arr_h * 0.50;
+    /* draw_seg takes radius (half-width), so 0.068 * arr_h gives a crisp ~3 px stroke. */
+    const double stroke = std::max(1.15, arr_h * 0.068);
+    const double head = std::max(3.2, arr_h * 0.24);
+
+    auto draw_arrow_tip = [&](double tip_x, double tip_y, double ux, double uy, uint8_t lum) {
+        /* Symmetric V-wings angled back along (-ux, -uy) by ~38 deg. */
+        const double ca = 0.788, sa = 0.616;
+        const double bx = -ux * head, by = -uy * head;
+        draw_seg(tip_x, tip_y, tip_x + bx * ca - by * sa, tip_y + bx * sa + by * ca, stroke, lum);
+        draw_seg(tip_x, tip_y, tip_x + bx * ca + by * sa, tip_y - bx * sa + by * ca, stroke, lum);
+    };
 
     auto draw_branches = [&](double cx, double span, const std::string &dirs, uint8_t lum) {
+        uint8_t seen = 0;
         for (char c : dirs) {
+            const uint8_t bit = c == 'S' ? 1 : c == 'L' ? 2 : c == 'l' ? 4
+                              : c == 'R' ? 8 : c == 'r' ? 16 : c == 'U' ? 32 : 0;
+            if (!bit || (seen & bit))
+                continue;
+            seen |= bit;
             if (c == 'S') {
                 draw_seg(cx, cy_mid, cx, cy_top, stroke, lum);
-                draw_seg(cx, cy_top, cx - head * 0.75, cy_top + head, stroke, lum);
-                draw_seg(cx, cy_top, cx + head * 0.75, cy_top + head, stroke, lum);
-            } else if (c == 'L' || c == 'l') {
+                draw_arrow_tip(cx, cy_top, 0.0, -1.0, lum);
+            } else if (c == 'L') {
                 const double tx = cx - span;
-                const double ty = (c == 'l') ? cy_top + 1.0 : cy_mid - span * 0.35;
+                const double ty = cy_mid - arr_h * 0.10;
+                draw_seg(cx, cy_mid, cx, ty, stroke, lum);
+                draw_seg(cx, ty, tx, ty, stroke, lum);
+                draw_arrow_tip(tx, ty, -1.0, 0.0, lum);
+            } else if (c == 'l') {
+                const double tx = cx - span * 0.85;
+                const double ty = cy_top + 1.0;
+                const double dx = tx - cx, dy = ty - cy_mid;
+                const double len = std::hypot(dx, dy);
                 draw_seg(cx, cy_mid, tx, ty, stroke, lum);
-                draw_seg(tx, ty, tx + head * 0.9, ty - head * 0.35, stroke, lum);
-                draw_seg(tx, ty, tx + head * 0.35, ty + head * 0.9, stroke, lum);
-            } else if (c == 'R' || c == 'r') {
+                if (len > 1e-3) draw_arrow_tip(tx, ty, dx / len, dy / len, lum);
+            } else if (c == 'R') {
                 const double tx = cx + span;
-                const double ty = (c == 'r') ? cy_top + 1.0 : cy_mid - span * 0.35;
+                const double ty = cy_mid - arr_h * 0.10;
+                draw_seg(cx, cy_mid, cx, ty, stroke, lum);
+                draw_seg(cx, ty, tx, ty, stroke, lum);
+                draw_arrow_tip(tx, ty, 1.0, 0.0, lum);
+            } else if (c == 'r') {
+                const double tx = cx + span * 0.85;
+                const double ty = cy_top + 1.0;
+                const double dx = tx - cx, dy = ty - cy_mid;
+                const double len = std::hypot(dx, dy);
                 draw_seg(cx, cy_mid, tx, ty, stroke, lum);
-                draw_seg(tx, ty, tx - head * 0.9, ty - head * 0.35, stroke, lum);
-                draw_seg(tx, ty, tx - head * 0.35, ty + head * 0.9, stroke, lum);
+                if (len > 1e-3) draw_arrow_tip(tx, ty, dx / len, dy / len, lum);
             } else if (c == 'U') {
                 const double ux = cx - span * 0.85;
                 draw_seg(cx, cy_mid, cx, cy_top + 2.0, stroke, lum);
                 draw_seg(cx, cy_top + 2.0, ux, cy_top + 2.0, stroke, lum);
                 draw_seg(ux, cy_top + 2.0, ux, cy_mid + 2.0, stroke, lum);
-                draw_seg(ux, cy_mid + 2.0, ux - head * 0.6, cy_mid - head * 0.5, stroke, lum);
-                draw_seg(ux, cy_mid + 2.0, ux + head * 0.6, cy_mid - head * 0.5, stroke, lum);
+                draw_arrow_tip(ux, cy_mid + 2.0, 0.0, 1.0, lum);
             }
         }
     };
@@ -2365,7 +2395,7 @@ bool guidance_overlay_draw_rgba(const GuidanceOverlaySpec &spec, std::vector<uin
     rgba->assign(n_px * 4, 0);
     for (size_t i = 0; i < n_px; i++) {
         const uint8_t f = fg[i];
-        const uint8_t ha = (uint8_t)((int)halo[i] * 175 / 255);
+    const uint8_t ha = (uint8_t)((int)halo[i] * 200 / 255);
         if (!f && !ha)
             continue;
         const double sa = (double)f / 255.0;

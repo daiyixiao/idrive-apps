@@ -562,7 +562,7 @@ void rgba_text(std::vector<uint8_t> *rgba, uint32_t w, uint32_t h,
                 }
             }
             if (peak > 0) {
-                const uint8_t oa = (uint8_t)((int)peak * 175 / 255);
+        const uint8_t oa = (uint8_t)((int)peak * 205 / 255);
                 blend_px(rgba, w, h, xi, y, 8, 14, 24, oa);
             }
         }
@@ -580,16 +580,16 @@ void rgba_text(std::vector<uint8_t> *rgba, uint32_t w, uint32_t h,
 
 /* Shared page colors matching Cluster+ (idrive7-cluster-metrics). */
 const RgbaCol kColWhite   = {255, 255, 255, 255};
-const RgbaCol kColSoftWht = {221, 230, 240, 255};
-const RgbaCol kColSubTxt  = {221, 227, 236, 255};
-const RgbaCol kColCyan    = {56, 199, 255, 255};
-const RgbaCol kColTagBlue = {110, 168, 220, 255};
-const RgbaCol kColTagGray = {143, 163, 184, 255};
-const RgbaCol kColMuted   = {122, 143, 166, 255};
+const RgbaCol kColSoftWht = {242, 247, 255, 255};
+const RgbaCol kColSubTxt = {238, 244, 252, 255};
+const RgbaCol kColCyan = {82, 214, 255, 255};
+const RgbaCol kColTagBlue = {152, 204, 250, 255};
+const RgbaCol kColTagGray = {182, 198, 216, 255};
+const RgbaCol kColMuted = {168, 186, 208, 255};
 const RgbaCol kColAmber   = {255, 179, 71, 255};
 const RgbaCol kColRed     = {239, 68, 68, 255};
-const RgbaCol kColSoftBlu = {154, 184, 217, 255};
-const RgbaCol kColDivider = {92, 142, 198, 120};
+const RgbaCol kColSoftBlu = {192, 218, 248, 255};
+const RgbaCol kColDivider = {112, 164, 220, 140};
 
 void draw_oem_trip_rgba(std::vector<uint8_t> *rgba, uint32_t w, uint32_t h, const BcData &d)
 {
