@@ -267,13 +267,14 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("map_shape_fade_bottom", "0");
     cfg.define("map_shape_fade_top", "0");
     /* The small map's contour, the panel's numbers scaled from the panel quad
-     * (1632x720) to the stock navigation area (1088x480) -- the same
-     * proportions the G08's inner arc was tuned at: centre 374/720, 354 above
-     * it, 408 below, 168 of feather. The bottom arc ends past the quad's last
-     * row on purpose, so the map keeps the middle of its bottom edge all the
-     * way down while the sides uncover the KOMBI. Written as RxRy, the same
-     * way shape_top/shape_bottom are: map_shape_top is (cy, ry_top),
-     * map_shape_bottom is (ry_bottom, feather).
+     * (1632x608) to the stock navigation area (1088x480) -- the same
+     * proportions the inner arc was tuned at: centre 342/608 (it was 374/720
+     * before the band crop re-based the quad), 354 above it, 360 below, 168 of
+     * feather. The bottom arc ends past the quad's last row on purpose, so the
+     * map keeps the middle of its bottom edge all the way down while the sides
+     * uncover the KOMBI. Written as RxRy, the same way shape_top/shape_bottom
+     * are: map_shape_top is (cy, ry_top), map_shape_bottom is (ry_bottom,
+     * feather).
      *
      * Empty by default, and deliberately so: these four numbers are in the
      * quad's own pixels, and a platform whose map target is not the ID7's
