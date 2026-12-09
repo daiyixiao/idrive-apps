@@ -4,6 +4,7 @@
 
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -115,6 +116,8 @@ int main()
           "profile identity and compatibility");
     check(verified.profile().crop.enabled() && verified.profile().crop.applies(1280, 720),
           "profile crop is read");
+    check(!verified.profile().crop_output,
+          "a crop is a slice stretched back over tex_size unless the profile says otherwise");
     check(verified.set_mode("auto", &err), "auto parses");
     check(verified.resolved_mode() == FullViewMode::PanelSafe, "auto resolves verified to panel-safe");
     check(verified.target_name() == "panel", "auto verified uses the panel target");
@@ -134,11 +137,11 @@ int main()
     check(testing_car.set_mode("auto", &err), "auto parses for G20");
     check(testing_car.resolved_mode() == FullViewMode::PanelSafe && testing_car.target_name() == "panel",
           "auto enables the panel for a testing profile");
-    rect_is(testing_car.plan(1920, 720, 1088, 480).rect, 144, 0, 1632, 720,
+    rect_is(testing_car.plan(1920, 720, 1088, 480).rect, 144, 32, 1632, 608,
             "G20 auto uses the ID7-wide inner-arc quad");
 
-    /* The settled outline shows the stock CarPlay box: the whole phone frame
-     * (no src_crop) centre-cropped by fit=cover into the bezier quad. The
+    /* The settled outline shows the stock CarPlay box: the map band of the
+     * phone frame, centre-cropped by fit=cover into the bezier quad. The
      * speed is no longer a hole cut in the mask for the KOMBI's readout: we
      * draw a liquid-glass pod over the map on its own overlay layer, fed the
      * car's live speed by the app. No profile draws a ROAD BAND -- a strip
@@ -152,69 +155,75 @@ int main()
               std::string(car) + " loads the whole-frame profile: " + err);
         check(whole.set_mode("auto", &err), std::string(car) + " auto parses: " + err);
         const auto p = whole.plan(1920, 720, 1088, 480);
-        check(!p.crop.enabled(),
-              std::string(car) + " keeps the whole frame: no src_crop, fit=cover centre-crops it");
+        /* The uploaded picture is the visible band alone: the contour keeps
+         * alpha at 0 above panel y=32 and below y=640, so those rows were
+         * paid for and never shown. The crop is the map picture itself
+         * (crop_output), so the decoder converts 608 rows instead of 720. */
+        check(p.crop.enabled() && p.crop.seq_w == 1632 && p.crop.seq_h == 720 && p.crop.x == 0 &&
+                  p.crop.y == 32 && p.crop.w == 1632 && p.crop.h == 608,
+              std::string(car) + " uploads the visible band: a 1632x608 crop of the 1632x720 frame");
+        check(!p.crop.applies(1632, 608) && p.crop.applies(1632, 720),
+              std::string(car) + " applies the crop to the frame it was measured on, not to the crop itself");
         check(p.fit == 1, std::string(car) + " asks for a centre crop, not a stretched frame");
         check(!p.bands.v[0].enabled && !p.bands.v[1].enabled && !p.bands.v[2].enabled,
               std::string(car) + " ships no road band: the speed is a self-drawn pod, not a strip");
         check(!p.speed_window.set(), std::string(car) + " leaves the silhouette uncut");
         check(p.speed_pod.enabled && p.speed_pod.rect.set() &&
-                  p.speed_pod.rect.x == 370 && p.speed_pod.rect.y == 326 &&
-                  p.speed_pod.rect.w == 240 && p.speed_pod.rect.h == 96 && p.speed_pod.liquid,
-              std::string(car) + " draws the 240x96 speed pod at the stock speed readout");
+                  p.speed_pod.rect.x == 340 && p.speed_pod.rect.y == 310 &&
+                  p.speed_pod.rect.w == 300 && p.speed_pod.rect.h == 128 && p.speed_pod.liquid,
+              std::string(car) + " draws the 300x128 speed pod at the stock speed readout");
         /* ALL seven ID7 profiles carry the same three cards. Only G08 used to
          * define guidance_pod / trip_pod; every other chassis fell back to
          * the engine's defaults (both off), i.e. it drew the speed alone. */
         check(p.guidance_pod.enabled && p.trip_pod.enabled && p.bc_pod.enabled &&
-                  p.guidance_pod.rect.x == 780 && p.guidance_pod.rect.y == 108 &&
-                  p.guidance_pod.rect.w == 360 && p.guidance_pod.rect.h == 116 &&
-                  p.trip_pod.rect.x == 720 && p.trip_pod.rect.y == 638 &&
-                  p.trip_pod.rect.w == 480 && p.trip_pod.rect.h == 72 &&
-                  p.bc_pod.rect.x == 1244 && p.bc_pod.rect.y == 172 &&
-                  p.bc_pod.rect.w == 440 && p.bc_pod.rect.h == 380 &&
+                  p.guidance_pod.rect.x == 752 && p.guidance_pod.rect.y == 112 &&
+                  p.guidance_pod.rect.w == 416 && p.guidance_pod.rect.h == 132 &&
+                  p.trip_pod.rect.x == 720 && p.trip_pod.rect.y == 584 &&
+                  p.trip_pod.rect.w == 480 && p.trip_pod.rect.h == 68 &&
+                  p.bc_pod.rect.x == 1296 && p.bc_pod.rect.y == 204 &&
+                  p.bc_pod.rect.w == 336 && p.bc_pod.rect.h == 320 &&
                   (p.bc_pod.rect.w & 3u) == 0 && (p.bc_pod.rect.h & 1u) == 0 &&
                   p.speed_pod.blur == 20 && p.guidance_pod.blur == 20 &&
                   p.trip_pod.blur == 20 && p.bc_pod.blur == 20 &&
-                  p.guidance_pod.alpha == 214 && p.trip_pod.alpha == 214 && p.bc_pod.alpha == 214 &&
+                  p.guidance_pod.alpha == 238 && p.trip_pod.alpha == 238 && p.bc_pod.alpha == 238 &&
                   p.guidance_pod.fps == 2 && p.trip_pod.fps == 2 && p.bc_pod.fps == 1 &&
                   p.guidance_pod.liquid && p.trip_pod.liquid && p.bc_pod.liquid &&
                   p.guidance_pod.plate && p.trip_pod.plate &&
                   !p.bc_pod.plate && !p.speed_pod.plate,
-              std::string(car) + " carries G08's whole four-card layout (speed, top-center turn, trip, right-dial BC)");
+              std::string(car) + " carries the whole four-card layout (speed, top-center turn, trip, right-dial BC)");
         /* One geometry for the whole platform: the inner arc is not a G08
          * special case. Every iDrive 7 profile must carry the same quad and
          * the same arc parameters, or a store install (ID7.conf) and a car
          * selected later would draw two different pictures. */
-        rect_is(p.rect, 144, 0, 1632, 720,
-                std::string(car) + " uses the ID7-wide 1632x720 quad");
-        /* The sharper 1632x720 source is the same 2.2667 aspect: the quad
-         * and all three cards are PANEL pixels and must not move. */
-        const auto p_1to1 = whole.plan(1920, 720, 1632, 720);
-        rect_is(p_1to1.rect, 144, 0, 1632, 720,
-                std::string(car) + " keeps the quad at the 1:1 source");
-        rect_is(p_1to1.speed_pod.rect, 370, 326, 240, 96,
-                std::string(car) + " keeps the speed pod at the 1:1 source");
-        rect_is(p_1to1.guidance_pod.rect, 780, 108, 360, 116,
-                std::string(car) + " keeps the turn pod at top-center for the 1:1 source");
-        rect_is(p_1to1.bc_pod.rect, 1244, 172, 440, 380,
-                std::string(car) + " keeps the right-dial BC pod at the 1:1 source");
-        rect_is(p_1to1.trip_pod.rect, 720, 638, 480, 72,
-                std::string(car) + " keeps the trip bar on the map's bottom edge at the 1:1 source");
-        check(whole.profile().shape.top_rx == 374 && whole.profile().shape.top_ry == 354 &&
-                  whole.profile().shape.bottom_rx == 408 && whole.profile().shape.bottom_ry == 168 &&
+        rect_is(p.rect, 144, 32, 1632, 608,
+                std::string(car) + " uses the ID7-wide 1632x608 band quad");
+        /* The band source is the same 2.684 aspect: the quad and all four
+         * cards are PANEL pixels and must not move. */
+        const auto p_band = whole.plan(1920, 720, 1632, 608);
+        rect_is(p_band.rect, 144, 32, 1632, 608,
+                std::string(car) + " keeps the quad at the 1:1 band source");
+        rect_is(p_band.speed_pod.rect, 340, 310, 300, 128,
+                std::string(car) + " keeps the speed pod at the 1:1 band source");
+        rect_is(p_band.guidance_pod.rect, 752, 112, 416, 132,
+                std::string(car) + " keeps the turn pod at top-center for the 1:1 band source");
+        rect_is(p_band.bc_pod.rect, 1296, 204, 336, 320,
+                std::string(car) + " keeps the right-dial BC pod at the 1:1 band source");
+        rect_is(p_band.trip_pod.rect, 720, 584, 480, 68,
+                std::string(car) + " keeps the trip bar on the map's bottom edge at the 1:1 band source");
+        check(whole.profile().shape.top_rx == 342 && whole.profile().shape.top_ry == 354 &&
+                  whole.profile().shape.bottom_rx == 360 && whole.profile().shape.bottom_ry == 168 &&
                   whole.profile().shape.arch == 400,
-              std::string(car) + " carries the ID7 inner-arc parameters");
+              std::string(car) + " carries the ID7 inner-arc parameters, re-based on the band quad");
         check(whole.profile().shape_mask.empty(),
               std::string(car) + " sends no bitmap silhouette in arc mode");
         /* The two guidance pods. Their measured src rects come from a
          * 1088x480 frame; at the 1632x720 source they would need x1.5.
-         * The fullscreen quad is 1632x720 at (144,0), so a pod's inner
-         * rect was the phone's own card scaled 1.5x at quad + src*1.5. The
+         * The quad is 1632x608 at (144,32), so a pod's inner rect is the
+         * phone's own card scaled 1.5x at quad origin + src*1.5. The
          * pods ship off: like the upstream reference, the whole frame is the
          * display, and AMAP moves its cards between layouts, so a fixed
          * repaint rect paints stale pixels over the real card. Each profile
-         * keeps its measured geometry (G08 the lane-level 3D one, the rest
-         * the 2D one) for a re-enable with a fresh layout. */
+         * keeps its measured geometry for a re-enable with a fresh layout. */
         check(p.info_pods.on() == 0, std::string(car) + " ships both guidance pods off");
         const InfoPod &turn = p.info_pods.v[0];
         check(!turn.enabled && turn.rect.set() && turn.src.set(),
@@ -228,9 +237,9 @@ int main()
                   eta.rect.h - 2 * eta.inset == eta.src.h * 3 / 2,
               std::string(car) + " draws both cards at the quad's 1.5x scale");
         check(turn.rect.x + turn.inset == 144 + turn.src.x * 3 / 2 &&
-                  turn.rect.y + turn.inset == turn.src.y * 3 / 2 &&
+                  turn.rect.y + turn.inset == 32 + turn.src.y * 3 / 2 &&
                   eta.rect.x + eta.inset == 144 + eta.src.x * 3 / 2 &&
-                  eta.rect.y + eta.inset == eta.src.y * 3 / 2,
+                  eta.rect.y + eta.inset == 32 + eta.src.y * 3 / 2,
               std::string(car) + " puts both cards exactly on their faded originals");
     }
 
@@ -243,10 +252,10 @@ int main()
         std::ofstream f(base_path);
         f << "car_code = BASE\n"
              "display_size = 1920x720\n"
-             "map_rect = 144,0,1632,720\n"
-             "safe_rect = 144,0,1632,720\n"
-             "shape_top = 374x354\n"
-             "shape_bottom = 408x168\n"
+             "map_rect = 144,32,1632,608\n"
+             "safe_rect = 144,32,1632,608\n"
+             "shape_top = 342x354\n"
+             "shape_bottom = 360x168\n"
              "shape_arch = 400\n"
              "alert_band = 80\n"
              "compatibility = verified\n";
@@ -260,8 +269,8 @@ int main()
     FullViewEngine child;
     check(child.load_profile(child_path, &err), "loads a profile that names a base: " + err);
     check(child.profile().car_code == "CHILD", "the child's own identity wins over its base's");
-    check(child.profile().shape.arch == 400 && child.profile().shape.top_rx == 374 &&
-              child.profile().shape.top_ry == 354 && child.profile().shape.bottom_rx == 408,
+    check(child.profile().shape.arch == 400 && child.profile().shape.top_rx == 342 &&
+              child.profile().shape.top_ry == 354 && child.profile().shape.bottom_rx == 360,
           "geometry the child does not set comes from its base");
     check(child.profile().shape.alert_band == 96, "a key the child sets overrides its base");
     check(child.profile().compatibility == "verified", "compatibility is inherited from the base");
@@ -287,7 +296,7 @@ int main()
           "the default is marked testing, which is what auto accepts");
     check(universal.set_mode("auto", &err), "the default mode auto parses: " + err);
     check(universal.target_name() == "panel", "auto on the default takes the whole-panel slot");
-    rect_is(universal.plan(1920, 720, 1088, 480).rect, 144, 0, 1632, 720,
+    rect_is(universal.plan(1920, 720, 1088, 480).rect, 144, 32, 1632, 608,
             "the default draws the inner-arc quad with no car selection");
 
     /* Three strips, each with its own rows, its own place and its own
@@ -542,6 +551,27 @@ int main()
     FullViewEngine bad_fade_load;
     check(!bad_fade_load.load_profile(bad_fade_path, &err), "a shape_fade_top over 480 is refused");
 
+    /* crop_output: the profile's crop is the map picture itself, so the
+     * decoder converts its rows at their own size and the upload carries them
+     * alone. It means nothing without a crop to name, and a flag that is not
+     * 0 or 1 is a typo, not a setting. */
+    const std::string crop_out_path = source_root() + "build/host/fullview-crop-output.conf";
+    std::ofstream(crop_out_path) << "car_code = COUT\nsrc_crop = 1632x720:0,32,1632,608\ncrop_output = 1\n";
+    FullViewEngine crop_out;
+    check(crop_out.load_profile(crop_out_path, &err), "a profile whose crop is the picture loads: " + err);
+    check(crop_out.profile().crop_output && crop_out.profile().crop.h == 608,
+          "the crop stays what it says, and crop_output tells the decoder to convert it at that size");
+    std::ofstream(crop_out_path) << "car_code = COUT\ncrop_output = 1\n";
+    FullViewEngine crop_out_bare;
+    check(!crop_out_bare.load_profile(crop_out_path, &err) &&
+              err.find("crop_output needs a src_crop") != std::string::npos,
+          "crop_output without a crop is refused: " + err);
+    std::ofstream(crop_out_path) << "car_code = COUT\nsrc_crop = 1632x720:0,32,1632,608\ncrop_output = 2\n";
+    FullViewEngine crop_out_bad;
+    check(!crop_out_bad.load_profile(crop_out_path, &err) &&
+              err.find("crop_output must be 0 or 1") != std::string::npos,
+          "crop_output is a 0/1 flag, nothing else: " + err);
+
     /* A profile's safe rectangle is the ring where the gauge scales live:
      * panel-full fits into it instead of covering the whole panel. The G08
      * real-car profile is the one that found this (2026-11-09). */
@@ -564,27 +594,31 @@ int main()
      * cluster_arc() in shape_mask.h. In that mode the four shape_* radii are
      * (centre y, ry above, ry below, feather) in quad-local pixels, not corner
      * ellipses, and there is no r8 silhouette at all. */
-    check(g08.profile().shape.set() && g08.profile().shape.top_rx == 374 &&
-              g08.profile().shape.top_ry == 354 && g08.profile().shape.bottom_rx == 408 &&
+    check(g08.profile().shape.set() && g08.profile().shape.top_rx == 342 &&
+              g08.profile().shape.top_ry == 354 && g08.profile().shape.bottom_rx == 360 &&
               g08.profile().shape.bottom_ry == 168 && g08.profile().shape.arch == 400,
           "G08 carries the inner-arc parameters: cy / ry_top / ry_bottom / feather");
-    check(g08.profile().shape.fade_top == 0 && g08.profile().shape.fade_bottom == 20 &&
+    /* The two straight ramps are quad px now (the quad is 608 rows, not
+     * 720): 108 holds the top ramp at panel rows 32..140, 160 runs the
+     * bottom one from 448 (panel 480) to the quad's last row (panel 640),
+     * where the stock KOMBI bottom bar takes over. */
+    check(g08.profile().shape.fade_top == 108 && g08.profile().shape.fade_bottom == 160 &&
               g08.profile().shape.fade_black == 0 && g08.profile().shape.feather_top == 0,
-          "G08 keeps the map's own colours and contour down to y=700, then fades the last "
-          "20 px so KOMBI's bottom speed/gear reads through; no darkening band, radii intact");
+          "G08 fades in over panel rows 32..140 and out over 480..640; no darkening band, radii intact");
     check(g08.set_mode("panel-safe", &err), "G08 panel-safe parses");
     const FullViewPlan g08_safe = g08.plan(1920, 720, 1088, 480);
-    rect_is(g08_safe.rect, 144, 0, 1632, 720, "G08 panel-safe is the whole panel quad");
+    rect_is(g08_safe.rect, 144, 32, 1632, 608, "G08 panel-safe is the band quad below the M badge");
     check(g08.profile().fit == 1, "G08 asks for a centre crop, not a stretched frame");
     check(g08_safe.fit == 1, "the G08 plan carries fit=cover to the map layer");
     check(g08.set_scale_pct(120, &err), "G08 panel-safe 120 % parses");
-    rect_is(g08.plan(1920, 720, 1088, 480).rect, 144, 0, 1632, 720,
+    rect_is(g08.plan(1920, 720, 1088, 480).rect, 144, 32, 1632, 608,
             "G08 keeps its measured size whatever the scale");
     check(g08.set_scale_pct(100, &err) && g08.set_offset(20, 10, &err), "G08 scale and position reset");
-    /* The quad already fills the panel's height, so the vertical offset is
-     * clamped away and only x moves. */
-    rect_is(g08.plan(1920, 720, 1088, 480).rect, 164, 0, 1632, 720,
-            "G08 position moves the map inside the safe ring");
+    /* The quad no longer fills the panel's height, so the vertical offset is
+     * no longer clamped away: both numbers move it, still inside the panel
+     * (32+10 and 144+20 leave room at the bottom and the right). */
+    rect_is(g08.plan(1920, 720, 1088, 480).rect, 164, 42, 1632, 608,
+            "G08 position moves the map inside the panel");
     check(g08.profile().shape_mask.empty() && g08.profile().shape_mask_w == 0 &&
               g08.profile().shape_mask_h == 0,
           "G08 sends no bitmap silhouette in arc mode");
@@ -594,20 +628,21 @@ int main()
      * and its own bottom fade so the glow never reaches the speed pod. */
     check(g08.profile().shape.alert == 1 && g08.profile().shape.alert_limit == 0 &&
               g08.profile().shape.alert_grace == 1 && g08.profile().shape.alert_band == 80 &&
-              g08.profile().shape.alert_bottom == 170,
-          "G08 carries the overspeed rim's defaults (on, no limit, 1 km/h grace, 80 px band, 170 px bottom fade)");
+              g08.profile().shape.alert_bottom == 90,
+          "G08 carries the overspeed rim's defaults (on, no limit, 1 km/h grace, 80 px band, "
+          "90 px bottom fade = panel row 550 on the band quad)");
     /* The speed is self-drawn now: the silhouette stays whole, and the pod's
      * rect is in panel pixels (it doubles as the overlay layer's frame). */
     check(!g08.profile().speed_window.set() && !g08_safe.speed_window.set(),
           "G08 cuts no speed hole in the silhouette any more");
     check(g08.profile().speed_pod.enabled && g08_safe.speed_pod.enabled,
           "G08 asks for the self-drawn liquid-glass speed pod");
-    check(g08.profile().speed_pod.rect.x == 370 && g08.profile().speed_pod.rect.y == 326 &&
-              g08.profile().speed_pod.rect.w == 240 && g08.profile().speed_pod.rect.h == 96,
+    check(g08.profile().speed_pod.rect.x == 340 && g08.profile().speed_pod.rect.y == 310 &&
+              g08.profile().speed_pod.rect.w == 300 && g08.profile().speed_pod.rect.h == 128,
           "G08 carries the pod rect in panel pixels, over the stock speed digits");
-    check(g08_safe.speed_pod.rect.w == 240 && g08_safe.speed_pod.rect.h == 96 &&
+    check(g08_safe.speed_pod.rect.w == 300 && g08_safe.speed_pod.rect.h == 128 &&
               g08_safe.speed_pod.digits == 3 &&
-              g08_safe.speed_pod.alpha == 214 && g08_safe.speed_pod.fps == 5 &&
+              g08_safe.speed_pod.alpha == 238 && g08_safe.speed_pod.fps == 5 &&
               g08_safe.speed_pod.unit,
           "the G08 plan carries the pod's glass and digit settings to the overlay layer");
     check(g08.profile().speed_pod.liquid && g08_safe.speed_pod.liquid,
@@ -616,12 +651,12 @@ int main()
               g08.profile().trip_pod.enabled && g08_safe.trip_pod.enabled &&
               g08.profile().speed_pod.enabled,
           "G08 asks for the maneuver card, the trip card and the speed card");
-    check(g08.profile().guidance_pod.rect.x == 780 && g08.profile().guidance_pod.rect.y == 108 &&
-              g08.profile().guidance_pod.rect.w == 360 && g08.profile().guidance_pod.rect.h == 116 &&
-              g08.profile().trip_pod.rect.x == 720 && g08.profile().trip_pod.rect.y == 638 &&
-              g08.profile().trip_pod.rect.w == 480 && g08.profile().trip_pod.rect.h == 72 &&
-              g08.profile().bc_pod.rect.x == 1244 && g08.profile().bc_pod.rect.y == 172 &&
-              g08.profile().bc_pod.rect.w == 440 && g08.profile().bc_pod.rect.h == 380,
+    check(g08.profile().guidance_pod.rect.x == 752 && g08.profile().guidance_pod.rect.y == 112 &&
+              g08.profile().guidance_pod.rect.w == 416 && g08.profile().guidance_pod.rect.h == 132 &&
+              g08.profile().trip_pod.rect.x == 720 && g08.profile().trip_pod.rect.y == 584 &&
+              g08.profile().trip_pod.rect.w == 480 && g08.profile().trip_pod.rect.h == 68 &&
+              g08.profile().bc_pod.rect.x == 1296 && g08.profile().bc_pod.rect.y == 204 &&
+              g08.profile().bc_pod.rect.w == 336 && g08.profile().bc_pod.rect.h == 320,
           "turn moves to top-center, trip on bottom, BC card centred inside right dial");
 
     /* Standard view is the small map, and the cards belong on it. The plan
@@ -633,64 +668,80 @@ int main()
     check(g08_map.load_profile(source_root() + "vehicles/ID7.conf", &err) &&
               g08_map.set_mode("stock", &err),
           "the G08 profile drives the small map: " + err);
-    const FullViewPlan g08_stock = g08_map.plan(1088, 480, 1632, 720);
+    const FullViewPlan g08_stock = g08_map.plan(1088, 480, 1632, 608);
     check(g08_stock.enabled && g08_stock.target == "map" && !g08_stock.slot_mode,
           "stock uses the native 0x100 map target");
     check(g08_stock.guidance_pod.enabled && g08_stock.trip_pod.enabled && g08_stock.speed_pod.enabled,
           "stock carries the three cards onto the small map");
-    check(g08_stock.guidance_pod.map_rect.x == 364 && g08_stock.guidance_pod.map_rect.y == 6 &&
-              g08_stock.guidance_pod.map_rect.w == 360 && g08_stock.guidance_pod.map_rect.h == 116 &&
+    check(g08_stock.guidance_pod.map_rect.x == 336 && g08_stock.guidance_pod.map_rect.y == 8 &&
+              g08_stock.guidance_pod.map_rect.w == 416 && g08_stock.guidance_pod.map_rect.h == 128 &&
               g08_stock.trip_pod.map_rect.x == 304 && g08_stock.trip_pod.map_rect.y == 412 &&
               g08_stock.trip_pod.map_rect.w == 480 && g08_stock.trip_pod.map_rect.h == 60,
           "the small map cards use their own rects (OEM turn box at top, trip on bottom)");
 
     /* Every card is measured against the map's OWN alpha, not against a
      * hand-rounded rectangle. This is the check the 380,40 placement failed:
-     * at x = 380 the contour is already at y = 243, so the card sat on the
+     * at x = 380 the contour is already lower than the card, so it sat on the
      * black bezel and its dark glass read as a card that was never drawn.
      *
-     * cluster_arc() in shape_mask.h, with this profile's radii AND its
-     * fade_bottom (u_fade.y), is reproduced here verbatim: botStart is
-     * H - u_fade.y when set, else the shipped 0.667H; botEnd is H when set,
-     * else 0.889H. G08 fades the last 20 px (700..720) to transparent and
-     * sets no darkening band, so the map keeps its contour AND its own light
-     * down to y=700 -- exactly under the trip strip -- then yields the very
-     * bottom row to KOMBI. A card is "on the map" when its darkest sampled
-     * point still has a quarter of the map under it. */
+     * cluster_arc_field/cluster_arc in shape_mask.h is reproduced here in
+     * full -- the ellipse above the centre line, the 1.6 superellipse below
+     * it, the /slope distance correction, both ramps and the darkening band
+     * -- and reads every number from the profile and from the plan's quad,
+     * so re-basing the contour moves the measurement with it instead of
+     * leaving a copy of the old geometry here. A point off the quad has no
+     * map under it at all: the layer does not exist there. */
     auto smoothstep = [](double e0, double e1, double x) {
         double t = (x - e0) / (e1 - e0);
         t = t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t);
         return t * t * (3.0 - 2.0 * t);
     };
     auto map_alpha = [&](double px, double py) {
-        const double qx = px - 144.0;            /* quad starts at panel x 144 */
-        const double hsx = 816.0, cy = 374.0, ryt = 354.0, ryb = 408.0, feather = 168.0;
-        const double ry = py < cy ? ryt : ryb;
-        const double nx = (qx - hsx) / hsx, ny = (py - cy) / ry;
-        const double r = std::sqrt(nx * nx + ny * ny);
-        if (r < 1e-6) return 0.0;
-        const double slope = std::sqrt((nx / hsx) * (nx / hsx) + (ny / ry) * (ny / ry)) / r;
-        const double d = (r - 1.0) / slope;
+        const MapRect q = g08_safe.rect;          /* the band quad: 144,32 1632x608 */
+        const ClusterShape &sh = g08.profile().shape;
+        const double qx = px - q.x, qy = py - q.y;
+        if (qx < 0.0 || qy < 0.0 || qx > q.w || qy > q.h)
+            return 0.0;                           /* off the layer: no map under it */
+        const double hsx = q.w / 2.0, H = q.h;
+        const double cy = sh.top_rx, ryt = sh.top_ry, ryb = sh.bottom_rx;
+        const double feather = (qy < cy && sh.feather_top > 0.5) ? sh.feather_top : sh.bottom_ry;
+        const double ry = qy < cy ? ryt : ryb;
+        const double nx = (qx - hsx) / hsx, ny = (qy - cy) / ry;
+        double r = 0.0, slope = 0.0;
+        if (qy < cy) {
+            r = std::sqrt(nx * nx + ny * ny);
+            if (r < 1e-6) return 1.0;
+            slope = std::sqrt((nx / hsx) * (nx / hsx) + (ny / ry) * (ny / ry)) / r;
+        } else {
+            /* below the centre line the contour is |x/a|^1.6 + |y/b|^1.6 = 1 */
+            const double ax = std::fabs(nx), ay = std::fabs(ny);
+            const double s = std::pow(ax, 1.6) + std::pow(ay, 1.6);
+            r = std::pow(s, 0.625);
+            const double gx = std::pow(ax, 0.6) / hsx, gy = std::pow(ay, 0.6) / ry;
+            slope = std::sqrt(gx * gx + gy * gy) / std::pow(s, 0.375);
+        }
+        const double d = (r - 1.0) / std::max(slope, 1e-4);
         double a = 1.0 - smoothstep(-feather, 0.0, d);
-        const double H = 720.0;
-        a *= smoothstep(0.044 * H, 0.194 * H, py);
-        const double fb = (double)g08.profile().shape.fade_bottom;
+        const double ft = (double)sh.fade_top;
+        a *= ft > 0.5 ? smoothstep(0.0, ft, qy) : smoothstep(0.044 * H, 0.194 * H, qy);
+        const double fb = (double)sh.fade_bottom;
         const double botStart = fb > 0.5 ? H - fb : 0.667 * H;
         const double botEnd = fb > 0.5 ? H : 0.889 * H;
         /* shape_fade_black keeps the contour opaque through the band and takes
          * the light out of the picture instead (u_fade.w), so alpha no longer
          * follows the ramp there. */
-        if (!g08.profile().shape.fade_black)
-            a *= 1.0 - smoothstep(botStart, botEnd, py);
+        if (!sh.fade_black)
+            a *= 1.0 - smoothstep(botStart, botEnd, qy);
         return a < 0.0 ? 0.0 : (a > 1.0 ? 1.0 : a);
     };
     /* cluster_bottom_darken(): how black the picture is at this row. */
     auto map_darken = [&](double py) {
-        const double H = 720.0;
+        const double H = (double)g08_safe.rect.h;
         const double fb = (double)g08.profile().shape.fade_bottom;
+        const double qy = py - g08_safe.rect.y;
         if (!g08.profile().shape.fade_black || fb < 0.5)
             return 0.0;
-        return smoothstep(H - fb, H, py);
+        return smoothstep(H - fb, H, qy);
     };
     auto darkest = [&](const MapRect &r) {
         double m = 1.0;
@@ -702,12 +753,12 @@ int main()
         return m;
     };
     /* The bottom strip is measured against the map's own bottom edge: walk
-     * down a column and find the last row the map still lights. With a 20 px
-     * bottom fade the map yields y=700..720 to KOMBI's own speed/gear, so the
-     * floor sits inside that ramp, just below the strip's lower edge at 700;
-     * the strip itself is on opaque map along its whole 72 px. Because the
-     * strip is centred, both ends see the same contour -- unlike the old
-     * right-hand card, whose outer corner sat on the ellipse as well. */
+     * down a column and find the last row the map still lights. The 160 px
+     * bottom ramp hands the panel rows from 640 down to the bezel, and the
+     * layer ends there, so the floor sits well above the panel's own bottom
+     * while the strip runs past it. Because the strip is centred, both ends
+     * see the same contour -- unlike the old right-hand card, whose outer
+     * corner sat on the ellipse as well. */
     auto map_floor = [&](uint32_t x) {
         uint32_t y = 720;
         while (y > 380 && map_alpha(x, y) <= 0.05) y--;
@@ -720,22 +771,25 @@ int main()
         return n ? sum / n : 0.0;
     };
     {
-        /* The BC page sits centered in the right dial (440x380 at 1244,172),
+        /* The BC page sits centred in the right dial (336x320 at 1296,204),
          * inside the lit map core where the readings are drawn. */
         const MapRect &bc = g08.profile().bc_pod.rect;
         const MapRect core{bc.x + bc.w / 4, bc.y + bc.h / 4, bc.w / 2, bc.h / 2};
-        check(map_alpha(1464.0, 362.0) > 0.90 && mean_alpha(core) > 0.90,
+        check(map_alpha(bc.x + bc.w / 2.0, bc.y + bc.h / 2.0) > 0.95 && mean_alpha(core) > 0.90,
               "the right-dial BC page's readings sit on the lit map inside the dial");
     }
-    /* Speed stays on fully lit map. The trip strip's body is on map too; its
-     * two bottom corners reach into the arc's 168 px feather, and nothing
-     * paints over that: the strip is transparent outside its own glyphs, so
-     * whatever the contour does there still shows. */
-    check(mean_alpha(g08.profile().speed_pod.rect) > 0.90 &&
-              mean_alpha(g08.profile().trip_pod.rect) > 0.60 &&
-              map_alpha(960.0, 638.0 + 36.0) > 0.70,
-          "the speed card is on fully lit map and the strip's body on the map, "
-          "its bottom corners inside the arc's feather");
+    /* The speed card is the one card on fully lit map (99.8 % of its area).
+     * Its lower-left corner still dips about 120 px into the arc's feather,
+     * which is why it is measured as a mean rather than as a darkest point.
+     * The trip strip is the opposite case on purpose: it sits on the bottom
+     * ramp, where the map fades out to hand the last panel rows to KOMBI, so
+     * its plate is what the driver reads and only its top row is still over
+     * map. */
+    check(mean_alpha(g08.profile().speed_pod.rect) > 0.95 &&
+              mean_alpha(g08.profile().trip_pod.rect) < 0.15 &&
+              map_alpha(960.0, g08.profile().trip_pod.rect.y) > 0.20,
+          "the speed card is on fully lit map; the trip strip sits on the map's bottom ramp, "
+          "which is still lit at its top row");
     {
         const MapRect &sp = g08.profile().speed_pod.rect;
         const MapRect &tp = g08.profile().trip_pod.rect;
@@ -743,31 +797,31 @@ int main()
         const int t_bottom = (int)(tp.y + tp.h);
         const double t_mid = map_darken(tp.y + tp.h / 2.0);
         const double t_end = map_darken((double)t_bottom);
-        /* The strip ends at y=710, ten px into the 20 px fade (700..720).
-         * Its last row still has map under it, and nothing dims it: the
-         * readings used to sit on the map's own pixels with no plate, so the
-         * street name the map draws at that row stayed readable. 2.0.43 made
-         * that plate-less mode take effect and the card came out as an opaque
-         * black panel, so it carries the plate again; the fade still runs out
-         * by ~y=715, handing the very bottom to KOMBI's readout. */
-        check(t_bottom == 710 && t_floor >= 705 && t_floor <= 718,
-              "the strip ends at y=710 inside the 20 px fade, which starts at y=700");
-        check(map_alpha(960.0, 700.0) > 0.35 && map_alpha(960.0, 719.0) < 0.05,
-              "y=700 under the strip is still map; the bottom row has faded out to reveal KOMBI");
+        /* The strip ends at y=652, twelve rows past the last panel row the
+         * map reaches (alpha 0 at y=640, the quad's own last row). Nothing
+         * dims it: fade_black is off, so the readings sit on the map's own
+         * pixels wherever the map still is. 2.0.43 made the plate-less mode
+         * take effect and the card came out as an opaque black panel, so it
+         * carries the plate again. */
+        check(t_bottom == 652 && t_floor >= 600 && t_floor <= 620 && t_floor < t_bottom,
+              "the strip ends at y=652, past the last row the map lights (about y=610)");
+        check(map_alpha(960.0, 584.0) > 0.20 && map_alpha(960.0, 618.0) < 0.06,
+              "the strip's top row still has a fifth of the map under it; its middle is on the bezel");
+        check(map_alpha(960.0, 700.0) == 0.0 && map_alpha(960.0, 719.0) == 0.0,
+              "the rows below the quad carry no map at all: the layer ends at y=640");
         check(t_mid == 0.0 && t_end == 0.0,
               "no darkening band: the map keeps its own light under the strip");
-        check(tp.x + tp.w / 2 == 960 && tp.h == 72,
+        check(tp.x + tp.w / 2 == 960 && tp.h == 68,
               "the trip strip is horizontally centred on the map and only one line tall");
-        check(std::fabs(map_alpha(tp.x, t_bottom) - map_alpha(tp.x + tp.w, t_bottom)) < 0.02,
+        check(std::fabs(map_alpha(tp.x, tp.y) - map_alpha(tp.x + tp.w, tp.y)) < 0.02,
               "both ends of the centred strip sit on equally bright map");
-        /* The speed card left the bottom row and now sits over the stock
-         * speed digits: the factory readout's centre is (490,376.5), the
-         * 240x96 card centres on (490,374). Every pixel there is fully lit,
-         * unlike the 232,326 stop whose left edge sat in the feather. */
+        /* The speed card sits over the stock speed digits: the factory
+         * readout's centre is (490,376.5); the 300x128 card centres on
+         * (490,374). */
         check(sp.x + sp.w / 2 == 490 && sp.y + sp.h / 2 == 374,
               "the speed card centres on the factory speed readout (490,376.5)");
-        check(darkest(sp) > 0.95,
-              "the speed card is on fully lit map, with no feathered corner");
+        check(map_alpha(490.0, 374.0) > 0.999 && darkest(sp) > 0.70,
+              "the speed card's centre is fully lit and even its worst corner keeps the map");
     }
     check(g08.profile().guidance_pod.rect.y >= 100 &&
               g08.profile().guidance_pod.rect.y + g08.profile().layout.presets[2].turn_dy >= 120,
@@ -775,9 +829,9 @@ int main()
     check(g08.profile().bc_pod.rect.x >
               g08.profile().trip_pod.rect.x + g08.profile().trip_pod.rect.w,
           "the right-dial BC card sits clear of the centred trip strip's right end");
-    check(g08.profile().trip_pod.rect.w >= 2 * g08.profile().speed_pod.rect.w &&
+    check(g08.profile().trip_pod.rect.w > g08.profile().speed_pod.rect.w &&
               g08.profile().trip_pod.rect.h < g08.profile().speed_pod.rect.h,
-          "the one-line strip is wider and thinner than the old two-column card");
+          "the one-line strip is wider and thinner than the speed card");
     {   const MapRect &g = g08.profile().guidance_pod.rect;
         const MapRect &sp = g08.profile().speed_pod.rect;
         const MapRect &t = g08.profile().trip_pod.rect;
@@ -796,9 +850,9 @@ int main()
     check(g08.profile().guidance_pod.kind == 0 && g08.profile().trip_pod.kind == 1 &&
               g08_safe.guidance_pod.kind == 0 && g08_safe.trip_pod.kind == 1,
           "the plan keeps the two cards' kinds apart");
-    check(g08_safe.guidance_pod.liquid && g08_safe.guidance_pod.alpha == 214 &&
+    check(g08_safe.guidance_pod.liquid && g08_safe.guidance_pod.alpha == 238 &&
               g08_safe.guidance_pod.fps == 2 && g08_safe.trip_pod.liquid,
-          "the G08 plan carries both cards' glass settings to their own layers");;
+          "the plan carries both cards' glass settings to their own layers");
     const std::string win_path = source_root() + "build/host/fullview-speed-window.conf";
     FullViewEngine win;
     std::ofstream win_conf(win_path);
@@ -874,7 +928,7 @@ int main()
         check(!pr.map_slot_rect.set() && pr.map_shape.fade_bottom == 20 && !pr.map_shape.arc(),
               "ID7 small map uses native 0x100 slot with 20px bottom fade");
         check(id7.set_mode("center", &err), "the small map takes the centre mode: " + err);
-        const FullViewPlan slot = id7.plan(1088, 480, 1632, 720);
+        const FullViewPlan slot = id7.plan(1088, 480, 1632, 608);
         check(!slot.slot_mode && slot.target == "map" && slot.rect.x == 0 && slot.rect.y == 0 &&
                   slot.rect.w == 1088 && slot.rect.h == 480 &&
                   slot.guidance_pod.enabled && slot.trip_pod.enabled,
@@ -885,21 +939,25 @@ int main()
         check(g08_slot.load_profile(source_root() + "vehicles/ID7.conf", &err) &&
                   g08_slot.set_mode("stock", &err),
               "G08 takes stock mode as well: " + err);
-        const FullViewPlan sp = g08_slot.plan(1088, 480, 1632, 720);
+        const FullViewPlan sp = g08_slot.plan(1088, 480, 1632, 608);
         check(!sp.slot_mode && sp.target == "map" && sp.map_shape.fade_bottom == 20,
               "G08 small map uses the same native 0x100 slot");
-        /* The HUD carries the arrival strip alone, at top-left of the HUD
-         * visible projection (128,104 280x44, cap 20), clear of the OEM turn
-         * arrow, ACC graphic, and factory speed readout. */
-        check(!sp.guidance_pod.hud && sp.trip_pod.hud &&
+        /* The HUD carries both cards: the OEM turn + lane box at top-right of
+         * the HUD visible projection (264x116, gap 104, nudged -16/+12) and
+         * the arrival strip below it (280x44, cap 20, -16/+212), clear of the
+         * factory speed readout at the bottom. */
+        check(sp.guidance_pod.hud && sp.trip_pod.hud &&
+                  sp.guidance_pod.hud_w == 264 && sp.guidance_pod.hud_h == 116 &&
+                  sp.guidance_pod.hud_gap == 104 && sp.guidance_pod.hud_dx == -16 &&
+                  sp.guidance_pod.hud_dy == 12 && sp.guidance_pod.hud_cap == 0 &&
                   sp.trip_pod.hud_anchor == 2 && sp.trip_pod.hud_w == 280 && sp.trip_pod.hud_h == 44 &&
-                  sp.trip_pod.hud_gap == 104 && sp.trip_pod.hud_dx == -288 &&
-                  sp.trip_pod.hud_dy == 0 && sp.trip_pod.hud_cap == 20 &&
+                  sp.trip_pod.hud_gap == 104 && sp.trip_pod.hud_dx == -16 &&
+                  sp.trip_pod.hud_dy == 212 && sp.trip_pod.hud_cap == 20 &&
                   sp.guidance_pod.enabled && sp.guidance_pod.map_rect.set() &&
-                  g08_slot.profile().bc_pod.rect.x == 1244 &&
-                  g08_slot.profile().bc_pod.rect.y == 172 &&
-                  g08_slot.profile().bc_pod.rect.w == 440 && g08_slot.profile().bc_pod.rect.h == 380,
-              "HUD draws arrival strip at top-left projection, and BC fills 440x380 right wing");
+                  g08_slot.profile().bc_pod.rect.x == 1296 &&
+                  g08_slot.profile().bc_pod.rect.y == 204 &&
+                  g08_slot.profile().bc_pod.rect.w == 336 && g08_slot.profile().bc_pod.rect.h == 320,
+              "HUD draws the turn box and the arrival strip on the right, and BC fills the 336x320 right wing");
     }
     check(!centre.profile().map_shape.arc(), "a platform without the pairs keeps the plain rectangle");
     /* A slot with no tongue is a plain rectangle; a tongue that could not

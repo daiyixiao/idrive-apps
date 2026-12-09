@@ -37,8 +37,8 @@ const char *source_name(int s) { return s == kAvb ? "avb" : "udp"; }
 }  // namespace
 
 VideoProducer::VideoProducer(const VideoConfig &cfg)
-    : cfg_(cfg), atlas_bytes_((size_t)cfg.tex_width * atlas_height(cfg.tex_height)),
-      res_compat_(cfg.res_compat), change_(cfg.tex_width, cfg.tex_height), freeze_(cfg.freeze),
+    : cfg_(cfg), atlas_bytes_((size_t)cfg.output_width() * atlas_height(cfg.output_height())),
+      res_compat_(cfg.res_compat), change_(cfg.output_width(), cfg.output_height()), freeze_(cfg.freeze),
       pace_(cfg.picture_fps)
 {
     rtp_sink_ = [this](const uint8_t *d, size_t n, bool end_of_au) { on_nal(d, n, end_of_au); };
@@ -350,8 +350,12 @@ void VideoProducer::on_nal(const uint8_t *data, size_t len, bool end_of_au)
 
 bool VideoProducer::start_decoder(std::string *err)
 {
-    if (!decoder_.init(cfg_.drm_device.c_str(), cfg_.tex_width, cfg_.tex_height, cfg_.tex_level_bits, cfg_.gpu_copy, err,
-                       cfg_.src_crop)) {
+    /* The decoder's output is output_width() x output_height(): the advertised
+     * size, or the crop's own size when the crop is the picture. VPP scales
+     * its input rect (the crop, source_crop.h) to that, so those rows are a
+     * 1:1 copy instead of being stretched back over the whole quad. */
+    if (!decoder_.init(cfg_.drm_device.c_str(), cfg_.output_width(), cfg_.output_height(),
+                       cfg_.tex_level_bits, cfg_.gpu_copy, err, cfg_.src_crop)) {
         std::lock_guard<std::mutex> flock(frame_mutex_);
         last_err_ = *err;
         decode_errs_++;
@@ -419,14 +423,14 @@ void VideoProducer::on_frame(const VideoFrame &f, bool late)
             log_info("%s", line.c_str());
         if (catching_up_)
             backlog_.skipped();
-        if (f.w == cfg_.tex_width && f.h == cfg_.tex_height)
+        if (f.w == cfg_.output_width() && f.h == cfg_.output_height())
             last_frame_ms_ = now_us() / 1000;
         decoded_total_++;
         return;
     }
     /* the atlas starts with the luma plane; the same picture again has not
      * changed and is as blank as it was */
-    const bool sized = f.w == cfg_.tex_width && f.h == cfg_.tex_height;
+    const bool sized = f.w == cfg_.output_width() && f.h == cfg_.output_height();
     const bool sampled = sized && f.atlas && change_.changed(f.atlas->data());
     const bool changed = sized && f.atlas && (resumed_.exchange(false) || sampled);
     std::lock_guard<std::mutex> lock(frame_mutex_);
@@ -467,7 +471,7 @@ bool VideoProducer::take(std::vector<uint8_t> *frame, uint64_t *id, bool *same)
 {
     std::lock_guard<std::mutex> lock(frame_mutex_);
     *same = !back_dirty_;
-    if (back_dirty_ && back_w_ == cfg_.tex_width && back_h_ == cfg_.tex_height)
+    if (back_dirty_ && back_w_ == cfg_.output_width() && back_h_ == cfg_.output_height())
         frame->swap(back_);
     else if (!repeat_)
         return false;

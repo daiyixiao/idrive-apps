@@ -29,9 +29,12 @@ namespace woc {
 
 class ResolutionCompat {
 public:
-    /* The size we advertised (ICSafeAreaProvider's pixel size): the same as
-     * the decoder's output (VideoConfig::tex_width/height). Set once at
-     * start; read by the feed. */
+    /* The size we advertised (ICSafeAreaProvider's pixel size): tex_size, the
+     * size the phone was asked to draw (VideoConfig::tex_width/height). Not
+     * necessarily the decoder's output, which is the profile's crop when that
+     * crop is the picture (VideoConfig::output_width): an SPS of the
+     * advertised size is honored either way. Set once at start; read by the
+     * feed. */
     void set_declared(uint32_t w, uint32_t h)
     {
         std::lock_guard<std::mutex> lock(mu_);

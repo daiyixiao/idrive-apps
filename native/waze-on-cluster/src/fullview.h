@@ -326,6 +326,13 @@ struct FullViewProfile {
     MapRect map_area;       /* unset: the renderer's centred map area */
     MapRect safe_area;      /* unset: the same; cluster elements stay outside */
     SourceCrop crop;        /* unset: no FullView crop */
+    /* 1: the crop's rect IS the map picture, not a slice to stretch back to
+     * tex_size. The decoder then converts only those rows, at their own size
+     * (VideoConfig::output_width), the atlas and the layer are made at
+     * crop.w x crop.h, and the upload carries the visible band alone. 0: the
+     * shipped behaviour, where a crop only picks the part of the frame the
+     * map shows and VPP still outputs tex_size (centre mode's aspect match). */
+    bool crop_output = false;
     uint32_t map_canvas_w = 0, map_canvas_h = 0;   /* the map target's canvas
         (874x749 on iDrive 8's centre category); centre mode's auto crop
         matches the frame to this shape. 0: not set. */

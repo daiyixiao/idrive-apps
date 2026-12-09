@@ -88,9 +88,18 @@ struct VideoConfig {
     uint16_t udp_port = 0;          /* local UDP sink port (udp:// mode); 0 disables */
     std::string avb_stream;         /* media-bus stream to join (avb mode); empty disables */
     std::string drm_device;         /* MSDK VAAPI device, e.g. /dev/dri/renderD128 */
-    uint32_t tex_width = 1632;      /* decode target: the source frame, which the patch */
-    uint32_t tex_height = 720;      /* advertises to the phone (conf tex_size overrides) */
+    uint32_t tex_width = 1632;      /* the size the patch advertises to the phone, i.e. what an */
+    uint32_t tex_height = 720;      /* SPS is expected to say (conf tex_size overrides) */
     SourceCrop src_crop;            /* the part of a picture of its size that is the map */
+    /* 1: that part IS the map picture. The decoder still converts its VPP
+     * input rect (the crop) to an output of its own size, and that size is
+     * the crop's: a 1:1 copy of those rows instead of the shipped slice
+     * stretched back over tex_width x tex_height. The atlas, the rounding,
+     * the change sampling and the feed's video options all follow
+     * output_width()/output_height() below. tex_* stays the size the phone
+     * was told to draw, which is what resolution_compat compares an SPS to.
+     * 0: the shipped slice-and-stretch. */
+    bool crop_is_picture = false;
     /* Low bits of each Y, U and V level rounded away in the decoder's
      * packing (round_levels, yuv_atlas.h): at 2 a byte is at most 2 levels
      * off and 0, 128 and 255 stay exact. 0: exact. */
@@ -106,6 +115,19 @@ struct VideoConfig {
     /* The phone's honored / old-iOS render size, tracked per SPS
      * (resolution_compat.h). Null: not tracked. */
     ResolutionCompat *res_compat = nullptr;
+
+    /* The atlas and the decode output: the crop when it is the picture, else
+     * the advertised size. Every frame is converted to exactly this size, so
+     * it is also what a frame's own w/h must be for the frame to be handed on
+     * (VideoProducer::on_frame) and what the feed's video options must say. */
+    uint32_t output_width() const
+    {
+        return crop_is_picture && src_crop.enabled() ? src_crop.w : tex_width;
+    }
+    uint32_t output_height() const
+    {
+        return crop_is_picture && src_crop.enabled() ? src_crop.h : tex_height;
+    }
 };
 
 class VideoProducer {

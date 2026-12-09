@@ -251,6 +251,7 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
     cfg.define("map_rect", "");
     cfg.define("safe_rect", "");
     cfg.define("src_crop", "");
+    cfg.define("crop_output", "0");
     cfg.define("map_canvas", "");
     cfg.define("corner_radius", "0");
     cfg.define("shape_top", "");
@@ -1036,6 +1037,16 @@ bool FullViewEngine::load_profile(const std::string &path, std::string *err)
             return false;
         }
     }
+    bool crop_output = p.crop_output;
+    if (!boolean(cfg.str("crop_output"), &crop_output)) {
+        *err = "crop_output must be 0 or 1";
+        return false;
+    }
+    if (crop_output && !p.crop.enabled()) {
+        *err = "crop_output needs a src_crop to name the picture";
+        return false;
+    }
+    p.crop_output = crop_output;
     const std::string fit = lower(cfg.str("fit"));
     if (fit == "cover")
         p.fit = 1;

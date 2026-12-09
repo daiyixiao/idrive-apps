@@ -507,6 +507,21 @@ int serve(Config cfg)
         if (fullview.auto_crop(vc.tex_width, vc.tex_height, &auto_c))
             vc.src_crop = auto_c;
     }
+    /* crop_output: the profile means its crop to BE the map picture, so the
+     * decoder converts those rows at their own size instead of stretching
+     * them back over tex_size, and the atlas, the upload and the layer carry
+     * the visible band alone. Only the profile's own rect can say that -- a
+     * src_crop set in this conf (which then wins over the profile, above) or
+     * centre mode's auto slice keep the shipped slice-and-stretch. */
+    if (fullview.enabled() && fullview.profile().crop_output) {
+        const SourceCrop &pc = fullview.profile().crop;
+        if (vc.src_crop.enabled() && vc.src_crop.seq_w == pc.seq_w && vc.src_crop.seq_h == pc.seq_h &&
+            vc.src_crop.x == pc.x && vc.src_crop.y == pc.y && vc.src_crop.w == pc.w && vc.src_crop.h == pc.h)
+            vc.crop_is_picture = vc.src_crop.applies(vc.tex_width, vc.tex_height);
+        if (!vc.crop_is_picture)
+            log_warn("fullview: crop_output is set but the crop in use does not name a %ux%u picture; "
+                     "the map stays the whole frame", vc.tex_width, vc.tex_height);
+    }
     for (const char *key : kIgnoredKeys)
         if (cfg.has(key))
             log_warn("%s = %s is ignored: the upload budget is the cluster renderer's "
@@ -567,13 +582,21 @@ int serve(Config cfg)
     fc.hud_round_corners = cfg.num("hud_round_corners") != 0;
     fc.hud_black_background = cfg.num("hud_black_background") != 0;
     fc.scaled_level_bits = vc.tex_level_bits;
-    fc.video.w = vc.tex_width;
-    fc.video.h = vc.tex_height;
+    /* The atlas is the decode output: the whole advertised frame, or -- when
+     * the profile's crop is the picture -- those rows alone. Every source
+     * rect the feed derives (the quad, a pod's cover window, a road band's
+     * rows) is read off this size, and the layer is made at it. */
+    fc.video.w = vc.output_width();
+    fc.video.h = vc.output_height();
+    if (vc.crop_is_picture)
+        log_info("waze: the map picture is the crop %ux%u at %u,%u of the %ux%u frame: %u of %u rows go up",
+                 vc.src_crop.w, vc.src_crop.h, vc.src_crop.x, vc.src_crop.y, vc.tex_width, vc.tex_height,
+                 vc.src_crop.h, vc.tex_height);
     fc.video.fps = (unsigned)cfg.num("target_fps");
     fc.video.level_bits = 0;   /* rounded in the decoder's packing (video_producer.h) */
     fc.video.dirty_threshold = (unsigned)cfg.num("dirty_threshold");
     fc.video.settle_ms = (unsigned)cfg.num("dirty_settle_ms");
-    fc.video.pan_blocks = cfg.num("pan_blocks") == 1 && vc.tex_height % 4 == 0;
+    fc.video.pan_blocks = cfg.num("pan_blocks") == 1 && vc.output_height() % 4 == 0;
     /* The layer's visibility follows the stream (set_stream); the renderer's
      * stall takes it down if the stream's connection outlives its frames. */
     fc.video.stall_ms = (unsigned)cfg.num("idle_ms");
