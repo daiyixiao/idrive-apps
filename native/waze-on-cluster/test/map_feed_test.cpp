@@ -1366,19 +1366,22 @@ static void id7_guidance_visibility_and_crop()
 
     ok("id7 e2e: set_fullview panel-safe", feeds.set_fullview(fv_panel, &err));
     pump(1400, true);
-    const crs::Layer *p_turn = find_layer(1, "video", 360, 116);
-    const crs::Layer *p_trip = find_layer(1, "video", 480, 72);
+    const crs::Layer *p_turn = find_layer(1, "video", 416, 132);
+    const crs::Layer *p_trip = find_layer(1, "video", 480, 68);
+    const crs::Layer *h_turn = find_layer(2, "image", 264, 116);
     const crs::Layer *h_trip = find_layer(2, "image", 280, 44);
-    ok("id7 e2e: panel-safe shows turn, trip, and HUD arrival strip at 128,104",
+    ok("id7 e2e: panel-safe shows turn, trip, and both HUD cards at 416,116 and 400,316",
        p_turn && p_turn->params.visible &&
        p_trip && p_trip->params.visible &&
+       h_turn && h_turn->params.visible &&
+       h_turn->params.rect.x == 416 && h_turn->params.rect.y == 116 &&
        h_trip && h_trip->params.visible &&
-       h_trip->params.rect.x == 128 && h_trip->params.rect.y == 104);
+       h_trip->params.rect.x == 400 && h_trip->params.rect.y == 316);
 
     ok("id7 e2e: switch to stock map", feeds.set_fullview(fv_stock, &err));
     /* Stationary stream (repeat only) AND moving stream must both show turn & trip cards. */
     pump(1400, false);
-    const crs::Layer *m_turn = find_layer(0, "video", 360, 116);
+    const crs::Layer *m_turn = find_layer(0, "video", 416, 128);
     const crs::Layer *m_trip = find_layer(0, "video", 480, 60);
     h_trip = find_layer(2, "image", 280, 44);
     ok("id7 e2e: stock stationary repeat shows map turn, map trip, and HUD arrival strip",
