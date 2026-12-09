@@ -342,7 +342,7 @@ struct GuidanceOverlaySpec {
      * carries its own value rather than a percentage of a height it shares
      * with the panel's card. */
     uint32_t cap = 0;
-    bool oem_box = false;         /* BMW iDrive 7 0x105 two-column turn box with lanes & next turn */
+    bool oem_box = false;         /* BMW iDrive 7 0x105 two-row turn box with lanes & next turn */
     GuidanceData data;
 };
 

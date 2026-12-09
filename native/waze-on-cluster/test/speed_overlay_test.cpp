@@ -718,6 +718,35 @@ int main()
         check(top_ink == 0 && bot_ink == 0, "HUD 228x84 enlarged layout has zero top/bottom edge clipping");
     }
 
+    /* ---- Compact HUD turn card (148x112, oem_box off) --------------------
+     * The two-row reading of the OEM box, scaled to a narrow card: row 1
+     * centres the arrow with the distance and unit, row 2 centres the road
+     * name, and the lane strip keeps its own bar under a divider. */
+    {
+        GuidanceOverlaySpec small;
+        small.w = 148;
+        small.h = 112;
+        small.kind = kCardTurn;
+        small.data.nav_active = 1;
+        small.data.turn = kTurnRight;
+        small.data.distance_m = 450;
+        small.data.road = "\xe5\x8c\x97\xe4\xba\xac\xe8\xb7\xaf";
+        small.data.lanes = "S/,R/S,/L";
+        std::vector<uint8_t> small_fg;
+        guidance_overlay_content(small, &small_fg);
+        check(small_fg.size() == (size_t)148 * 112, "compact HUD card matches requested dimensions");
+        check(region(small_fg, 148, 8, 8, 60, 56) > 30, "compact card draws the maneuver arrow in row 1");
+        check(region(small_fg, 148, 56, 8, 140, 56) > 50, "compact card draws the distance beside the arrow");
+        check(region(small_fg, 148, 6, 48, 142, 72) > 20, "compact card centres the road name under row 1");
+        check(region(small_fg, 148, 8, 78, 140, 112) > 20, "compact card keeps the lane strip on its own bar");
+
+        GuidanceOverlaySpec no_road = small;
+        no_road.data.road.clear();
+        std::vector<uint8_t> nr_fg;
+        guidance_overlay_content(no_road, &nr_fg);
+        check(differs(small_fg, nr_fg), "a road name changes the compact card");
+    }
+
     /* ---- Background-free futuristic tech speed digits (speed_pod_plate = 0) ---- */
     {
         SpeedOverlaySpec tech;
