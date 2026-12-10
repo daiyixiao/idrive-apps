@@ -703,6 +703,18 @@ street names and icons readable). The next update the budget covers, or a
 quarter second later, brings the exact picture back. `waze-on-cluster
 bench-pack <I420 file>` times the packing on the unit.
 
+**Every update packed** (`always_packed` 1, experimental, off by default).
+The cluster's map never goes exact: each update is planned as an exact one
+would be (the tiles, `dirty_threshold`, `dirty_settle_ms`), and only the 4x4
+blocks inside those tiles that pack otherwise than what the cluster holds
+are packed and written in place, at a third of the exact bytes or less for
+the same change, slightly softer. The whole packed picture goes once when
+the layer starts (the stream, a new size, a host moving it); a still map
+sends nothing at all. The HUD map is not affected. Where packing cannot be
+used (a frame whose width or height is not a multiple of 4, or a
+cluster-render whose `hello` does not take the field), the map goes as with
+0 and one line says why: `render: always_packed: ...`.
+
 **Rate.** `target_fps` (30) is a ceiling on an exact grid; only the newest
 frame waits, so the map skips ahead and never shows a backlog, and the
 decoder skips the pictures of frames it is behind on ("Losses"). Real Waze

@@ -80,6 +80,7 @@ void MapFeeds::follow()
         /* the HUD's frames go exact, into debt, and wait while the HUD's
          * share is in debt: no packing on the renderer's thread for the HUD */
         fc.video.pan_blocks = false;
+        fc.always_packed = false;   /* and goes exact (the cluster map only) */
         hud_.reset(new MapFeed(fc));
         hud_->set_stream(live_, frozen_, picture_);
         hud_->changed(id_);

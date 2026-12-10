@@ -549,7 +549,7 @@ int serve(Config cfg)
         {"hud_keep_shown", 0, 1},   {"hud_test", 0, 1},
         {"freeze_ms", 0, 600000},   {"freeze_min_fps", 1, 60},       {"alt_screen_port", 0, 65535},
         {"idle_ms", 1000, 600000},  {"blank_ms", 1000, 600000},
-        {"alt_screen_uid", 0, 4294967294L}, {"gpu_copy", 0, 1}};
+        {"alt_screen_uid", 0, 4294967294L}, {"gpu_copy", 0, 1},   {"always_packed", 0, 1}};
     for (const Range &r : ranges)
         if (cfg.num(r.key) < r.lo || cfg.num(r.key) > r.hi) {
             log_error("%s must be from %ld to %ld", r.key, r.lo, r.hi);
@@ -610,6 +610,11 @@ int serve(Config cfg)
     fc.video.dirty_threshold = (unsigned)cfg.num("dirty_threshold");
     fc.video.settle_ms = (unsigned)cfg.num("dirty_settle_ms");
     fc.video.pan_blocks = cfg.num("pan_blocks") == 1 && vc.output_height() % 4 == 0;
+    /* Opt-in, and only where the renderer takes it and the size fits its
+     * grid: MapFeed::make_layer decides, per layer, and logs why not. */
+    fc.always_packed = cfg.num("always_packed") == 1;
+    if (fc.always_packed)
+        log_info("always_packed: every update of the cluster map as packed 4x4 blocks");
     /* The layer's visibility follows the stream (set_stream); the renderer's
      * stall takes it down if the stream's connection outlives its frames. */
     fc.video.stall_ms = (unsigned)cfg.num("idle_ms");
@@ -970,6 +975,7 @@ void define_keys(Config *cfg)
     cfg->define("target_fps", "30");
     cfg->define("picture_fps", "0");
     cfg->define("pan_blocks", "1");
+    cfg->define("always_packed", "0");
     cfg->define("tex_level_bits", "2");
     cfg->define("gpu_copy", "1");
     cfg->define("target", "map");

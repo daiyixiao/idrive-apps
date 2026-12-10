@@ -114,6 +114,11 @@ struct FeedConfig {
      * apply the stretch fallback (auto) or only observe (off). */
     const ResolutionCompat *res_compat = nullptr;
     std::string old_ios_compat = "auto";
+    /* always_packed: every update of the layer as packed 4x4 blocks, the
+     * changed ones only (cluster-render's always_packed), where the
+     * renderer's hello takes it and the frame's width and height are
+     * multiples of 4; else as pan_blocks decides, with one log line */
+    bool always_packed = false;
 };
 
 /* The status the Waze app shows (its render socket's "status" event), with
@@ -579,6 +584,12 @@ private:
     bool scaling_ = false;
     std::vector<uint8_t> scaled_;
     int64_t next_send_ms_ = 0;
+    /* why always_packed did not apply, as last logged: one line per reason,
+     * not one per re-made layer */
+    const char *unpacked_why_ = nullptr;
+    /* whether the layer made last was packed (always_packed): the renderer's
+     * hello decides it, and a hello that says otherwise gets a new layer */
+    bool layer_packed_ = false;
 };
 
 }  // namespace woc

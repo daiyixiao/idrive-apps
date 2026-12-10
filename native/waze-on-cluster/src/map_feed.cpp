@@ -287,6 +287,14 @@ MapFeed::MapFeed(const FeedConfig &cfg)
             client_.set(bc_.layer, bc_.lo);
         }
         log_info("render: connected to the cluster renderer (%s; %s)", client_.backend.c_str(), client_.targets.c_str());
+        /* always_packed is the renderer's to give: a cluster-render updated
+         * or rolled back under the feed says so in its hello, and the layer
+         * is made again for what it says now. */
+        if (layer_ && cfg_.always_packed && cfg_.target != "hud" && client_.takes_always_packed() != layer_packed_) {
+            keep_newest();
+            client_.drop(layer_);
+            layer_ = 0;
+        }
         if (!layer_)
             make_layer();
     };
@@ -724,6 +732,27 @@ void MapFeed::make_layer()
         shape_.crop_h = ch;
         shape_.level_bits = cfg_.scaled_level_bits;
     }
+    /* always_packed: the renderer's hello must say it takes the field, and the
+     * frame must be a multiple of 4 both ways -- the packed buffer holds a
+     * 4x4 block as 2x1 texels, so a size off that grid would lose its last
+     * rows or columns. Anything else, the map goes as pan_blocks decides,
+     * with one line per reason (not one per re-made layer). pan_blocks is
+     * what the packed path rides on, so the two can never disagree. The HUD
+     * map stays exact whatever the setting says: it shares the renderer's
+     * thread with the cluster's map. */
+    if (cfg_.always_packed && cfg_.target != "hud") {
+        const char *why = !client_.takes_always_packed() ? "the cluster renderer does not take it"
+                          : vo.w % 4 || vo.h % 4         ? "its size is not a multiple of 4"
+                                                         : nullptr;
+        if (why && why != unpacked_why_)
+            log_warn("render: always_packed: the map's %ux%u not packed, %s: its updates as pan_blocks decides", vo.w,
+                     vo.h, why);
+        unpacked_why_ = why;
+        vo.always_packed = !why;
+        vo.pan_blocks = vo.pan_blocks || vo.always_packed;
+    } else if (cfg_.always_packed) {
+        vo.always_packed = false;   /* the HUD map's updates stay exact */
+    }
     const bool hud_cards = cfg_.target == "hud" && cfg_.hud_cards_only;
     lo_ = cr::LayerOptions();
     lo_.target = drawn_target();
@@ -739,12 +768,14 @@ void MapFeed::make_layer()
     lo_.h = q.h;
     lo_.visible = !hud_cards && (live_ && !frozen_ && picture_ == Picture::Shown);
     layer_ = client_.video(lo_, vo);
+    layer_packed_ = vo.always_packed;
     if (hosted())
         target_size(client_.targets, host_.into, &tw, &th);
-    log_info("render: map layer on %s (%ux%u), quad %ux%u at %u,%u, fit %s%s%s", lo_.target.c_str(), tw, th,
+    log_info("render: map layer on %s (%ux%u), quad %ux%u at %u,%u, fit %s%s%s%s", lo_.target.c_str(), tw, th,
              q.w, q.h, q.x, q.y, vo.fit == 1 ? "cover" : "stretch",
              scaling_ ? ", the frame scaled to it on the head unit" : "",
-             compat_applied_old_ios_ ? ", old-iOS compat (whole frame)" : "");
+             compat_applied_old_ios_ ? ", old-iOS compat (whole frame)" : "",
+             vo.always_packed ? ", every update packed (always_packed)" : "");
     /* An arc-mode profile (shape_arch == 400, the sentinel in shape_mask.h)
      * sends no r8 silhouette: the four shape_* radii are cy, ry_top,
      * ry_bottom and the feather, in this quad's own pixels. Say so on the

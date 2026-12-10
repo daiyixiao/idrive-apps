@@ -545,7 +545,8 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
             {"alert_strength", 0, 255, (double)vp.alert_strength},
             {"alert_band", 0, 400, (double)vp.alert_band},
             {"alert_hz_x10", 0, 60, (double)vp.alert_hz_x10},
-            {"alert_bottom", 0, 480, (double)vp.alert_bottom}};
+            {"alert_bottom", 0, 480, (double)vp.alert_bottom},
+            {"always_packed", 0, 1, vp.always_packed ? 1.0 : 0.0}};
         for (auto &e : k)
             if (!num(j, e.key, e.lo, e.hi, &e.cur, &err)) {
                 error(c, "layer", ref, err);
@@ -575,6 +576,7 @@ void Server::op_layer(Client &c, const cr::Json &j, int64_t now_ms)
         vp.alert_band = (uint32_t)k[21].cur;
         vp.alert_hz_x10 = (uint32_t)k[22].cur;
         vp.alert_bottom = (uint32_t)k[23].cur;
+        vp.always_packed = k[24].cur != 0;
         id = comp_->add_video(c.id, target, lp, vp, now_ms, &err);
     } else if (kind == "image") {
         double iw = lp.rect.w, ih = lp.rect.h, fps = 30;
@@ -647,7 +649,8 @@ void Server::on_json(Client &c, const std::string &body, int64_t now_ms)
                                  {"proto", std::to_string(cr::kProtocolVersion)},
                                  {"backend", cr::json_quote(backend_)},
                                  {"targets", cr::json_quote(targets)},
-                                 {"repeat", "1"}}));
+                                 {"repeat", "1"},
+                                 {"always_packed", "1"}}));
         c.target_sent.clear();
         c.host_sent.clear();
         c.host_gen = 0;
