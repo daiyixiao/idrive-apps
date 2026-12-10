@@ -518,9 +518,22 @@ int serve(Config cfg)
         if (vc.src_crop.enabled() && vc.src_crop.seq_w == pc.seq_w && vc.src_crop.seq_h == pc.seq_h &&
             vc.src_crop.x == pc.x && vc.src_crop.y == pc.y && vc.src_crop.w == pc.w && vc.src_crop.h == pc.h)
             vc.crop_is_picture = vc.src_crop.applies(vc.tex_width, vc.tex_height);
-        if (!vc.crop_is_picture)
-            log_warn("fullview: crop_output is set but the crop in use does not name a %ux%u picture; "
-                     "the map stays the whole frame", vc.tex_width, vc.tex_height);
+        if (!vc.crop_is_picture) {
+            /* Name the crop that won, and where it came from: this warning is
+             * what 2.0.70 met on the car -- a leftover src_crop in this conf
+             * beats the profile's (see waze-on-cluster.conf), and without its
+             * numbers in the message the band looked "off" with nothing to
+             * point at. */
+            char in_use[64];
+            if (vc.src_crop.enabled())
+                snprintf(in_use, sizeof in_use, "%ux%u:%u,%u,%ux%u", vc.src_crop.seq_w, vc.src_crop.seq_h,
+                         vc.src_crop.x, vc.src_crop.y, vc.src_crop.w, vc.src_crop.h);
+            else
+                snprintf(in_use, sizeof in_use, "none");
+            log_warn("fullview: crop_output is set but the crop in use is %s, not the profile's %ux%u:%u,%u,%ux%u; "
+                     "the map stays the whole %ux%u frame", in_use, pc.seq_w, pc.seq_h, pc.x, pc.y, pc.w, pc.h,
+                     vc.tex_width, vc.tex_height);
+        }
     }
     for (const char *key : kIgnoredKeys)
         if (cfg.has(key))
