@@ -599,12 +599,14 @@ int main()
               g08.profile().shape.bottom_ry == 168 && g08.profile().shape.arch == 400,
           "G08 carries the inner-arc parameters: cy / ry_top / ry_bottom / feather");
     /* The two straight ramps are quad px now (the quad is 608 rows, not
-     * 720): 108 holds the top ramp at panel rows 32..140, 160 runs the
-     * bottom one from 448 (panel 480) to the quad's last row (panel 640),
-     * where the stock KOMBI bottom bar takes over. */
-    check(g08.profile().shape.fade_top == 108 && g08.profile().shape.fade_bottom == 160 &&
+     * 720): 108 holds the top ramp at panel rows 32..140, 64 runs the bottom
+     * one from 544 (panel 576) to the quad's last row (panel 640), where the
+     * stock KOMBI bottom bar takes over. The bottom ramp used to be 160, the
+     * stock 0.667H..0.889H band reproduced exactly, which on the car read as
+     * the bottom quarter of the picture being cut away (2026-12-10). */
+    check(g08.profile().shape.fade_top == 108 && g08.profile().shape.fade_bottom == 64 &&
               g08.profile().shape.fade_black == 0 && g08.profile().shape.feather_top == 0,
-          "G08 fades in over panel rows 32..140 and out over 480..640; no darkening band, radii intact");
+          "G08 fades in over panel rows 32..140 and out over 576..640; no darkening band, radii intact");
     check(g08.set_mode("panel-safe", &err), "G08 panel-safe parses");
     const FullViewPlan g08_safe = g08.plan(1920, 720, 1088, 480);
     rect_is(g08_safe.rect, 144, 32, 1632, 608, "G08 panel-safe is the band quad below the M badge");
@@ -753,12 +755,12 @@ int main()
         return m;
     };
     /* The bottom strip is measured against the map's own bottom edge: walk
-     * down a column and find the last row the map still lights. The 160 px
-     * bottom ramp hands the panel rows from 640 down to the bezel, and the
-     * layer ends there, so the floor sits well above the panel's own bottom
-     * while the strip runs past it. Because the strip is centred, both ends
-     * see the same contour -- unlike the old right-hand card, whose outer
-     * corner sat on the ellipse as well. */
+     * down a column and find the last row the map still lights. The 64 px
+     * bottom ramp keeps the picture lit to panel y=626 at the strip's ends
+     * (it was 610 with the 160 ramp), and the layer ends at the quad's last
+     * row, 640, so the strip's own last 12 rows hang past it. Because the
+     * strip is centred, both ends see the same contour -- unlike the old
+     * right-hand card, whose outer corner sat on the ellipse as well. */
     auto map_floor = [&](uint32_t x) {
         uint32_t y = 720;
         while (y > 380 && map_alpha(x, y) <= 0.05) y--;
@@ -786,10 +788,10 @@ int main()
      * its plate is what the driver reads and only its top row is still over
      * map. */
     check(mean_alpha(g08.profile().speed_pod.rect) > 0.95 &&
-              mean_alpha(g08.profile().trip_pod.rect) < 0.15 &&
-              map_alpha(960.0, g08.profile().trip_pod.rect.y) > 0.20,
-          "the speed card is on fully lit map; the trip strip sits on the map's bottom ramp, "
-          "which is still lit at its top row");
+              mean_alpha(g08.profile().trip_pod.rect) < 0.40 &&
+              map_alpha(960.0, g08.profile().trip_pod.rect.y) > 0.85,
+          "the speed card is on fully lit map; the trip strip starts on nearly full map and runs down "
+          "the bottom ramp (mean under 0.40: it is not a card on plain picture either)");
     {
         const MapRect &sp = g08.profile().speed_pod.rect;
         const MapRect &tp = g08.profile().trip_pod.rect;
@@ -803,10 +805,10 @@ int main()
          * pixels wherever the map still is. 2.0.43 made the plate-less mode
          * take effect and the card came out as an opaque black panel, so it
          * carries the plate again. */
-        check(t_bottom == 652 && t_floor >= 600 && t_floor <= 620 && t_floor < t_bottom,
-              "the strip ends at y=652, past the last row the map lights (about y=610)");
-        check(map_alpha(960.0, 584.0) > 0.20 && map_alpha(960.0, 618.0) < 0.06,
-              "the strip's top row still has a fifth of the map under it; its middle is on the bezel");
+        check(t_bottom == 652 && t_floor >= 618 && t_floor <= 634 && t_floor < t_bottom,
+              "the strip ends at y=652, past the last row the map lights (about y=626)");
+        check(map_alpha(960.0, 584.0) > 0.85 && map_alpha(960.0, 632.0) < 0.05,
+              "the strip's top row is on nearly full map; its middle is on the ramp and its last rows on the bezel");
         check(map_alpha(960.0, 700.0) == 0.0 && map_alpha(960.0, 719.0) == 0.0,
               "the rows below the quad carry no map at all: the layer ends at y=640");
         check(t_mid == 0.0 && t_end == 0.0,
