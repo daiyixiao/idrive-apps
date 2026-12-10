@@ -1844,27 +1844,32 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
         /* Two-row centred layout:
          *   Row 1 (centred): [maneuver arrow] + [distance + unit]
          *   Row 2 (centred, full inner width): [road name]
-         * Both fonts are stepped down one size for cleaner breathing room. */
+         * The reading takes 46% of the room left after the pads rather than
+         * the 38% it used to: with a name under it the old share came out at
+         * 23 px on the 332x96 panel card, which is a step below what the same
+         * card gets on the HUD and the small map and read small on the road.
+         * The arrow stops outgrowing the digits (112% not 120%) so the extra
+         * height goes into the glyphs the driver actually reads. */
         const bool has_road_in = !spec.data.road.empty() && run_drawable(spec.data.road.c_str());
         uint32_t dh = spec.cap
                           ? clamp_u32(spec.cap, 16u, main_h > 4u ? main_h - 4u : main_h)
-                          : (has_road_in ? clamp_u32(main_h * 38 / 100, 18u, 32u)
-                                         : clamp_u32(main_h * 48 / 100, 22u, 38u));
+                          : (has_road_in ? clamp_u32(main_h * 46 / 100, 18u, 34u)
+                                         : clamp_u32(main_h * 54 / 100, 22u, 38u));
         uint32_t ucap = std::max<uint32_t>(13u, dh * 5 / 7);
         uint32_t ugap = std::max<uint32_t>(3u, dh / 7);
-        uint32_t han_em = clamp_u32(main_h * 26 / 100, 16u, 22u);
+        uint32_t han_em = clamp_u32(main_h * 30 / 100, 16u, 22u);
         uint32_t lcap = std::max<uint32_t>(13u, han_em * 4 / 5);
         const uint32_t line_gap = std::max<uint32_t>(4u, main_h / 16);
         uint32_t road_ink_h = (uint32_t)((kCnInkTop * han_em + 16) / 32);
 
-        uint32_t icon_h = clamp_u32(dh * 120 / 100, 24u, 46u);
+        uint32_t icon_h = clamp_u32(dh * 112 / 100, 24u, 46u);
         if (has_road_in) {
             while (std::max(icon_h, dh) + line_gap + road_ink_h + 2 > main_h && (dh > 16u || han_em > 14u)) {
                 if (dh > 16u) {
                     dh--;
                     ucap = std::max<uint32_t>(13u, dh * 5 / 7);
                     ugap = std::max<uint32_t>(3u, dh / 7);
-                    icon_h = clamp_u32(dh * 120 / 100, 22u, 46u);
+                    icon_h = clamp_u32(dh * 112 / 100, 22u, 46u);
                 }
                 if (std::max(icon_h, dh) + line_gap + road_ink_h + 2 > main_h && han_em > 14u) {
                     han_em--;
@@ -1906,6 +1911,37 @@ static void turn_card_content(const GuidanceOverlaySpec &spec, std::vector<uint8
         std::string road;
         if (has_road_in)
             road = clip_run_scaled(spec.data.road, lcap, han_em, inner_w);
+
+        /* The name sits under the reading and has to fit there. On the panel's
+         * 332x96 card, once a lane strip has taken its own bar, it does not:
+         * the two rows want 38 px of the 33 left. Printing the name over the
+         * strip is worse than dropping it -- the distance is the line the
+         * driver acts on -- so the name gives way. The narrow card's version
+         * of this stops at the clear; here the shrink loop above has already
+         * spent the reading down to its 16 px floor, so the room the name
+         * freed goes back into the digits and the arrow instead. */
+        if (!road.empty() &&
+            std::max(icon_w ? icon_h : 0u, dh) + line_gap + road_ink_h + 2 > main_h) {
+            road.clear();
+            dh = clamp_u32(main_h * 54 / 100, 22u, 38u);
+            ucap = std::max<uint32_t>(13u, dh * 5 / 7);
+            ugap = std::max<uint32_t>(3u, dh / 7);
+            while (num[0] && dh > 22u &&
+                   text_width(num, dh) + ugap + text_width(unit, ucap) > dist_max_w) {
+                dh--;
+                ucap = std::max<uint32_t>(12u, dh * 5 / 7);
+                ugap = std::max<uint32_t>(2u, dh / 7);
+            }
+            icon_h = clamp_u32(dh * 112 / 100, 24u, 46u);
+            icon_w = (spec.data.turn > kTurnNone && icon >= 0) ? maneuver_icon_width(icon, icon_h) : 0u;
+            if (icon_w > max_icon_w && icon_w > 0) {
+                icon_h = std::max<uint32_t>(16u, icon_h * max_icon_w / icon_w);
+                icon_w = maneuver_icon_width(icon, icon_h);
+            }
+            if (icon_h + 2 > main_h)
+                icon_h = main_h > 2u ? main_h - 2u : main_h;
+            dh = std::min(dh, main_h > 4u ? main_h - 4u : main_h);
+        }
 
         const uint32_t row1_h = std::max(icon_w ? icon_h : 0u, dh);
         const uint32_t stack_h = row1_h + (road.empty() ? 0u : line_gap + road_ink_h);

@@ -718,6 +718,53 @@ int main()
         check(top_ink == 0 && bot_ink == 0, "HUD 228x84 enlarged layout has zero top/bottom edge clipping");
     }
 
+    /* ---- The panel's own turn card, 332x96 -------------------------------
+     * The box above was laid out on the standard map's 360x116. The card the
+     * fullscreen profile actually gets is 332x96, and it is the only one where
+     * the lane strip's bar leaves too little for the two rows: 38 px of
+     * content in the 33 px between the pads and the divider. The name used to
+     * print straight over the strip, so it gives way instead. */
+    {
+        GuidanceOverlaySpec panel;
+        panel.w = 332;
+        panel.h = 96;
+        panel.oem_box = true;
+        panel.kind = kCardTurn;
+        panel.data.nav_active = 1;
+        panel.data.turn = kTurnRight;
+        panel.data.distance_m = 450;
+        panel.data.road = "\xe4\xba\xba\xe6\xb0\x91\xe5\x8d\x97\xe8\xb7\xaf";
+
+        /* With a lane strip the name has no line of its own. Dropping it has
+         * to leave the card reading exactly as it does with no name at all:
+         * that is what proves it gave way rather than printed on the strip. */
+        GuidanceOverlaySpec strip = panel;
+        strip.data.lanes = "S/,R/S,/L";
+        GuidanceOverlaySpec strip_bare = strip;
+        strip_bare.data.road.clear();
+        std::vector<uint8_t> strip_fg, bare_fg;
+        guidance_overlay_content(strip, &strip_fg);
+        guidance_overlay_content(strip_bare, &bare_fg);
+        check(strip_fg.size() == (size_t)332 * 96, "panel turn card matches requested dimensions");
+        check(!differs(strip_fg, bare_fg),
+              "the 332x96 card drops the name when a lane strip leaves it no line");
+        check(region(strip_fg, 332, 60, 70, 280, 96) > 40,
+              "and still draws the strip it made room for");
+
+        /* Without one there is room for both rows, and the name keeps its
+         * line under the reading. */
+        GuidanceOverlaySpec plain = panel;
+        GuidanceOverlaySpec plain_bare = plain;
+        plain_bare.data.road.clear();
+        std::vector<uint8_t> plain_fg, plain_bare_fg;
+        guidance_overlay_content(plain, &plain_fg);
+        guidance_overlay_content(plain_bare, &plain_bare_fg);
+        check(differs(plain_fg, plain_bare_fg),
+              "without a strip the 332x96 card keeps the road name under the reading");
+        check(region(plain_fg, 332, 40, 48, 292, 80) > 20,
+              "the kept name sits under the reading, clear of the card's bottom edge");
+    }
+
     /* ---- Compact HUD turn card (148x112, oem_box off) --------------------
      * The two-row reading of the OEM box, scaled to a narrow card: row 1
      * centres the arrow with the distance and unit, row 2 centres the road
