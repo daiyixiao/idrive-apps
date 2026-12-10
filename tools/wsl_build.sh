@@ -51,8 +51,17 @@ die()  { log ERROR "${*:2}"; exit 1; }
 warn() { log WARN "$*"; }
 
 require_wsl() {
+    # A native Linux host gives the same environment the WSL distro does, and
+    # the chain (rsync -> LF normalise -> docker -> make) is the same; the
+    # marker below only keeps a Windows Git Bash from running it. BUILD_HOST_ANY=1
+    # is how a real Linux box says so.
+    if [ -n "${BUILD_HOST_ANY:-}" ]; then
+        [ "$(uname -m)" = x86_64 ] ||
+            die 1 "the build image is linux/amd64; this host is $(uname -m)"
+        return 0
+    fi
     grep -qiE 'microsoft|wsl' /proc/version 2>/dev/null ||
-        die 1 "not running inside WSL2 (/proc/version has no microsoft/WSL marker)"
+        die 1 "not running inside WSL2 (/proc/version has no microsoft/WSL marker; BUILD_HOST_ANY=1 for a Linux host)"
     [ "$(uname -m)" = x86_64 ] ||
         die 1 "the build image is linux/amd64; this WSL is $(uname -m)"
 }
