@@ -963,8 +963,13 @@ void define_keys(Config *cfg)
     cfg->define("tex_size", "1632x720");
     cfg->define("src_crop", "");
     cfg->define("map_rect", "");
-    cfg->define("dirty_threshold", "12");
-    cfg->define("dirty_settle_ms", "1000");
+    /* The three upload values below are the ones measured with always_packed
+     * on (waze-on-cluster.conf carries the numbers): the threshold only ever
+     * existed to save the exact write's 1721 KiB a frame, which packing makes
+     * irrelevant, and a settle of 1000 gathers the writes into one batch a
+     * second. Keep them in step with the .conf. */
+    cfg->define("dirty_threshold", "8");
+    cfg->define("dirty_settle_ms", "300");
     cfg->define("stall_ms", "6000");
     cfg->define("idle_ms", "60000");
     cfg->define("freeze_ms", "10000");
@@ -975,7 +980,7 @@ void define_keys(Config *cfg)
     cfg->define("target_fps", "30");
     cfg->define("picture_fps", "0");
     cfg->define("pan_blocks", "1");
-    cfg->define("always_packed", "0");
+    cfg->define("always_packed", "1");
     cfg->define("tex_level_bits", "2");
     cfg->define("gpu_copy", "1");
     cfg->define("target", "map");

@@ -690,11 +690,20 @@ writes only changed 64x64 tiles in place, one flush per update, so the
 cluster never shows a half-written frame. (A new texture per frame held the
 map to 3–4 frames a second on the car.)
 
-**Noise filter** (`dirty_threshold` 8, `dirty_settle_ms` 1000). The phone
+**Noise filter** (`dirty_threshold` 8, `dirty_settle_ms` 300). The phone
 keeps coding residuals on a still map, mostly within 3 levels. A tile is
 written only when it differs from what the cluster holds by more than the
-threshold, or after `dirty_settle_ms`; a parked map costs about 1.6 updates a
-second.
+threshold, or after `dirty_settle_ms`. Measured with `always_packed` on, a
+navigating map: at `dirty_threshold` 18 only 1.25 frames a second reached the
+cluster and the changes that make a pan look like a pan were among the ones
+dropped (the "within threshold" count rose by some 32 tiles a second); at 8 it
+was 10.3 frames a second at 1.5 MB/s of the 5.2 MB/s allowed. The threshold
+only ever stood that high because an exact 1632x720 write is 1721 KiB and the
+shared budget carries 3.2 of those a second -- packing removes that ceiling.
+`dirty_settle_ms` 1000 was the second half of the stutter: it gathered all
+those writes into one batch a second, so `status.txt`'s sent count ticked every
+other half-second sample and stood still in between; 300 spreads them over the
+frame rate and costs a parked map a few small updates a second.
 
 **Fast motion** (`pan_blocks` 1). An update whose exact write costs more than
 261,120 B and more than the budget allows goes as 4x4 colour blocks at a
@@ -703,7 +712,7 @@ street names and icons readable). The next update the budget covers, or a
 quarter second later, brings the exact picture back. `waze-on-cluster
 bench-pack <I420 file>` times the packing on the unit.
 
-**Every update packed** (`always_packed` 1, experimental, off by default).
+**Every update packed** (`always_packed` 1, on by default).
 The cluster's map never goes exact: each update is planned as an exact one
 would be (the tiles, `dirty_threshold`, `dirty_settle_ms`), and only the 4x4
 blocks inside those tiles that pack otherwise than what the cluster holds
@@ -714,6 +723,12 @@ sends nothing at all. The HUD map is not affected. Where packing cannot be
 used (a frame whose width or height is not a multiple of 4, or a
 cluster-render whose `hello` does not take the field), the map goes as with
 0 and one line says why: `render: always_packed: ...`.
+
+Left off it is the shared upload budget that sets the frame rate, and that is
+what made the map stutter: 273 KiB a frame against 1721 KiB exact, on the car,
+for whole drives with `status.txt`'s "back to exact" staying 0. An install that
+comes from a version without the key sets it in `local_conf`; the key has to
+come out again before going back to such a version.
 
 **Rate.** `target_fps` (30) is a ceiling on an exact grid; only the newest
 frame waits, so the map skips ahead and never shows a backlog, and the
