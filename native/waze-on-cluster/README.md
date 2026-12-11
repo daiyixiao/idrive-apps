@@ -693,17 +693,22 @@ map to 3–4 frames a second on the car.)
 **Noise filter** (`dirty_threshold` 8, `dirty_settle_ms` 300). The phone
 keeps coding residuals on a still map, mostly within 3 levels. A tile is
 written only when it differs from what the cluster holds by more than the
-threshold, or after `dirty_settle_ms`. Measured with `always_packed` on, a
-navigating map: at `dirty_threshold` 18 only 1.25 frames a second reached the
-cluster and the changes that make a pan look like a pan were among the ones
-dropped (the "within threshold" count rose by some 32 tiles a second); at 8 it
-was 10.3 frames a second at 1.5 MB/s of the 5.2 MB/s allowed. The threshold
-only ever stood that high because an exact 1632x720 write is 1721 KiB and the
-shared budget carries 3.2 of those a second -- packing removes that ceiling.
-`dirty_settle_ms` 1000 was the second half of the stutter: it gathered all
-those writes into one batch a second, so `status.txt`'s sent count ticked every
-other half-second sample and stood still in between; 300 spreads them over the
-frame rate and costs a parked map a few small updates a second.
+threshold, or after `dirty_settle_ms`. The threshold only ever stood at 12 or
+18 because an exact 1632x720 write is 1721 KiB and the shared 5500 KB/s
+carries 3.2 of those a second -- with `always_packed` (273 KiB the frame,
+2.1-2.9 MB/s of the 5.2 allowed measured while navigating) that ceiling is
+gone, and what the threshold decides is how much of the motion is written
+straight away. At 18 only 1.25 frames a second reached the cluster; at 8, 10.3.
+
+At 8 it is still the frame-rate limiter: the phone hands over 34 pictures a
+second, 13.6 of them genuinely different, and six minutes of driving put 1235
+tiles "within threshold" while the settle pass wrote 66996 -- most of the
+picture arriving in settle batches instead of in order, which is what a moving
+map looks like when it stutters instead of panning. `dirty_settle_ms` is the
+cadence of those batches: 1000 reads as a stall about once a second, 300 as a
+stutter. Both are what driving the car shows; neither is measured directly,
+because `status.txt`'s counters are rewritten once a second and show only the
+totals a cadence produces. 4 and 1 are the untested steps below 8.
 
 **Fast motion** (`pan_blocks` 1). An update whose exact write costs more than
 261,120 B and more than the budget allows goes as 4x4 colour blocks at a
