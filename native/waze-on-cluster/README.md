@@ -769,7 +769,8 @@ write carries only the blocks whose packed bytes differ from what the shown
 bank holds, so partly moving frames cost only their moving part. Real Waze
 transitions peaked at about 3.2 MB/s. Every head-unit participant shares
 the link to the cluster, so an upload that outruns it can drop other contents
-too. Details: the cluster-render README.
+too. Details: the cluster-render README, and PERFORMANCE.md here for what the
+map costs a frame and what that bounds the frame rate to.
 
 Settings are in `waze-on-cluster.conf` (documented inline). Overrides go in
 `/var/opt/waze-on-cluster/waze-on-cluster.local.conf`, which updates keep;
